@@ -194,3 +194,71 @@ def align_price_oi_correlation(
         aligned_prices.append(float(nearest["close"]))
         aligned_ois.append(float(pt["oi_usd"]))
     return compute_pearson_correlation(aligned_prices, aligned_ois)
+
+
+def compute_bollinger_bands(
+    closes: Sequence[float],
+    period: int = 20,
+    std_mult: float = 2.0,
+) -> List[dict]:
+    """Mirror of computeBollingerBands() in quantAnalytics.ts."""
+    if len(closes) < period or period < 2:
+        return []
+    out = []
+    for i in range(period - 1, len(closes)):
+        window = [float(x) for x in closes[i - period + 1 : i + 1]]
+        mean = sum(window) / period
+        sd = math.sqrt(sum((x - mean) ** 2 for x in window) / period)
+        upper = mean + std_mult * sd
+        lower = mean - std_mult * sd
+        bw = ((upper - lower) / mean * 100.0) if mean > 0 else 0.0
+        out.append(
+            {
+                "upper": round(upper, 6),
+                "middle": round(mean, 6),
+                "lower": round(lower, 6),
+                "bandwidth_pct": round(bw, 3),
+            }
+        )
+    return out
+
+
+def analyze_trade_decisions(positions: Sequence[dict]) -> List[dict]:
+    """Mirror of analyzeTradeDecisions() in quantAnalytics.ts."""
+    buckets: dict = {}
+    for p in positions:
+        if p.get("status") == "open":
+            continue
+        text = f"{p.get('reason_entry', '')} {p.get('log_reason', '')}".lower()
+        if any(k in text for k in ("tilt", "hata", "intikam", "panik")):
+            key = "tilt_flaw"
+        elif any(k in text for k in ("fitil", "likidasyon", "liq", "wick")):
+            key = "liq_wick"
+        elif any(k in text for k in ("funding", "fonlama")):
+            key = "funding_arb"
+        elif any(k in text for k in ("orderbook", "obi", "duvar", "tahta", "kışkırt")):
+            key = "orderbook_flow"
+        else:
+            key = "other_signal"
+
+        b = buckets.setdefault(key, {"key": key, "count": 0, "wins": 0, "total_pnl": 0.0})
+        pnl = float(p.get("pnl", 0.0))
+        b["count"] += 1
+        if pnl > 0:
+            b["wins"] += 1
+        b["total_pnl"] += pnl
+
+    result = []
+    for b in buckets.values():
+        c = b["count"]
+        result.append(
+            {
+                "key": b["key"],
+                "count": c,
+                "wins": b["wins"],
+                "win_rate_pct": round((b["wins"] / c) * 100.0, 1) if c else 0.0,
+                "total_pnl": round(b["total_pnl"], 2),
+                "avg_pnl": round(b["total_pnl"] / c, 2) if c else 0.0,
+            }
+        )
+    return sorted(result, key=lambda x: -x["count"])

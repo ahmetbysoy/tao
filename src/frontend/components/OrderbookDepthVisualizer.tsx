@@ -5,6 +5,7 @@ import { ReplaySymbol } from "../utils/candleReplay";
 import { OpenPosition } from "./LivePnL";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { hapticShort } from "../utils/haptics";
+import { binanceStreamHub } from "../utils/binanceStreamHub";
 
 interface OrderbookDepthVisualizerProps {
   symbol: ReplaySymbol;
@@ -40,9 +41,6 @@ interface DepthSnapshot {
   maxAskQty: number;
   tsMs: number;
 }
-
-const DEPTH_WSS =
-  "wss://fstream.binance.com/public/stream?streams=btcusdt@depth20@100ms/ethusdt@depth20@100ms/solusdt@depth20@100ms";
 
 function drawIsoPillar(
   ctx: CanvasRenderingContext2D,
@@ -98,7 +96,7 @@ function drawIsoPillar(
  * - Order Wall Lifecycle & Spoofing Event Timeline (formed / grew / vanished) synced to chart
  * - Strict visual separation between REAL Binance Orderbook vs Simulation Positions
  */
-export const OrderbookDepthVisualizer: React.FC<OrderbookDepthVisualizerProps> = ({
+const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = ({
   symbol,
   fundingSnapshots,
   openPositions = [],
@@ -141,168 +139,131 @@ export const OrderbookDepthVisualizer: React.FC<OrderbookDepthVisualizerProps> =
     }
   }, [symbol, fundingSnapshots]);
 
-  // Connect live Binance depth20@100ms WebSocket
+  // FAZ 7: Subscribe to centralized multiplexed Binance Public Stream Hub (eliminates duplicate WS)
   useEffect(() => {
-    let closed = false;
-    let ws: WebSocket | null = null;
-    let retryTimer: number | null = null;
     let lastUiSync = 0;
 
-    const connect = () => {
-      if (closed) return;
-      ws = new WebSocket(DEPTH_WSS);
-      ws.onopen = () => setDepthConnected(true);
-      ws.onclose = () => {
-        setDepthConnected(false);
-        if (!closed) retryTimer = window.setTimeout(connect, 3000);
-      };
-      ws.onerror = () => setDepthConnected(false);
-      ws.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data);
-          const stream: string = msg.stream ?? "";
-          const d = msg.data;
-          if (!d || !Array.isArray(d.b) || !Array.isArray(d.a)) return;
-          const sym = stream.split("@")[0]?.toUpperCase();
-          if (!sym) return;
+    const unsubStatus = binanceStreamHub.subscribeStatus((tel) => {
+      setDepthConnected(tel.connected);
+    });
 
-          const bids: DepthLevel[] = d.b
-            .slice(0, 14)
-            .map((r: [string, string]) => ({
-              price: parseFloat(r[0]),
-              qty: parseFloat(r[1]),
-            }))
-            .filter((x: DepthLevel) => x.price > 0 && x.qty > 0);
-          const asks: DepthLevel[] = d.a
-            .slice(0, 14)
-            .map((r: [string, string]) => ({
-              price: parseFloat(r[0]),
-              qty: parseFloat(r[1]),
-            }))
-            .filter((x: DepthLevel) => x.price > 0 && x.qty > 0);
+    const unsubDepth = binanceStreamHub.subscribeDepth((frame) => {
+      const { symbol: sym, bids, asks, tsMs: now } = frame;
+      const bidVol = bids.reduce((a, b) => a + b.qty, 0);
+      const askVol = asks.reduce((a, b) => a + b.qty, 0);
+      const total = bidVol + askVol;
+      const obi = total > 0 ? (bidVol - askVol) / total : 0;
 
-          const bidVol = bids.reduce((a, b) => a + b.qty, 0);
-          const askVol = asks.reduce((a, b) => a + b.qty, 0);
-          const total = bidVol + askVol;
-          const obi = total > 0 ? (bidVol - askVol) / total : 0;
-
-          let maxBidIdx = 0;
-          let maxBid = { price: 0, qty: 0 };
-          bids.forEach((b, idx) => {
-            if (b.qty > maxBid.qty) {
-              maxBid = b;
-              maxBidIdx = idx;
-            }
-          });
-
-          let maxAskIdx = 0;
-          let maxAsk = { price: 0, qty: 0 };
-          asks.forEach((a, idx) => {
-            if (a.qty > maxAsk.qty) {
-              maxAsk = a;
-              maxAskIdx = idx;
-            }
-          });
-
-          const dec = sym === "SOLUSDT" ? 3 : 2;
-          const bidShare = bidVol > 0 ? (maxBid.qty / bidVol) * 100 : 0;
-          const askShare = askVol > 0 ? (maxAsk.qty / askVol) * 100 : 0;
-
-          let wallAlert: string | null = null;
-          if (bidShare >= 26) {
-            wallAlert = `ALIM DUVARI @ $${maxBid.price.toFixed(dec)} (%${Math.round(bidShare)} derinlik)`;
-          } else if (askShare >= 26) {
-            wallAlert = `SATIM DUVARI @ $${maxAsk.price.toFixed(dec)} (%${Math.round(askShare)} derinlik)`;
-          }
-
-          const now = Date.now();
-          const prev = booksRef.current[sym];
-          let spoofAlert: string | null = prev?.spoofAlert ?? null;
-          let spoofSide: "bid" | "ask" | null = prev?.spoofSide ?? null;
-          let spoofIndex = prev?.spoofIndex ?? -1;
-
-          if (prev && now - prev.tsMs <= 1000) {
-            const bidJump =
-              prev.maxBidQty > 0 ? (maxBid.qty - prev.maxBidQty) / prev.maxBidQty : 0;
-            const askJump =
-              prev.maxAskQty > 0 ? (maxAsk.qty - prev.maxAskQty) / prev.maxAskQty : 0;
-
-            if (Math.abs(bidJump) >= 0.45 && bidShare >= 22) {
-              const action: WallLifecycleEvent["action"] =
-                bidJump > 0.75 ? "OLUŞTU" : bidJump > 0 ? "BÜYÜDÜ" : "ÇEKİLDİ / SPOOF";
-              spoofAlert = `BID DUVARI ${action} @ $${maxBid.price.toFixed(dec)}`;
-              spoofSide = "bid";
-              spoofIndex = maxBidIdx;
-              if (sym === symbolRef.current) {
-                wallEventIdRef.current += 1;
-                const evt: WallLifecycleEvent = {
-                  id: wallEventIdRef.current,
-                  tsMs: now,
-                  symbol: sym,
-                  side: "BID",
-                  action,
-                  price: maxBid.price,
-                  sharePct: Math.round(bidShare),
-                };
-                setWallEvents((list) => [evt, ...list].slice(0, 6));
-              }
-            } else if (Math.abs(askJump) >= 0.45 && askShare >= 22) {
-              const action: WallLifecycleEvent["action"] =
-                askJump > 0.75 ? "OLUŞTU" : askJump > 0 ? "BÜYÜDÜ" : "ÇEKİLDİ / SPOOF";
-              spoofAlert = `ASK DUVARI ${action} @ $${maxAsk.price.toFixed(dec)}`;
-              spoofSide = "ask";
-              spoofIndex = maxAskIdx;
-              if (sym === symbolRef.current) {
-                wallEventIdRef.current += 1;
-                const evt: WallLifecycleEvent = {
-                  id: wallEventIdRef.current,
-                  tsMs: now,
-                  symbol: sym,
-                  side: "ASK",
-                  action,
-                  price: maxAsk.price,
-                  sharePct: Math.round(askShare),
-                };
-                setWallEvents((list) => [evt, ...list].slice(0, 6));
-              }
-            }
-          }
-
-          booksRef.current[sym] = {
-            bids,
-            asks,
-            obi,
-            wallAlert,
-            spoofAlert,
-            spoofSide,
-            spoofIndex,
-            maxBidQty: maxBid.qty,
-            maxAskQty: maxAsk.qty,
-            tsMs: now,
-          };
-
-          if (sym === symbolRef.current && now - lastUiSync >= 350) {
-            lastUiSync = now;
-            const bestBid = bids[0]?.price ?? 0;
-            const bestAsk = asks[0]?.price ?? 0;
-            const spreadBps =
-              bestBid > 0 && bestAsk > bestBid
-                ? ((bestAsk - bestBid) / bestBid) * 10000
-                : 0;
-            setMeta({ obi, wallAlert, spoofAlert, spreadBps, bestBid, bestAsk });
-            setObiHistory((hist) => [...hist.slice(-59), obi]);
-          }
-        } catch {
-          // Ignore malformed frame
+      let maxBidIdx = 0;
+      let maxBid = { price: 0, qty: 0 };
+      bids.forEach((b, idx) => {
+        if (b.qty > maxBid.qty) {
+          maxBid = b;
+          maxBidIdx = idx;
         }
-      };
-    };
+      });
 
-    connect();
+      let maxAskIdx = 0;
+      let maxAsk = { price: 0, qty: 0 };
+      asks.forEach((a, idx) => {
+        if (a.qty > maxAsk.qty) {
+          maxAsk = a;
+          maxAskIdx = idx;
+        }
+      });
+
+      const dec = sym === "SOLUSDT" ? 3 : 2;
+      const bidShare = bidVol > 0 ? (maxBid.qty / bidVol) * 100 : 0;
+      const askShare = askVol > 0 ? (maxAsk.qty / askVol) * 100 : 0;
+
+      let wallAlert: string | null = null;
+      if (bidShare >= 26) {
+        wallAlert = `ALIM DUVARI @ $${maxBid.price.toFixed(dec)} (%${Math.round(bidShare)} derinlik)`;
+      } else if (askShare >= 26) {
+        wallAlert = `SATIM DUVARI @ $${maxAsk.price.toFixed(dec)} (%${Math.round(askShare)} derinlik)`;
+      }
+
+      const prev = booksRef.current[sym];
+      let spoofAlert: string | null = prev?.spoofAlert ?? null;
+      let spoofSide: "bid" | "ask" | null = prev?.spoofSide ?? null;
+      let spoofIndex = prev?.spoofIndex ?? -1;
+
+      if (prev && now - prev.tsMs <= 1200) {
+        const bidJump =
+          prev.maxBidQty > 0 ? (maxBid.qty - prev.maxBidQty) / prev.maxBidQty : 0;
+        const askJump =
+          prev.maxAskQty > 0 ? (maxAsk.qty - prev.maxAskQty) / prev.maxAskQty : 0;
+
+        if (Math.abs(bidJump) >= 0.45 && bidShare >= 22) {
+          const action: WallLifecycleEvent["action"] =
+            bidJump > 0.75 ? "OLUŞTU" : bidJump > 0 ? "BÜYÜDÜ" : "ÇEKİLDİ / SPOOF";
+          spoofAlert = `BID DUVARI ${action} @ $${maxBid.price.toFixed(dec)}`;
+          spoofSide = "bid";
+          spoofIndex = maxBidIdx;
+          if (sym === symbolRef.current) {
+            wallEventIdRef.current += 1;
+            const evt: WallLifecycleEvent = {
+              id: wallEventIdRef.current,
+              tsMs: now,
+              symbol: sym,
+              side: "BID",
+              action,
+              price: maxBid.price,
+              sharePct: Math.round(bidShare),
+            };
+            setWallEvents((list) => [evt, ...list].slice(0, 6));
+          }
+        } else if (Math.abs(askJump) >= 0.45 && askShare >= 22) {
+          const action: WallLifecycleEvent["action"] =
+            askJump > 0.75 ? "OLUŞTU" : askJump > 0 ? "BÜYÜDÜ" : "ÇEKİLDİ / SPOOF";
+          spoofAlert = `ASK DUVARI ${action} @ $${maxAsk.price.toFixed(dec)}`;
+          spoofSide = "ask";
+          spoofIndex = maxAskIdx;
+          if (sym === symbolRef.current) {
+            wallEventIdRef.current += 1;
+            const evt: WallLifecycleEvent = {
+              id: wallEventIdRef.current,
+              tsMs: now,
+              symbol: sym,
+              side: "ASK",
+              action,
+              price: maxAsk.price,
+              sharePct: Math.round(askShare),
+            };
+            setWallEvents((list) => [evt, ...list].slice(0, 6));
+          }
+        }
+      }
+
+      booksRef.current[sym] = {
+        bids,
+        asks,
+        obi,
+        wallAlert,
+        spoofAlert,
+        spoofSide,
+        spoofIndex,
+        maxBidQty: maxBid.qty,
+        maxAskQty: maxAsk.qty,
+        tsMs: now,
+      };
+
+      if (sym === symbolRef.current && now - lastUiSync >= 350) {
+        lastUiSync = now;
+        const bestBid = bids[0]?.price ?? 0;
+        const bestAsk = asks[0]?.price ?? 0;
+        const spreadBps =
+          bestBid > 0 && bestAsk > bestBid
+            ? ((bestAsk - bestBid) / bestBid) * 10000
+            : 0;
+        setMeta({ obi, wallAlert, spoofAlert, spreadBps, bestBid, bestAsk });
+        setObiHistory((hist) => [...hist.slice(-59), obi]);
+      }
+    });
+
     return () => {
-      closed = true;
-      if (retryTimer) window.clearTimeout(retryTimer);
-      ws?.close();
+      unsubStatus();
+      unsubDepth();
     };
   }, []);
 
@@ -649,3 +610,5 @@ export const OrderbookDepthVisualizer: React.FC<OrderbookDepthVisualizerProps> =
     </section>
   );
 };
+
+export const OrderbookDepthVisualizer = React.memo(OrderbookDepthVisualizerInner);

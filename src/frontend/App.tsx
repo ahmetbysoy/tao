@@ -79,6 +79,7 @@ import {
   parseForceOrderFrame,
   SHAKE_COOLDOWN_MS,
 } from "./utils/liquidation";
+import { binanceStreamHub } from "./utils/binanceStreamHub";
 import {
   isSfxEnabled,
   playCashRegister,
@@ -121,8 +122,6 @@ interface LiqStats {
   whaleCount: number;
 }
 
-const BINANCE_PUBLIC_WSS =
-  "wss://fstream.binance.com/public/stream?streams=btcusdt@bookTicker/ethusdt@bookTicker/solusdt@bookTicker";
 const BINANCE_MARKET_WSS =
   "wss://fstream.binance.com/market/stream?streams=!forceOrder@arr";
 
@@ -140,6 +139,7 @@ export default function App() {
   const [focusedTimeSec, setFocusedTimeSec] = useState<number | null>(null);
   const [crosshairTimeSec, setCrosshairTimeSec] = useState<number | null>(null);
   const [telemetryOpen, setTelemetryOpen] = useState<boolean>(false);
+  const [wsMsgsPerSec, setWsMsgsPerSec] = useState<number>(0);
   const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -321,85 +321,56 @@ export default function App() {
     [addToast]
   );
 
-  // Real Binance Futures WebSockets (2026 split endpoints):
-  //   1) /public/stream -> live bookTicker (BTC/ETH/SOL)
+  // FAZ 7: Consolidated Real Binance Futures WebSockets:
+  //   1) Shared binanceStreamHub -> multiplexed bookTicker + depth20@500ms (BTC/ETH/SOL)
   //   2) /market/stream -> live all-market !forceOrder@arr liquidations
   useEffect(() => {
     let closed = false;
-    let publicWs: WebSocket | null = null;
     let marketWs: WebSocket | null = null;
-    let publicRetryTimer: number | null = null;
     let marketRetryTimer: number | null = null;
 
-    const connectPublic = () => {
-      if (closed) return;
-      publicWs = new WebSocket(BINANCE_PUBLIC_WSS);
+    const unsubStatus = binanceStreamHub.subscribeStatus((tel) => {
+      setBinanceConnected(tel.connected);
+      setWsMsgsPerSec(tel.msgsPerSec);
+    });
 
-      publicWs.onopen = () => setBinanceConnected(true);
-      publicWs.onclose = () => {
-        setBinanceConnected(false);
-        if (!closed) {
-          publicRetryTimer = window.setTimeout(connectPublic, 2500);
-        }
-      };
-      publicWs.onerror = () => {
-        setBinanceConnected(false);
-      };
+    const unsubBook = binanceStreamHub.subscribeBookTicker((tick) => {
+      const { symbol: sym, mid, tsMs: now } = tick;
+      setTicks((prev) => ({
+        ...prev,
+        [sym]: {
+          price: mid,
+          prevPrice: prev[sym]?.price ?? mid,
+          updatedAtMs: now,
+        },
+      }));
 
-      publicWs.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data);
-          const stream: string = msg.stream ?? "";
-          const d = msg.data;
-
-          if (stream.endsWith("@bookTicker") && d?.s && d?.b && d?.a) {
-            const bid = parseFloat(d.b);
-            const ask = parseFloat(d.a);
-            if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask <= 0) {
-              return;
-            }
-            const mid = (bid + ask) / 2;
-            const now = Date.now();
-            setTicks((prev) => ({
-              ...prev,
-              [d.s]: {
-                price: mid,
-                prevPrice: prev[d.s]?.price ?? mid,
-                updatedAtMs: now,
-              },
-            }));
-
-            // Tuncay: 15-second live bookTicker momentum quote detector (zero randomness)
-            const anchor = momentumAnchorRef.current[d.s];
-            if (!anchor) {
-              momentumAnchorRef.current[d.s] = { price: mid, tsMs: now };
-            } else {
-              const pctChange = ((mid - anchor.price) / anchor.price) * 100;
-              if (Math.abs(pctChange) >= 0.12) {
-                const quote = evaluateMomentumQuote({
-                  symbol: d.s,
-                  livePrice: mid,
-                  pctChange15s: pctChange,
-                  connected: true,
-                  lastTickAgeMs: 0,
-                  nowMs: now,
-                  lastQuoteMs: lastQuoteMsRef.current,
-                });
-                if (quote) {
-                  lastQuoteMsRef.current = now;
-                  setLiveQuotes((prev) => [quote, ...prev].slice(0, 15));
-                }
-                momentumAnchorRef.current[d.s] = { price: mid, tsMs: now };
-              } else if (now - anchor.tsMs >= 15_000) {
-                momentumAnchorRef.current[d.s] = { price: mid, tsMs: now };
-              }
-            }
+      // Tuncay: 15-second live bookTicker momentum quote detector (zero randomness)
+      const anchor = momentumAnchorRef.current[sym];
+      if (!anchor) {
+        momentumAnchorRef.current[sym] = { price: mid, tsMs: now };
+      } else {
+        const pctChange = ((mid - anchor.price) / anchor.price) * 100;
+        if (Math.abs(pctChange) >= 0.12) {
+          const quote = evaluateMomentumQuote({
+            symbol: sym,
+            livePrice: mid,
+            pctChange15s: pctChange,
+            connected: true,
+            lastTickAgeMs: 0,
+            nowMs: now,
+            lastQuoteMs: lastQuoteMsRef.current,
+          });
+          if (quote) {
+            lastQuoteMsRef.current = now;
+            setLiveQuotes((prev) => [quote, ...prev].slice(0, 15));
           }
-        } catch {
-          // Ignore malformed WS frame
+          momentumAnchorRef.current[sym] = { price: mid, tsMs: now };
+        } else if (now - anchor.tsMs >= 15_000) {
+          momentumAnchorRef.current[sym] = { price: mid, tsMs: now };
         }
-      };
-    };
+      }
+    });
 
     const connectMarket = () => {
       if (closed) return;
@@ -514,15 +485,14 @@ export default function App() {
       };
     };
 
-    connectPublic();
     connectMarket();
     return () => {
       closed = true;
-      if (publicRetryTimer) window.clearTimeout(publicRetryTimer);
+      unsubStatus();
+      unsubBook();
       if (marketRetryTimer) window.clearTimeout(marketRetryTimer);
       if (microShakeTimerRef.current) window.clearTimeout(microShakeTimerRef.current);
       if (whalePanicTimerRef.current) window.clearTimeout(whalePanicTimerRef.current);
-      publicWs?.close();
       marketWs?.close();
     };
   }, [addToast, triggerWhaleManipulator]);
@@ -1488,11 +1458,13 @@ export default function App() {
                 <div className="mt-2.5 grid gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-2">
                     <div className="flex items-center justify-between font-bold text-emerald-300">
-                      <span>1. Binance Fiyat &amp; Mum</span>
-                      <span>{binanceConnected ? "CANLI" : "KOPUK"}</span>
+                      <span>1. Binance Birleşik Akış</span>
+                      <span>
+                        {binanceConnected ? `CANLI · ${wsMsgsPerSec}/sn` : "KOPUK"}
+                      </span>
                     </div>
                     <div className="mt-0.5 text-zinc-400">
-                      bookTicker + kline_{activeInterval} ({activeCandles.length} mum) · GERÇEK PİYASA
+                      Tek WS: bookTicker + depth20 · {activeCandles.length} mum · GERÇEK PİYASA
                     </div>
                   </div>
                   <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-2">
@@ -1643,6 +1615,7 @@ export default function App() {
               snapshots={snapshots}
               openPnlByTrader={openPnlByTrader}
               tefeciProfit={tefeciProfit}
+              onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
             />
 
             <IsometricKahvehaneCanvas
@@ -1786,6 +1759,7 @@ export default function App() {
               snapshots={snapshots}
               openPnlByTrader={openPnlByTrader}
               tefeciProfit={tefeciProfit}
+              onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
             />
 
             {wantedLedgerSection}

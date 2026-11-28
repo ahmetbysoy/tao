@@ -7,7 +7,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { PositionRow, TraderRow } from "../utils/supabase";
-import { computeTraderIntelligence } from "../utils/quantAnalytics";
+import {
+  analyzeTradeDecisions,
+  computeTraderIntelligence,
+} from "../utils/quantAnalytics";
 import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
 import { TraderVoiceId } from "../utils/tts";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
@@ -45,13 +48,14 @@ function formatDuration(sec: number): string {
  * - 3.2 Risk Analytics (Risk Score, Leverage/Margin Utilization, Liq Distance, Stress-Test Scenarios)
  * - 3.3 Trade Forensics (PnL Distribution Histogram, Trade Density & Clickable Execution History)
  */
-export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardProps> = ({
+const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProps> = ({
   traders,
   positions,
   livePrices,
   onInspectTrade,
 }) => {
   const [subTab, setSubTab] = useState<IntelSubTab>("performance");
+  const [selectedTraderId, setSelectedTraderId] = useState<string>("ALL");
 
   const metrics = useMemo(
     () =>
@@ -59,6 +63,14 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
         (a, b) => b.totalEquity - a.totalEquity
       ),
     [traders, positions, livePrices]
+  );
+
+  const visibleMetrics = useMemo(
+    () =>
+      selectedTraderId === "ALL"
+        ? metrics
+        : metrics.filter((m) => m.traderId === selectedTraderId),
+    [metrics, selectedTraderId]
   );
 
   const traderById = useMemo(
@@ -69,10 +81,24 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
   const closedTrades = useMemo(
     () =>
       positions
-        .filter((p) => p.status !== "open")
+        .filter(
+          (p) =>
+            p.status !== "open" &&
+            (selectedTraderId === "ALL" || p.trader_id === selectedTraderId)
+        )
         .sort((a, b) => Number(b.closed_at_ms ?? 0) - Number(a.closed_at_ms ?? 0))
-        .slice(0, 24),
-    [positions]
+        .slice(0, 30),
+    [positions, selectedTraderId]
+  );
+
+  const decisionMatrix = useMemo(
+    () =>
+      analyzeTradeDecisions(
+        selectedTraderId === "ALL"
+          ? positions
+          : positions.filter((p) => p.trader_id === selectedTraderId)
+      ),
+    [positions, selectedTraderId]
   );
 
   // Portfolio aggregate risk score
@@ -154,6 +180,49 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
         </div>
       </div>
 
+      {/* Interactive Trader Scope Filter Bar */}
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+        <span className="text-zinc-500 uppercase">Filtre:</span>
+        <button
+          type="button"
+          onClick={() => {
+            hapticShort();
+            setSelectedTraderId("ALL");
+          }}
+          className={`min-h-[28px] cursor-pointer rounded-md border px-2 font-bold transition ${
+            selectedTraderId === "ALL"
+              ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
+              : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+          }`}
+        >
+          Tüm 5 Bot
+        </button>
+        {metrics.map((m) => {
+          const active = selectedTraderId === m.traderId;
+          return (
+            <button
+              key={m.traderId}
+              type="button"
+              onClick={() => {
+                hapticShort();
+                setSelectedTraderId(active ? "ALL" : m.traderId);
+              }}
+              className={`inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-md border px-2 font-bold transition ${
+                active
+                  ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
+                  : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: TRADER_COLORS[m.traderId] ?? "#94a3b8" }}
+              />
+              {m.nickname.split(" ")[0]}
+            </button>
+          );
+        })}
+      </div>
+
       {/* SUB-TAB 3.1: COMPARATIVE PERFORMANCE & MULTI-TRADER EQUITY CURVES */}
       {subTab === "performance" && (
         <div className="mt-3 space-y-4">
@@ -219,13 +288,16 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
                     return `${idx === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
                   })
                   .join(" ");
+                const dimmed =
+                  selectedTraderId !== "ALL" && selectedTraderId !== m.traderId;
                 return (
                   <path
                     key={m.traderId}
                     d={d}
                     fill="none"
                     stroke={TRADER_COLORS[m.traderId] ?? "#94a3b8"}
-                    strokeWidth="2"
+                    strokeWidth={dimmed ? "1.2" : "2.4"}
+                    strokeOpacity={dimmed ? 0.22 : 1}
                   />
                 );
               })}
@@ -349,7 +421,7 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
 
           {/* Per-Trader Risk Comparison Matrix */}
           <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-            {metrics.map((m) => (
+            {visibleMetrics.map((m) => (
               <div
                 key={m.traderId}
                 className="rounded-lg border border-zinc-800/80 bg-zinc-950/80 p-3 font-mono text-xs tabular-nums"
@@ -483,7 +555,7 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
                 Trader Bazında İşlem Yoğunluğu
               </div>
               <div className="space-y-2">
-                {metrics.map((m) => {
+                {visibleMetrics.map((m) => {
                   const maxC = Math.max(
                     1,
                     ...metrics.map((x) => x.winCount + x.lossCount)
@@ -512,6 +584,44 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
                 })}
               </div>
             </div>
+          </div>
+
+          {/* FAZ 3.3: Trade Decisions vs Market Conditions Attribution */}
+          <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/80 p-3 font-mono text-[11px] tabular-nums">
+            <div className="mb-2 flex items-center justify-between text-[10px] font-bold text-zinc-300 uppercase">
+              <span>İşlem Kararları vs Piyasa Koşulları Performansı</span>
+              <span className="text-zinc-500">Tetikleyici Bazlı Win % &amp; Net PnL</span>
+            </div>
+            {decisionMatrix.length === 0 ? (
+              <div className="py-2 text-xs text-zinc-500">
+                Karar kırılımı için kapanan işlem verisi bekleniyor.
+              </div>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {decisionMatrix.map((d) => (
+                  <div
+                    key={d.key}
+                    className="rounded-md border border-zinc-800 bg-black/55 p-2"
+                  >
+                    <div className="truncate font-bold text-zinc-200">{d.label}</div>
+                    <div className="mt-1 flex items-center justify-between text-[10px] text-zinc-400">
+                      <span>{d.count} işlem</span>
+                      <span>Win %{d.winRatePct.toFixed(0)}</span>
+                    </div>
+                    <div
+                      className={`mt-1 text-xs font-black ${
+                        d.totalPnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {d.totalPnl >= 0 ? "+" : ""}${d.totalPnl.toFixed(1)}{" "}
+                      <span className="text-[9px] font-normal text-zinc-500">
+                        (ort {d.avgPnl >= 0 ? "+" : ""}${d.avgPnl.toFixed(1)})
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Clickable Closed Trade Execution Table (syncs to Unified Chart!) */}
@@ -594,3 +704,5 @@ export const TraderIntelligenceDashboard: React.FC<TraderIntelligenceDashboardPr
     </section>
   );
 };
+
+export const TraderIntelligenceDashboard = React.memo(TraderIntelligenceDashboardInner);

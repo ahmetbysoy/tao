@@ -7,8 +7,10 @@ Price/OI Pearson correlation, Max Drawdown %, and Profit Factor.
 import math
 from src.backend.quant_analytics import (
     align_price_oi_correlation,
+    analyze_trade_decisions,
     bucket_market_liquidations,
     classify_oi_price_divergence,
+    compute_bollinger_bands,
     compute_ema,
     compute_max_drawdown_pct,
     compute_pearson_correlation,
@@ -91,3 +93,31 @@ def test_oi_price_divergence_regimes_and_aligned_correlation():
         {"ts": 4020, "oi_usd": 1_600_000.0},
     ]
     assert align_price_oi_correlation(candles, oi_pts) == 1.0
+
+
+def test_bollinger_bands_and_trade_decision_attribution():
+    flat = [100.0] * 5
+    bb_flat = compute_bollinger_bands(flat, period=5, std_mult=2.0)
+    assert len(bb_flat) == 1
+    assert bb_flat[0]["upper"] == 100.0
+    assert bb_flat[0]["lower"] == 100.0
+    assert bb_flat[0]["bandwidth_pct"] == 0.0
+
+    # Window [98, 100, 102, 100] -> mean=100, variance=(4+0+4+0)/4=2, sd=sqrt(2)
+    bb_var = compute_bollinger_bands([98.0, 100.0, 102.0, 100.0], period=4, std_mult=2.0)
+    assert len(bb_var) == 1
+    assert math.isclose(bb_var[0]["upper"], 100.0 + 2 * math.sqrt(2), rel_tol=1e-4)
+    assert math.isclose(bb_var[0]["lower"], 100.0 - 2 * math.sqrt(2), rel_tol=1e-4)
+
+    positions = [
+        {"status": "closed", "pnl": 40.0, "reason_entry": "Canlı Orderbook OBI +0.32"},
+        {"status": "closed", "pnl": -10.0, "reason_entry": "Orderbook duvar kırılımı"},
+        {"status": "closed", "pnl": -85.0, "reason_entry": "Nuri Tilt hatası"},
+        {"status": "open", "pnl": 999.0, "reason_entry": "Orderbook açık poz"},
+    ]
+    summary = {row["key"]: row for row in analyze_trade_decisions(positions)}
+    assert summary["orderbook_flow"]["count"] == 2
+    assert summary["orderbook_flow"]["win_rate_pct"] == 50.0
+    assert summary["orderbook_flow"]["total_pnl"] == 30.0
+    assert summary["tilt_flaw"]["count"] == 1
+    assert summary["tilt_flaw"]["total_pnl"] == -85.0

@@ -21,7 +21,7 @@ type TimeWindowKey = "60" | "300" | "all";
  * Aggregates real Binance Futures !forceOrder@arr liquidations into exact price buckets,
  * distinguishing LONG vs SHORT liquidation intensity relative to live mark price.
  */
-export const MarketLiquidationMap: React.FC<MarketLiquidationMapProps> = ({
+const MarketLiquidationMapInner: React.FC<MarketLiquidationMapProps> = ({
   symbol,
   items,
   livePrices,
@@ -333,3 +333,5 @@ export const MarketLiquidationMap: React.FC<MarketLiquidationMapProps> = ({
     </section>
   );
 };
+
+export const MarketLiquidationMap = React.memo(MarketLiquidationMapInner);

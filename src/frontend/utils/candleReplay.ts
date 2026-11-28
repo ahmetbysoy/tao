@@ -117,10 +117,13 @@ function sanitizeCandles(rows: HistoricalCandle[]): HistoricalCandle[] {
 export async function fetchHistoricalCandles(
   symbol: ReplaySymbol,
   interval: ReplayInterval,
-  limit = 120
+  limit = 120,
+  endTimeMs?: number
 ): Promise<{ source: CandleSource; candles: HistoricalCandle[] }> {
-  // 1. Server-side Frankfurt Worker proxy (avoids browser geo-block/CORS issues)
-  const workerUrl = getCloudWorkerCandlesUrl(symbol, interval, limit);
+  // 1. Server-side Frankfurt Worker proxy (only for latest window; paginated older pages hit direct exchange REST)
+  const workerUrl = !endTimeMs
+    ? getCloudWorkerCandlesUrl(symbol, interval, limit)
+    : null;
   if (workerUrl) {
     try {
       const res = await fetch(workerUrl, { cache: "no-store" });
@@ -142,9 +145,10 @@ export async function fetchHistoricalCandles(
     }
   }
 
-  // 2. Direct Binance Futures REST
+  // 2. Direct Binance Futures REST (supports endTime pagination for progressive history)
   try {
-    const bUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+    const endParam = endTimeMs ? `&endTime=${Math.floor(endTimeMs)}` : "";
+    const bUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}${endParam}`;
     const res = await fetch(bUrl);
     if (res.ok) {
       const raw = (await res.json()) as unknown[];
@@ -169,8 +173,9 @@ export async function fetchHistoricalCandles(
     // Fall through to OKX REST
   }
 
-  // 3. Direct OKX Swap REST fallback
-  const okxUrl = `https://www.okx.com/api/v5/market/candles?instId=${OKX_INST[symbol]}&bar=${OKX_BAR[interval]}&limit=${limit}`;
+  // 3. Direct OKX Swap REST fallback (supports after pagination for progressive history)
+  const afterParam = endTimeMs ? `&after=${Math.floor(endTimeMs)}` : "";
+  const okxUrl = `https://www.okx.com/api/v5/market/candles?instId=${OKX_INST[symbol]}&bar=${OKX_BAR[interval]}&limit=${limit}${afterParam}`;
   const okxRes = await fetch(okxUrl);
   if (!okxRes.ok) {
     throw new Error(`Gerçek mum verisi alınamadı (HTTP ${okxRes.status})`);

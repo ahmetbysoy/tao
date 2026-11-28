@@ -20,6 +20,7 @@ interface EconomicSimulationSuiteProps {
   snapshots: EquitySnapshotRow[];
   openPnlByTrader: Record<string, number>;
   tefeciProfit: number;
+  onFocusTimestamp?: (timeSec: number) => void;
 }
 
 const FLOW_COLORS: Record<string, string> = {
@@ -42,6 +43,7 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
   snapshots,
   openPnlByTrader,
   tefeciProfit,
+  onFocusTimestamp,
 }) => {
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [hoverSnapIdx, setHoverSnapIdx] = useState<number | null>(null);
@@ -251,9 +253,26 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
                 Olay Öncesi / Sonrası Ekonomik Etki
               </span>
               {activeEvent && (
-                <span className="text-zinc-500">
-                  {new Date(activeEvent.created_at).toLocaleTimeString("tr-TR")}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-zinc-500">
+                    {new Date(activeEvent.created_at).toLocaleTimeString("tr-TR")}
+                  </span>
+                  {onFocusTimestamp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticShort();
+                        const ts = Date.parse(activeEvent.created_at);
+                        if (Number.isFinite(ts)) {
+                          onFocusTimestamp(Math.floor(ts / 1000));
+                        }
+                      }}
+                      className="cursor-pointer rounded border border-sky-500/45 bg-sky-950/40 px-2 py-0.5 text-[9px] font-bold text-sky-300 hover:bg-sky-900/50"
+                    >
+                      Grafikte Gör
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 

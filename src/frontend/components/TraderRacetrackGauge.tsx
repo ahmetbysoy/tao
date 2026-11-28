@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { Flag, Gauge, Trophy } from "lucide-react";
 import { TraderRow } from "../utils/supabase";
 import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface TraderRacetrackGaugeProps {
   traders: TraderRow[];
@@ -44,7 +45,7 @@ const START_EQUITY = 1000;
  * Ranks all 5 algorithmic traders live by Total Equity (balance + locked margin + unrealized PnL)
  * along a neon cyberpunk racetrack with dynamic normal/fear avatars & ROI telemetry.
  */
-export const TraderRacetrackGauge: React.FC<TraderRacetrackGaugeProps> = ({
+const TraderRacetrackGaugeInner: React.FC<TraderRacetrackGaugeProps> = ({
   traders,
   openPnlByTrader,
   lockedMarginByTrader,
@@ -85,10 +86,13 @@ export const TraderRacetrackGauge: React.FC<TraderRacetrackGaugeProps> = ({
     <section className="rounded-2xl border border-amber-500/35 bg-gradient-to-br from-[#0e0c18] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
-            <Flag className="h-4 w-4 text-amber-400" />
-            Canlı Trader Yarış Pisti · Racetrack Equity Gauge
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
+              <Flag className="h-4 w-4 text-amber-400" />
+              Canlı Trader Yarış Pisti · Racetrack Equity Gauge
+            </h3>
+            <DataProvenanceBadge kind="simulation" sourceLabel="Canlı Özkaynak" />
+          </div>
           <p className="mt-0.5 text-[11px] text-zinc-400">
             5 trader&apos;ın canlı toplam özkaynak (Bakiye + Teminat + Açık PnL) ve liderlik farkı yarışı.
           </p>
@@ -224,3 +228,5 @@ export const TraderRacetrackGauge: React.FC<TraderRacetrackGaugeProps> = ({
     </section>
   );
 };
+
+export const TraderRacetrackGauge = React.memo(TraderRacetrackGaugeInner);

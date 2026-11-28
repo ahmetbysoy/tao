@@ -34,6 +34,7 @@ import { LedgerEntry } from "./DebtLedger";
 import { MarketFundingRow } from "../utils/supabase";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import {
+  computeBollingerBands,
   computeEMA,
   computeRealizedVolatilityPct,
   computeVWAP,
@@ -104,10 +105,12 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
   // Layer toggles (clean analytical control)
   const [showVwap, setShowVwap] = useState(true);
   const [showEma, setShowEma] = useState(true);
+  const [showBollinger, setShowBollinger] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
   const [showSimPositions, setShowSimPositions] = useState(true);
   const [showRealLiqs, setShowRealLiqs] = useState(true);
   const [showFundingMarkers, setShowFundingMarkers] = useState(true);
+  const [loadingOlder, setLoadingOlder] = useState(false);
 
   // Live Crosshair OHLCV + Indicator HUD state
   const [hoveredTimeSec, setHoveredTimeSec] = useState<number | null>(null);
@@ -118,6 +121,8 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const vwapSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const emaSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const bbUpperSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const bbLowerSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
 
@@ -243,6 +248,24 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
       title: "EMA20",
     });
 
+    const bbUpperSeries = chart.addSeries(LineSeries, {
+      color: "rgba(167, 139, 250, 0.7)",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      title: "BB+",
+    });
+
+    const bbLowerSeries = chart.addSeries(LineSeries, {
+      color: "rgba(167, 139, 250, 0.7)",
+      lineWidth: 1,
+      lineStyle: LineStyle.Dotted,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      title: "BB-",
+    });
+
     const markerPlugin = createSeriesMarkers(candleSeries, []);
 
     chart.subscribeCrosshairMove((param) => {
@@ -260,6 +283,8 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
     volumeSeriesRef.current = volumeSeries;
     vwapSeriesRef.current = vwapSeries;
     emaSeriesRef.current = emaSeries;
+    bbUpperSeriesRef.current = bbUpperSeries;
+    bbLowerSeriesRef.current = bbLowerSeries;
     markersRef.current = markerPlugin;
 
     const ro = new ResizeObserver(() => {
@@ -277,6 +302,8 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
       volumeSeriesRef.current = null;
       vwapSeriesRef.current = null;
       emaSeriesRef.current = null;
+      bbUpperSeriesRef.current = null;
+      bbLowerSeriesRef.current = null;
       markersRef.current = null;
       priceLinesRef.current = [];
     };
@@ -300,6 +327,27 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  // FAZ 7: Progressive Historical Dataset Loader (prepends +140 older real candles via endTime cursor)
+  const loadOlderCandles = async () => {
+    if (loadingOlder || candles.length === 0 || candles.length >= 560) return;
+    setLoadingOlder(true);
+    try {
+      const oldestTs = candles[0].ts;
+      const res = await fetchHistoricalCandles(symbol, interval, 140, oldestTs - 1);
+      if (res.candles.length > 0) {
+        const mergedMap = new Map<number, HistoricalCandle>();
+        [...res.candles, ...candles].forEach((c) => mergedMap.set(c.ts, c));
+        const merged = Array.from(mergedMap.values()).sort((a, b) => a.ts - b.ts);
+        setCandles(merged);
+        onCandlesLoadedRef.current?.(merged);
+      }
+    } catch {
+      // Non-fatal: keep already-loaded real candles
+    } finally {
+      setLoadingOlder(false);
     }
   };
 
@@ -365,8 +413,21 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
       emaSeriesRef.current.setData([]);
     }
 
+    if (showBollinger && bbUpperSeriesRef.current && bbLowerSeriesRef.current) {
+      const bb = computeBollingerBands(candles, 20, 2);
+      bbUpperSeriesRef.current.setData(
+        bb.map((pt) => ({ time: pt.timeSec as Time, value: pt.upper }))
+      );
+      bbLowerSeriesRef.current.setData(
+        bb.map((pt) => ({ time: pt.timeSec as Time, value: pt.lower }))
+      );
+    } else {
+      bbUpperSeriesRef.current?.setData([]);
+      bbLowerSeriesRef.current?.setData([]);
+    }
+
     chartRef.current?.timeScale().fitContent();
-  }, [candles, showVolume, showVwap, showEma]);
+  }, [candles, showVolume, showVwap, showEma, showBollinger]);
 
   // Live Binance Futures kline WebSocket synchronized to active symbol & interval
   useEffect(() => {
@@ -710,6 +771,19 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
 
           <button
             type="button"
+            disabled={loadingOlder || candles.length === 0 || candles.length >= 560}
+            onClick={() => {
+              hapticShort();
+              loadOlderCandles();
+            }}
+            title="Daha eski gerçek borsa mumlarını yükle"
+            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-mono text-[10px] font-bold text-zinc-300 transition hover:bg-zinc-900 hover:text-white disabled:opacity-40"
+          >
+            {loadingOlder ? "Yükleniyor..." : `+140 Mum (${candles.length})`}
+          </button>
+
+          <button
+            type="button"
             disabled={loading}
             onClick={() => {
               hapticShort();
@@ -733,6 +807,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
             [
               ["VWAP", showVwap, () => setShowVwap((v) => !v), "text-amber-300 border-amber-500/40 bg-amber-500/10"],
               ["EMA20", showEma, () => setShowEma((v) => !v), "text-sky-300 border-sky-500/40 bg-sky-500/10"],
+              ["BB20", showBollinger, () => setShowBollinger((v) => !v), "text-purple-300 border-purple-500/40 bg-purple-500/10"],
               ["Hacim", showVolume, () => setShowVolume((v) => !v), "text-emerald-300 border-emerald-500/40 bg-emerald-500/10"],
               ["Piyasa Liq", showRealLiqs, () => setShowRealLiqs((v) => !v), "text-cyan-300 border-cyan-500/40 bg-cyan-500/10"],
               ["Funding", showFundingMarkers, () => setShowFundingMarkers((v) => !v), "text-violet-300 border-violet-500/40 bg-violet-500/10"],

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Radar } from "lucide-react";
 import { TraderRow } from "../utils/supabase";
 import { hapticShort } from "../utils/haptics";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface TraderRadarChartProps {
   traders: TraderRow[];
@@ -27,7 +28,7 @@ const TRADER_COLORS: Record<string, string> = {
 /**
  * Faz 4: Live 5-Axis Risk & Performance Spider/Radar Chart comparing all 5 neighborhood traders.
  */
-export const TraderRadarChart: React.FC<TraderRadarChartProps> = ({
+const TraderRadarChartInner: React.FC<TraderRadarChartProps> = ({
   traders,
   openPnlByTrader,
 }) => {
@@ -82,10 +83,13 @@ export const TraderRadarChart: React.FC<TraderRadarChartProps> = ({
     <section className="rounded-2xl border border-violet-500/35 bg-gradient-to-br from-[#100918] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-violet-300 uppercase sm:text-base">
-            <Radar className="h-4 w-4 text-violet-400" />
-            Canlı Risk &amp; Performans Radar Grafiği
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-violet-300 uppercase sm:text-base">
+              <Radar className="h-4 w-4 text-violet-400" />
+              Canlı Risk &amp; Performans Radar Grafiği
+            </h3>
+            <DataProvenanceBadge kind="computed" sourceLabel="5 Eksen Profil" />
+          </div>
           <p className="mt-0.5 text-[11px] text-zinc-400">
             5 trader&apos;ın Kaldıraç, Kazanma %, Canlı PnL, Disiplin ve Hayatta Kalma beşgen karşılaştırması.
           </p>
@@ -249,3 +253,5 @@ export const TraderRadarChart: React.FC<TraderRadarChartProps> = ({
     </section>
   );
 };
+
+export const TraderRadarChart = React.memo(TraderRadarChartInner);

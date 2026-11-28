@@ -551,6 +551,106 @@ export function computeAlignedPriceOiCorrelation(
   };
 }
 
+export interface BollingerPoint {
+  timeSec: number;
+  upper: number;
+  middle: number;
+  lower: number;
+  bandwidthPct: number;
+}
+
+/**
+ * Deterministic Bollinger Bands (default 20-period SMA ± 2σ) over real OHLCV candles.
+ */
+export function computeBollingerBands(
+  candles: HistoricalCandle[],
+  period = 20,
+  stdDevMult = 2
+): BollingerPoint[] {
+  if (candles.length < period || period < 2) return [];
+  const out: BollingerPoint[] = [];
+  for (let i = period - 1; i < candles.length; i++) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += candles[j].close;
+    const mean = sum / period;
+    let sq = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const d = candles[j].close - mean;
+      sq += d * d;
+    }
+    const sd = Math.sqrt(sq / period);
+    const upper = mean + stdDevMult * sd;
+    const lower = mean - stdDevMult * sd;
+    const bw = mean > 0 ? ((upper - lower) / mean) * 100 : 0;
+    out.push({
+      timeSec: Math.floor(candles[i].ts / 1000),
+      upper: Number(upper.toFixed(6)),
+      middle: Number(mean.toFixed(6)),
+      lower: Number(lower.toFixed(6)),
+      bandwidthPct: Number(bw.toFixed(3)),
+    });
+  }
+  return out;
+}
+
+export interface TradeDecisionBucket {
+  key: string;
+  label: string;
+  count: number;
+  wins: number;
+  winRatePct: number;
+  totalPnl: number;
+  avgPnl: number;
+}
+
+/**
+ * FAZ 3.3: Groups closed simulation trades by real market-condition entry trigger
+ * (Orderbook Imbalance, Liquidation Wick, Funding Divergence, Tilt/Human Flaw, Other).
+ */
+export function analyzeTradeDecisions(positions: PositionRow[]): TradeDecisionBucket[] {
+  const closed = positions.filter((p) => p.status !== "open");
+  const buckets = new Map<string, { label: string; count: number; wins: number; totalPnl: number }>();
+
+  const classify = (reason: string): [string, string] => {
+    const r = reason.toLowerCase();
+    if (r.includes("tilt") || r.includes("hata") || r.includes("intikam") || r.includes("panik")) {
+      return ["tilt_flaw", "Tilt / İnsan Hatası"];
+    }
+    if (r.includes("fitil") || r.includes("likidasyon") || r.includes("liq") || r.includes("wick")) {
+      return ["liq_wick", "Likidasyon Fitili"];
+    }
+    if (r.includes("funding") || r.includes("fonlama")) {
+      return ["funding_arb", "Funding Sapması"];
+    }
+    if (r.includes("orderbook") || r.includes("obi") || r.includes("duvar") || r.includes("tahta") || r.includes("kışkırt")) {
+      return ["orderbook_flow", "Emir Defteri / OBI"];
+    }
+    return ["other_signal", "Genel Piyasa Sinyali"];
+  };
+
+  for (const p of closed) {
+    const [key, label] = classify(`${p.reason_entry ?? ""} ${p.log_reason ?? ""}`);
+    const cur = buckets.get(key) ?? { label, count: 0, wins: 0, totalPnl: 0 };
+    const pnl = Number(p.pnl ?? 0);
+    cur.count += 1;
+    if (pnl > 0) cur.wins += 1;
+    cur.totalPnl += pnl;
+    buckets.set(key, cur);
+  }
+
+  return Array.from(buckets.entries())
+    .map(([key, v]) => ({
+      key,
+      label: v.label,
+      count: v.count,
+      wins: v.wins,
+      winRatePct: v.count > 0 ? Number(((v.wins / v.count) * 100).toFixed(1)) : 0,
+      totalPnl: Number(v.totalPnl.toFixed(2)),
+      avgPnl: v.count > 0 ? Number((v.totalPnl / v.count).toFixed(2)) : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
+}
+
 /**
  * Extracts economic simulation timeline events (debt issuance, interest compounding,
  * collection, enforcer raids, liquidations) in reverse chronological order.
