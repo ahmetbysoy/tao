@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Compass, RefreshCw } from "lucide-react";
 import { MarketFundingRow } from "../utils/supabase";
-import { ReplaySymbol } from "../utils/candleReplay";
+import { HistoricalCandle, ReplaySymbol } from "../utils/candleReplay";
 import { formatCompactUsd } from "../utils/liquidation";
-import { computePearsonCorrelation } from "../utils/quantAnalytics";
+import {
+  classifyOiPriceDivergence,
+  computeAlignedPriceOiCorrelation,
+  computePearsonCorrelation,
+} from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface FundingOIMatrixProps {
   symbol: ReplaySymbol;
   fundingSnapshots: MarketFundingRow[];
   livePrices: Record<string, number>;
+  candles?: HistoricalCandle[];
 }
 
 interface LiveOiEntry {
@@ -48,10 +53,11 @@ const SYMBOLS: Array<{
  * - Fetches REAL Open Interest history & live OI across BTC/ETH/SOL
  * - Computes Price/OI correlation, abnormal OI spikes, Funding/OI divergence, and 3-symbol comparison
  */
-export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
+const FundingOIMatrixInner: React.FC<FundingOIMatrixProps> = ({
   symbol,
   fundingSnapshots,
   livePrices,
+  candles = [],
 }) => {
   const [oiMap, setOiMap] = useState<Record<string, LiveOiEntry>>({});
   const [fundingHistory, setFundingHistory] = useState<FundingHistPoint[]>([]);
@@ -219,29 +225,63 @@ export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
     });
   }, [fundingSnapshots, oiMap, livePrices]);
 
-  // Compute real OI vs Volume correlation & abnormal OI jumps
-  const { oiVolCorr, oiChangePct, abnormalOiSpike } = useMemo(() => {
+  // Compute TRUE Price vs OI Pearson correlation (aligned to loaded OHLCV candles) + Divergence Regime
+  const {
+    corrValue,
+    corrLabel,
+    oiChangePct,
+    abnormalOiSpike,
+    divergence,
+  } = useMemo(() => {
+    const activeFund = fundingSnapshots.find((f) => f.symbol === symbol);
+    const activeFundingBps = Number(activeFund?.funding_rate ?? 0) * 10_000;
+
     if (oiHistory.length < 4) {
-      return { oiVolCorr: 0, oiChangePct: 0, abnormalOiSpike: false };
+      return {
+        corrValue: 0,
+        corrLabel: "Price/OI r",
+        oiChangePct: 0,
+        abnormalOiSpike: false,
+        divergence: classifyOiPriceDivergence({
+          priceDeltaPct: 0,
+          oiDeltaPct: 0,
+          fundingBps: activeFundingBps,
+        }),
+      };
     }
+
     const ois = oiHistory.map((p) => p.oiUsd);
     const vols = oiHistory.map((p) => p.volUsd);
-    const corr = computePearsonCorrelation(ois, vols);
     const first = ois[0];
     const last = ois[ois.length - 1];
     const chg = first > 0 ? ((last - first) / first) * 100 : 0;
+
     let maxStep = 0;
     for (let i = 1; i < ois.length; i++) {
       if (ois[i - 1] > 0) {
         maxStep = Math.max(maxStep, Math.abs((ois[i] - ois[i - 1]) / ois[i - 1]) * 100);
       }
     }
+
+    const aligned = computeAlignedPriceOiCorrelation(candles, oiHistory);
+    const hasPriceAlign = aligned.alignedCount >= 4;
+    const corr = hasPriceAlign
+      ? aligned.r
+      : computePearsonCorrelation(ois, vols);
+    const div = classifyOiPriceDivergence({
+      priceDeltaPct: aligned.priceDeltaPct,
+      oiDeltaPct: chg,
+      fundingBps: activeFundingBps,
+    });
+
     return {
-      oiVolCorr: corr,
+      corrValue: corr,
+      corrLabel: hasPriceAlign ? "Fiyat/OI r" : "OI/Hacim r",
       oiChangePct: Number(chg.toFixed(2)),
       abnormalOiSpike: maxStep >= 1.8 || Math.abs(chg) >= 3.0,
+      divergence: div,
     };
-  }, [oiHistory]);
+  }, [oiHistory, candles, fundingSnapshots, symbol]);
 
   const maxAbsFunding = Math.max(
     0.0001,
@@ -265,6 +305,21 @@ export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
               sourceLabel={oiStatus === "live" ? "OKX / Binance Swap" : "Funding Senk"}
               disconnected={oiStatus === "unavailable" && fundingHistory.length === 0}
             />
+            <span
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                divergence.tone === "emerald"
+                  ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
+                  : divergence.tone === "rose"
+                  ? "border-rose-500/40 bg-rose-950/40 text-rose-300"
+                  : divergence.tone === "amber"
+                  ? "border-amber-500/40 bg-amber-950/40 text-amber-300"
+                  : divergence.tone === "sky"
+                  ? "border-sky-500/40 bg-sky-950/40 text-sky-300"
+                  : "border-zinc-700 bg-zinc-900 text-zinc-300"
+              }`}
+            >
+              {divergence.label}
+            </span>
             {abnormalOiSpike && (
               <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-950/50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
                 <AlertTriangle className="h-3 w-3" />
@@ -346,7 +401,7 @@ export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
               OPEN INTEREST EĞİLİMİ (5dk)
             </span>
             <span className="text-sky-300">
-              OI/Hacim r={oiVolCorr.toFixed(2)} · Δ{oiChangePct >= 0 ? "+" : ""}
+              {corrLabel}={corrValue.toFixed(2)} · Δ{oiChangePct >= 0 ? "+" : ""}
               {oiChangePct}%
             </span>
           </div>
@@ -441,3 +496,5 @@ export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
     </section>
   );
 };
+
+export const FundingOIMatrix = React.memo(FundingOIMatrixInner);

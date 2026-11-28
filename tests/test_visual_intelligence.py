@@ -6,7 +6,9 @@ Price/OI Pearson correlation, Max Drawdown %, and Profit Factor.
 
 import math
 from src.backend.quant_analytics import (
+    align_price_oi_correlation,
     bucket_market_liquidations,
+    classify_oi_price_divergence,
     compute_ema,
     compute_max_drawdown_pct,
     compute_pearson_correlation,
@@ -67,3 +69,25 @@ def test_pearson_correlation_and_trader_drawdown_profit_factor():
     assert compute_max_drawdown_pct(pnls, start_capital=1000.0) == 28.0
     # Gross win = 450, gross loss = 350 -> PF = 1.29
     assert compute_profit_factor(pnls) == 1.29
+
+
+def test_oi_price_divergence_regimes_and_aligned_correlation():
+    assert classify_oi_price_divergence(0.45, -0.8, 0.2)["regime"] == "short_covering"
+    assert classify_oi_price_divergence(0.55, 0.9, 1.4)["regime"] == "overcrowded_long"
+    assert classify_oi_price_divergence(-0.6, 1.1, -0.2)["regime"] == "aggressive_short"
+    assert classify_oi_price_divergence(-0.7, -0.9, 0.1)["regime"] == "long_deleveraging"
+    assert classify_oi_price_divergence(0.05, 0.1, 0.2)["regime"] == "balanced"
+
+    candles = [
+        {"ts": 1000, "close": 60000.0},
+        {"ts": 2000, "close": 60500.0},
+        {"ts": 3000, "close": 61000.0},
+        {"ts": 4000, "close": 61500.0},
+    ]
+    oi_pts = [
+        {"ts": 1050, "oi_usd": 1_000_000.0},
+        {"ts": 2010, "oi_usd": 1_200_000.0},
+        {"ts": 2990, "oi_usd": 1_400_000.0},
+        {"ts": 4020, "oi_usd": 1_600_000.0},
+    ]
+    assert align_price_oi_correlation(candles, oi_pts) == 1.0

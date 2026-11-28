@@ -444,6 +444,113 @@ export function computeCapitalFlows(params: {
   };
 }
 
+export interface OiPriceDivergenceResult {
+  regime:
+    | "short_covering"
+    | "overcrowded_long"
+    | "aggressive_short"
+    | "long_deleveraging"
+    | "balanced";
+  label: string;
+  tone: "emerald" | "rose" | "amber" | "sky" | "zinc";
+  priceDeltaPct: number;
+  oiDeltaPct: number;
+}
+
+/**
+ * FAZ 2.4: Deterministic Price vs Open Interest + Funding Divergence classifier.
+ * Classifies institutional futures positioning regimes from real candle closes, OI history, and funding rate.
+ */
+export function classifyOiPriceDivergence(params: {
+  priceDeltaPct: number;
+  oiDeltaPct: number;
+  fundingBps: number;
+}): OiPriceDivergenceResult {
+  const { priceDeltaPct, oiDeltaPct, fundingBps } = params;
+  const p = Number(priceDeltaPct.toFixed(2));
+  const o = Number(oiDeltaPct.toFixed(2));
+
+  if (p >= 0.15 && o <= -0.3) {
+    return {
+      regime: "short_covering",
+      label: "SHORT COVERING (Sıkışma)",
+      tone: "emerald",
+      priceDeltaPct: p,
+      oiDeltaPct: o,
+    };
+  }
+  if (p >= 0.15 && o >= 0.3 && fundingBps >= 0.8) {
+    return {
+      regime: "overcrowded_long",
+      label: "AŞIRI LONG KALABALIĞI",
+      tone: "amber",
+      priceDeltaPct: p,
+      oiDeltaPct: o,
+    };
+  }
+  if (p <= -0.15 && o >= 0.3) {
+    return {
+      regime: "aggressive_short",
+      label: "AGRESİF SHORT AÇILIŞI",
+      tone: "rose",
+      priceDeltaPct: p,
+      oiDeltaPct: o,
+    };
+  }
+  if (p <= -0.15 && o <= -0.3) {
+    return {
+      regime: "long_deleveraging",
+      label: "LONG TASFİYESİ (Deleveraging)",
+      tone: "sky",
+      priceDeltaPct: p,
+      oiDeltaPct: o,
+    };
+  }
+  return {
+    regime: "balanced",
+    label: "DENGELİ REJİM",
+    tone: "zinc",
+    priceDeltaPct: p,
+    oiDeltaPct: o,
+  };
+}
+
+/**
+ * Aligns each Open Interest timestamp against the nearest real OHLCV candle close
+ * and computes Pearson r between real Price and real Open Interest.
+ */
+export function computeAlignedPriceOiCorrelation(
+  candles: Array<{ ts: number; close: number }>,
+  oiPoints: Array<{ tsMs: number; oiUsd: number }>
+): { r: number; priceDeltaPct: number; alignedCount: number } {
+  if (candles.length < 3 || oiPoints.length < 3) {
+    return { r: 0, priceDeltaPct: 0, alignedCount: 0 };
+  }
+  const prices: number[] = [];
+  const ois: number[] = [];
+  for (const pt of oiPoints) {
+    let best = candles[0];
+    let bestDiff = Math.abs(candles[0].ts - pt.tsMs);
+    for (let i = 1; i < candles.length; i++) {
+      const d = Math.abs(candles[i].ts - pt.tsMs);
+      if (d < bestDiff) {
+        bestDiff = d;
+        best = candles[i];
+      }
+    }
+    prices.push(best.close);
+    ois.push(pt.oiUsd);
+  }
+  const firstPx = prices[0];
+  const lastPx = prices[prices.length - 1];
+  const priceDeltaPct = firstPx > 0 ? ((lastPx - firstPx) / firstPx) * 100 : 0;
+  return {
+    r: computePearsonCorrelation(prices, ois),
+    priceDeltaPct: Number(priceDeltaPct.toFixed(2)),
+    alignedCount: prices.length,
+  };
+}
+
 /**
  * Extracts economic simulation timeline events (debt issuance, interest compounding,
  * collection, enforcer raids, liquidations) in reverse chronological order.

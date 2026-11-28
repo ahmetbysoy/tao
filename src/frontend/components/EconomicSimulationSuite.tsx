@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ArrowRight, Clock, Coins, GitCompare } from "lucide-react";
+import { ArrowRight, Clock, Coins, GitCompare, TrendingUp } from "lucide-react";
 import {
   DebtRow,
   EquitySnapshotRow,
@@ -35,7 +35,7 @@ const FLOW_COLORS: Record<string, string> = {
  * - Visualizes Tefeci Kasa <-> Trader capital flows (Issued Debt, Repaid, Interest Attribution)
  * - Connects economic events to Equity Snapshots with Before vs After Event Impact Comparison
  */
-export const EconomicSimulationSuite: React.FC<EconomicSimulationSuiteProps> = ({
+const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
   traders,
   debts,
   events,
@@ -44,6 +44,7 @@ export const EconomicSimulationSuite: React.FC<EconomicSimulationSuiteProps> = (
   tefeciProfit,
 }) => {
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const [hoverSnapIdx, setHoverSnapIdx] = useState<number | null>(null);
 
   const flowSummary = useMemo(
     () => computeCapitalFlows({ traders, debts, openPnlByTrader }),
@@ -94,6 +95,58 @@ export const EconomicSimulationSuite: React.FC<EconomicSimulationSuiteProps> = (
       Math.max(f.issuedPrincipal, f.repaidTotal, f.outstandingDebt)
     )
   );
+
+  // FAZ 4.1 + 4.2: Historical Tefeci Vault Growth & Total Debt Evolution Curve
+  const vaultSeries = useMemo(() => {
+    const pts = orderedSnapshots.slice(-60).map((s) => ({
+      ts: s.ts_ms,
+      tefeci: Number(s.tefeci_profit ?? 0),
+      debt: Number(s.total_debt_owed ?? 0),
+    }));
+    pts.push({
+      ts: Date.now(),
+      tefeci: tefeciProfit,
+      debt: flowSummary.totalOutstanding,
+    });
+    if (pts.length === 1) {
+      pts.unshift({ ...pts[0], ts: pts[0].ts - 5000 });
+    }
+    const maxVal = Math.max(
+      100,
+      ...pts.map((p) => Math.max(p.tefeci, p.debt))
+    );
+    return { pts, maxVal };
+  }, [orderedSnapshots, tefeciProfit, flowSummary.totalOutstanding]);
+
+  // Per-trader compound interest evolution summary
+  const debtEvolutionRows = useMemo(() => {
+    return traders.map((tr) => {
+      const trDebts = debts.filter((d) => d.trader_id === tr.id);
+      const initialSum = trDebts.reduce(
+        (s, d) => s + Number(d.initial_principal ?? d.principal ?? 0),
+        0
+      );
+      const currentSum = trDebts.reduce((s, d) => s + Number(d.principal ?? 0), 0);
+      const repaidSum = trDebts.reduce((s, d) => s + Number(d.total_repaid ?? 0), 0);
+      const interestAdded = Math.max(0, currentSum - initialSum);
+      const growthPct = initialSum > 0 ? (interestAdded / initialSum) * 100 : 0;
+      const activeOwed = trDebts
+        .filter((d) => d.status === "aktif" || d.status === "gecikti")
+        .reduce(
+          (s, d) => s + Math.max(0, Number(d.principal) - Number(d.total_repaid ?? 0)),
+          0
+        );
+      return {
+        id: tr.id,
+        nickname: tr.nickname,
+        initialSum,
+        interestAdded,
+        growthPct,
+        repaidSum,
+        activeOwed,
+      };
+    });
+  }, [traders, debts]);
 
   return (
     <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
@@ -290,6 +343,114 @@ export const EconomicSimulationSuite: React.FC<EconomicSimulationSuiteProps> = (
           </div>
         </div>
       </div>
+
+      {/* Historical Tefeci Vault Growth vs Total Debt Evolution Chart */}
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-3">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
+          <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300 uppercase">
+            <TrendingUp className="h-3.5 w-3.5 text-amber-400" />
+            Tefeci Kasası Büyümesi vs Toplam Borç Evrimi
+          </span>
+          {(() => {
+            const activePt =
+              hoverSnapIdx !== null && vaultSeries.pts[hoverSnapIdx]
+                ? vaultSeries.pts[hoverSnapIdx]
+                : vaultSeries.pts[vaultSeries.pts.length - 1];
+            return (
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-amber-300">
+                  ● Tefeci Kârı: <strong>${activePt.tefeci.toFixed(1)}</strong>
+                </span>
+                <span className="text-rose-300">
+                  ● Açık Borç: <strong>${activePt.debt.toFixed(1)}</strong>
+                </span>
+                <span className="text-zinc-500">
+                  {new Date(activePt.ts).toLocaleTimeString("tr-TR")}
+                </span>
+              </div>
+            );
+          })()}
+        </div>
+
+        <svg
+          viewBox="0 0 680 120"
+          className="h-[120px] w-full select-none"
+          onMouseLeave={() => setHoverSnapIdx(null)}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            setHoverSnapIdx(Math.round(frac * (vaultSeries.pts.length - 1)));
+          }}
+        >
+          {[0.25, 0.5, 0.75].map((f) => (
+            <line
+              key={f}
+              x1={8}
+              y1={12 + f * 96}
+              x2={672}
+              y2={12 + f * 96}
+              stroke="#18181b"
+              strokeDasharray="3 4"
+            />
+          ))}
+          {(() => {
+            const { pts, maxVal } = vaultSeries;
+            const toX = (i: number) => 8 + (i / Math.max(1, pts.length - 1)) * 664;
+            const toY = (v: number) => 108 - (v / maxVal) * 94;
+            const tefeciPath = pts
+              .map((p, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(p.tefeci).toFixed(1)}`)
+              .join(" ");
+            const debtPath = pts
+              .map((p, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(p.debt).toFixed(1)}`)
+              .join(" ");
+            const idx = hoverSnapIdx ?? pts.length - 1;
+            const hx = toX(idx);
+            return (
+              <>
+                <path d={debtPath} fill="none" stroke="#fb7185" strokeWidth="2" />
+                <path d={tefeciPath} fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+                {hoverSnapIdx !== null && (
+                  <line x1={hx} y1={10} x2={hx} y2={110} stroke="#475569" strokeDasharray="2 3" />
+                )}
+                <circle cx={hx} cy={toY(pts[idx].tefeci)} r="3.5" fill="#f59e0b" />
+                <circle cx={hx} cy={toY(pts[idx].debt)} r="3.5" fill="#fb7185" />
+              </>
+            );
+          })()}
+        </svg>
+      </div>
+
+      {/* Debt Evolution & Compounding Table */}
+      <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-800/80">
+        <table className="w-full min-w-[540px] border-collapse text-left font-mono text-[11px] tabular-nums">
+          <thead>
+            <tr className="border-b border-zinc-800 bg-zinc-950 text-[10px] text-zinc-400 uppercase">
+              <th className="px-2.5 py-1.5">Trader</th>
+              <th className="px-2 py-1.5 text-right">İlk Anapara</th>
+              <th className="px-2 py-1.5 text-right">Biriken Faiz</th>
+              <th className="px-2 py-1.5 text-right">Faiz Büyüme</th>
+              <th className="px-2 py-1.5 text-right">Tahsil Edilen</th>
+              <th className="px-2.5 py-1.5 text-right">Aktif Kalan</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-800/70 bg-[#080b11]">
+            {debtEvolutionRows.map((r) => (
+              <tr key={r.id} className="hover:bg-zinc-900/40">
+                <td className="px-2.5 py-1.5 font-bold" style={{ color: FLOW_COLORS[r.id] ?? "#e4e4e7" }}>
+                  {r.nickname}
+                </td>
+                <td className="px-2 py-1.5 text-right text-zinc-300">${r.initialSum.toFixed(0)}</td>
+                <td className="px-2 py-1.5 text-right text-amber-300">+${r.interestAdded.toFixed(1)}</td>
+                <td className="px-2 py-1.5 text-right text-rose-300">+%{r.growthPct.toFixed(1)}</td>
+                <td className="px-2 py-1.5 text-right text-emerald-300">${r.repaidSum.toFixed(0)}</td>
+                <td className="px-2.5 py-1.5 text-right font-bold text-white">${r.activeOwed.toFixed(0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 };
+
+export const EconomicSimulationSuite = React.memo(EconomicSimulationSuiteInner);

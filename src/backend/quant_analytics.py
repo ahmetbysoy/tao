@@ -158,3 +158,39 @@ def compute_profit_factor(closed_pnls: Sequence[float]) -> float:
     if gross_loss > 0:
         return round(min(9.99, gross_win / gross_loss), 2)
     return 9.99 if gross_win > 0 else 0.0
+
+
+def classify_oi_price_divergence(
+    price_delta_pct: float,
+    oi_delta_pct: float,
+    funding_bps: float,
+) -> dict:
+    """Mirror of classifyOiPriceDivergence() in quantAnalytics.ts."""
+    p = round(price_delta_pct, 2)
+    o = round(oi_delta_pct, 2)
+    if p >= 0.15 and o <= -0.3:
+        return {"regime": "short_covering", "price_delta_pct": p, "oi_delta_pct": o}
+    if p >= 0.15 and o >= 0.3 and funding_bps >= 0.8:
+        return {"regime": "overcrowded_long", "price_delta_pct": p, "oi_delta_pct": o}
+    if p <= -0.15 and o >= 0.3:
+        return {"regime": "aggressive_short", "price_delta_pct": p, "oi_delta_pct": o}
+    if p <= -0.15 and o <= -0.3:
+        return {"regime": "long_deleveraging", "price_delta_pct": p, "oi_delta_pct": o}
+    return {"regime": "balanced", "price_delta_pct": p, "oi_delta_pct": o}
+
+
+def align_price_oi_correlation(
+    candles: Sequence[dict],
+    oi_points: Sequence[dict],
+) -> float:
+    """Mirror of computeAlignedPriceOiCorrelation() in quantAnalytics.ts."""
+    if len(candles) < 3 or len(oi_points) < 3:
+        return 0.0
+    aligned_prices = []
+    aligned_ois = []
+    for pt in oi_points:
+        ts = pt["ts"]
+        nearest = min(candles, key=lambda c: abs(c["ts"] - ts))
+        aligned_prices.append(float(nearest["close"]))
+        aligned_ois.append(float(pt["oi_usd"]))
+    return compute_pearson_correlation(aligned_prices, aligned_ois)

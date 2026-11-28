@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import confetti from "canvas-confetti";
-import { BookOpen, Flame, Skull, Sparkles } from "lucide-react";
+import { BookOpen, Flame, Radio, Skull, Sparkles } from "lucide-react";
 import { HeroGate } from "./components/HeroGate";
 import { PriceTick, TerminalHeader } from "./components/TerminalHeader";
 import { BottomNav, NavTab } from "./components/BottomNav";
@@ -24,7 +24,7 @@ import { OrderbookDepthVisualizer } from "./components/OrderbookDepthVisualizer"
 import { TraderIntelligenceDashboard } from "./components/TraderIntelligenceDashboard";
 import { EconomicSimulationSuite } from "./components/EconomicSimulationSuite";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
-import { ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
+import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
 import { TraderRadarChart } from "./components/TraderRadarChart";
 import { LiquidationRadarVisualizer } from "./components/LiquidationRadarVisualizer";
 import { FundingOIMatrix } from "./components/FundingOIMatrix";
@@ -133,11 +133,19 @@ export default function App() {
     initialInviteCupCode ? "fitil" : "market"
   );
 
-  // FAZ 1 + FAZ 7: Master Shared Visualization State (Symbol, Timeframe & Cross-Panel Event Sync)
+  // FAZ 1 + FAZ 7: Master Shared Visualization State (Symbol, Timeframe, Shared Candles & Cross-Panel Event Sync)
   const [activeSymbol, setActiveSymbol] = useState<ReplaySymbol>("BTCUSDT");
   const [activeInterval, setActiveInterval] = useState<ReplayInterval>("1m");
+  const [activeCandles, setActiveCandles] = useState<HistoricalCandle[]>([]);
   const [focusedTimeSec, setFocusedTimeSec] = useState<number | null>(null);
   const [crosshairTimeSec, setCrosshairTimeSec] = useState<number | null>(null);
+  const [telemetryOpen, setTelemetryOpen] = useState<boolean>(false);
+  const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClockNowMs(Date.now()), 2000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const handleFocusChartTimestamp = useCallback(
     (timeSec: number, targetSymbol?: ReplaySymbol) => {
@@ -1225,13 +1233,27 @@ export default function App() {
     />
   );
 
-  const kahvehanePositions = openPositions.map((p) => ({
-    traderId: p.traderId,
-    symbol: p.symbol,
-    side: p.side,
-    leverage: p.leverage,
-    marginUsdt: p.isolatedMargin,
-  }));
+  const kahvehanePositions = useMemo(
+    () =>
+      openPositions.map((p) => ({
+        traderId: p.traderId,
+        symbol: p.symbol,
+        side: p.side,
+        leverage: p.leverage,
+        marginUsdt: p.isolatedMargin,
+      })),
+    [openPositions]
+  );
+
+  const liveEquityPoint = useMemo(
+    () => ({
+      tefeci_profit: tefeciProfit,
+      total_debt_owed: totalOwed,
+      total_trader_equity: totalTraderEquity,
+      total_unrealized_pnl: totalUnrealizedPnl,
+    }),
+    [tefeciProfit, totalOwed, totalTraderEquity, totalUnrealizedPnl]
+  );
 
   return (
     <div
@@ -1350,8 +1372,8 @@ export default function App() {
         {/* TAB 1: PİYASA (FAZ 1 Institutional Quant Trading Terminal + Live Simulation World) */}
         {activeTab === "market" && (
           <>
-            {/* FAZ 1 + FAZ 6 + FAZ 7: Sticky Master Terminal Control Bar (Shared Symbol, Timeframe, Crosshair Sync & Provenance) */}
-            <section className="sticky top-14 z-30 rounded-xl border border-zinc-800/95 bg-[#070a10]/95 px-3 py-2.5 shadow-2xl backdrop-blur-md">
+            {/* FAZ 1 + FAZ 6 + FAZ 7: Responsive Master Terminal Control Bar (docks cleanly below TerminalHeader on desktop, flows naturally on mobile) */}
+            <section className="rounded-xl border border-zinc-800/95 bg-[#070a10]/95 px-3 py-2.5 shadow-2xl backdrop-blur-md lg:sticky lg:top-[68px] lg:z-20">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 {/* Fast Symbol Switcher with Live Tick Prices */}
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1415,17 +1437,20 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Live Feed Freshness, Crosshair Sync Timestamp & Provenance Legend */}
+                {/* Live Feed Freshness, Crosshair Sync Timestamp & Data Source Inventory Toggle */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <DataProvenanceBadge
                     kind="real_market"
                     sourceLabel="Binance Futures"
                     freshnessLabel={
                       ticks[activeSymbol]?.updatedAtMs
-                        ? `${Math.max(
-                            0,
-                            Math.round((Date.now() - ticks[activeSymbol].updatedAtMs) / 1000)
-                          )}s`
+                        ? (() => {
+                            const age = Math.max(
+                              0,
+                              Math.round((clockNowMs - ticks[activeSymbol].updatedAtMs) / 1000)
+                            );
+                            return age <= 2 ? "Canlı" : `${age}s`;
+                          })()
                         : undefined
                     }
                     disconnected={!binanceConnected}
@@ -1439,8 +1464,69 @@ export default function App() {
                       İmleç: {new Date(crosshairTimeSec * 1000).toLocaleTimeString("tr-TR")}
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      setTelemetryOpen((o) => !o);
+                    }}
+                    aria-expanded={telemetryOpen}
+                    className={`inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-bold transition ${
+                      telemetryOpen
+                        ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
+                        : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <Radio className="h-3 w-3" />
+                    Veri Envanteri
+                  </button>
                 </div>
               </div>
+
+              {/* FAZ 7: Live Data Source Inventory & Separation Inspector */}
+              {telemetryOpen && (
+                <div className="mt-2.5 grid gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-2">
+                    <div className="flex items-center justify-between font-bold text-emerald-300">
+                      <span>1. Binance Fiyat &amp; Mum</span>
+                      <span>{binanceConnected ? "CANLI" : "KOPUK"}</span>
+                    </div>
+                    <div className="mt-0.5 text-zinc-400">
+                      bookTicker + kline_{activeInterval} ({activeCandles.length} mum) · GERÇEK PİYASA
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-2">
+                    <div className="flex items-center justify-between font-bold text-emerald-300">
+                      <span>2. Likidasyon &amp; Defter</span>
+                      <span>{liqStats.eventCount} OLAY</span>
+                    </div>
+                    <div className="mt-0.5 text-zinc-400">
+                      !forceOrder@arr + depth20@500ms · GERÇEK PİYASA
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-cyan-500/25 bg-cyan-950/15 p-2">
+                    <div className="flex items-center justify-between font-bold text-cyan-300">
+                      <span>3. Funding &amp; Open Interest</span>
+                      <span>{fundingSnapshots.length} PARİTE</span>
+                    </div>
+                    <div className="mt-0.5 text-zinc-400">
+                      OKX/Binance Swap + Fiyat/OI Korelasyon · QUANT ANALİTİK
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-amber-500/25 bg-amber-950/15 p-2">
+                    <div className="flex items-center justify-between font-bold text-amber-300">
+                      <span>4. TAO Simülasyon Motoru</span>
+                      <span>
+                        {supabaseConnected ? "DB OK" : "DB KOPUK"} ·{" "}
+                        {workerHealthy === null ? "..." : workerHealthy ? "WKR OK" : "WKR BEKLE"}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-zinc-400">
+                      5 Trader + Borç Defteri + Snapshot · SİMÜLASYON
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* ROW 1 — ANALYTICAL CORE: Unified Quant Trading Chart (Left 8) + Separated Real & Sim Liquidation Maps (Right 4) */}
@@ -1459,6 +1545,7 @@ export default function App() {
                   fundingSnapshots={fundingSnapshots}
                   focusedTimeSec={focusedTimeSec}
                   onCrosshairTimeChange={setCrosshairTimeSec}
+                  onCandlesLoaded={setActiveCandles}
                 />
               </div>
               <div className="min-w-0 space-y-4 xl:col-span-4">
@@ -1492,6 +1579,7 @@ export default function App() {
                   symbol={activeSymbol}
                   fundingSnapshots={fundingSnapshots}
                   livePrices={livePrices}
+                  candles={activeCandles}
                 />
               </div>
             </section>
@@ -1537,12 +1625,7 @@ export default function App() {
               <div className="min-w-0 lg:col-span-8">
                 <LiveEquityChart
                   snapshots={snapshots}
-                  livePoint={{
-                    tefeci_profit: tefeciProfit,
-                    total_debt_owed: totalOwed,
-                    total_trader_equity: totalTraderEquity,
-                    total_unrealized_pnl: totalUnrealizedPnl,
-                  }}
+                  livePoint={liveEquityPoint}
                 />
               </div>
               <div className="min-w-0 lg:col-span-4">

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { LineChart, Sparkles } from "lucide-react";
 import { EquitySnapshotRow } from "../utils/supabase";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 type ChartMetric = "trader_equity" | "unrealized_pnl" | "tefeci_profit" | "debt_owed";
 
@@ -48,7 +49,7 @@ const METRIC_META: Record<
   },
 };
 
-export const LiveEquityChart: React.FC<LiveEquityChartProps> = ({
+const LiveEquityChartInner: React.FC<LiveEquityChartProps> = ({
   snapshots,
   livePoint,
 }) => {
@@ -132,10 +133,13 @@ export const LiveEquityChart: React.FC<LiveEquityChartProps> = ({
             <LineChart className="h-4 w-4 text-amber-400" />
           </div>
           <div>
-            <h2 className="font-display text-sm font-black tracking-wider text-zinc-100 uppercase">
-              Canlı Equity &amp; PnL Eğrisi
-            </h2>
-            <div className="flex items-center gap-2 font-mono text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-sm font-black tracking-wider text-zinc-100 uppercase">
+                Canlı Equity &amp; PnL Eğrisi
+              </h2>
+              <DataProvenanceBadge kind="simulation" sourceLabel="Snapshot + Canlı" />
+            </div>
+            <div className="mt-0.5 flex items-center gap-2 font-mono text-xs tabular-nums">
               <span className={`font-black ${meta.color}`}>
                 {activeCoord.val < 0 ? "-" : meta.prefix}
                 {Math.abs(activeCoord.val).toLocaleString("en-US", {
@@ -291,3 +295,5 @@ export const LiveEquityChart: React.FC<LiveEquityChartProps> = ({
     </div>
   );
 };
+
+export const LiveEquityChart = React.memo(LiveEquityChartInner);

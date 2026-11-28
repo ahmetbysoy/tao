@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import { Crosshair, Flame, Radio, Skull } from "lucide-react";
+import { Crosshair, Flame, Skull } from "lucide-react";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface LiquidationRadarVisualizerProps {
   items: LiveLiquidationItem[];
@@ -24,7 +25,7 @@ function symbolToAngleRad(symbol: string): number {
  * 100% real Binance Futures !forceOrder@arr liquidation events rendered on a 60 FPS sweeping
  * amber/crimson radar canvas + real live liquidation wick needle strip.
  */
-export const LiquidationRadarVisualizer: React.FC<LiquidationRadarVisualizerProps> = ({
+const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps> = ({
   items,
   binanceConnected,
   cumulativeUsdt,
@@ -205,16 +206,11 @@ export const LiquidationRadarVisualizer: React.FC<LiquidationRadarVisualizerProp
                 <Crosshair className="h-4 w-4 text-amber-400" />
                 Fitilci Mehmet · Canlı Likidasyon Fitil Radarı
               </h3>
-              <span
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                  binanceConnected
-                    ? "bg-red-500/20 text-red-300"
-                    : "bg-zinc-800 text-zinc-400"
-                }`}
-              >
-                <Radio className="h-3 w-3 animate-pulse" />
-                {binanceConnected ? "!forceOrder@arr CANLI" : "BEKLİYOR"}
-              </span>
+              <DataProvenanceBadge
+                kind="real_market"
+                sourceLabel="!forceOrder@arr"
+                disconnected={!binanceConnected}
+              />
             </div>
             <p className="text-[11px] text-zinc-400">
               Gerçek Binance Futures likidasyon patlamalarını ve fitil iğnelerini anlık radar taramasında yakalar.
@@ -222,7 +218,7 @@ export const LiquidationRadarVisualizer: React.FC<LiquidationRadarVisualizerProp
           </div>
         </div>
 
-        <div className="rounded-lg border border-red-500/30 bg-red-950/35 px-2.5 py-1 font-mono text-xs font-black text-red-200">
+        <div className="rounded-lg border border-red-500/30 bg-red-950/35 px-2.5 py-1 font-mono text-xs font-black tabular-nums text-red-200">
           Oturum: {formatCompactUsd(cumulativeUsdt)}
         </div>
       </div>
@@ -310,3 +306,5 @@ export const LiquidationRadarVisualizer: React.FC<LiquidationRadarVisualizerProp
     </section>
   );
 };
+
+export const LiquidationRadarVisualizer = React.memo(LiquidationRadarVisualizerInner);

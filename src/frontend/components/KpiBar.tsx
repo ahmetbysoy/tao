@@ -1,5 +1,6 @@
 import React from "react";
 import { Coins, Flame, Skull, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface KpiBarProps {
   tefeciProfit: number;
@@ -11,7 +12,7 @@ interface KpiBarProps {
   totalCollected: number;
 }
 
-export const KpiBar: React.FC<KpiBarProps> = ({
+const KpiBarInner: React.FC<KpiBarProps> = ({
   tefeciProfit,
   totalOwed,
   overdueCount,
@@ -23,7 +24,14 @@ export const KpiBar: React.FC<KpiBarProps> = ({
   const pnlPos = liveUnrealizedPnl >= 0;
 
   return (
-    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono text-[10px] font-bold tracking-wider text-zinc-500 uppercase">
+          Mahalle Ekonomisi &amp; Canlı Portföy Özeti
+        </span>
+        <DataProvenanceBadge kind="simulation" sourceLabel="Canlı Binance Fiyatıyla" />
+      </div>
+      <div className="grid gap-3 tabular-nums sm:grid-cols-2 xl:grid-cols-4">
       {/* Tefeci Profit */}
       <div className="relative overflow-hidden rounded-xl border border-amber-500/35 bg-gradient-to-br from-zinc-950 via-zinc-950 to-amber-950/25 p-4">
         <div className="flex items-center justify-between text-xs font-semibold tracking-wider text-amber-400/90 uppercase">
@@ -54,7 +62,7 @@ export const KpiBar: React.FC<KpiBarProps> = ({
           <span>Geciken Senet</span>
           <span
             className={`font-mono font-bold ${
-              overdueCount > 0 ? "text-red-400 animate-pulse" : "text-zinc-500"
+              overdueCount > 0 ? "text-red-400" : "text-zinc-500"
             }`}
           >
             {overdueCount > 0 ? `${overdueCount} KRİTİK GECİKME!` : "0 gecikme"}
@@ -124,6 +132,9 @@ export const KpiBar: React.FC<KpiBarProps> = ({
           </span>
         </div>
       </div>
+      </div>
     </section>
   );
 };
+
+export const KpiBar = React.memo(KpiBarInner);

@@ -54,6 +54,7 @@ interface LiveCandlestickBoardProps {
   binanceConnected: boolean;
   focusedTimeSec?: number | null;
   onCrosshairTimeChange?: (timeSec: number | null) => void;
+  onCandlesLoaded?: (candles: HistoricalCandle[]) => void;
 }
 
 const SYMBOLS: Array<{ key: ReplaySymbol; label: string; decimals: number }> = [
@@ -78,7 +79,7 @@ const INTERVAL_SEC: Record<ReplayInterval, number> = {
  * - Separated Real Binance Market Liquidation pins vs Simulation PATLADI markers
  * - Synchronized crosshair & external event-timestamp jump support
  */
-export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
+const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
   symbol,
   onSymbolChange,
   interval,
@@ -91,6 +92,7 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
   binanceConnected,
   focusedTimeSec,
   onCrosshairTimeChange,
+  onCandlesLoaded,
 }) => {
   const [source, setSource] = useState<CandleSource | null>(null);
   const [candles, setCandles] = useState<HistoricalCandle[]>([]);
@@ -105,6 +107,10 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
   const [showVolume, setShowVolume] = useState(true);
   const [showSimPositions, setShowSimPositions] = useState(true);
   const [showRealLiqs, setShowRealLiqs] = useState(true);
+  const [showFundingMarkers, setShowFundingMarkers] = useState(true);
+
+  // Live Crosshair OHLCV + Indicator HUD state
+  const [hoveredTimeSec, setHoveredTimeSec] = useState<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -121,6 +127,8 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
   intervalRef.current = interval;
   const onCrosshairRef = useRef(onCrosshairTimeChange);
   onCrosshairRef.current = onCrosshairTimeChange;
+  const onCandlesLoadedRef = useRef(onCandlesLoaded);
+  onCandlesLoadedRef.current = onCandlesLoaded;
 
   const activePositions = useMemo(
     () => openPositions.filter((p) => p.symbol === symbol),
@@ -136,6 +144,30 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
     () => computeRealizedVolatilityPct(candles, 30),
     [candles]
   );
+
+  const indicatorLookup = useMemo(() => {
+    const vwapArr = computeVWAP(candles);
+    const emaArr = computeEMA(candles, 20);
+    const map = new Map<
+      number,
+      { candle: HistoricalCandle; vwap: number; ema: number }
+    >();
+    candles.forEach((c, i) => {
+      map.set(Math.floor(c.ts / 1000), {
+        candle: c,
+        vwap: vwapArr[i]?.value ?? c.close,
+        ema: emaArr[i]?.value ?? c.close,
+      });
+    });
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const c of candles) {
+      if (c.high > hi) hi = c.high;
+      if (c.low < lo) lo = c.low;
+    }
+    const rangePct = lo > 0 && Number.isFinite(hi) ? ((hi - lo) / lo) * 100 : 0;
+    return { map, rangePct };
+  }, [candles]);
 
   // Initialize TradingView Lightweight-Charts v5 multi-series instance once
   useEffect(() => {
@@ -214,11 +246,12 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
     const markerPlugin = createSeriesMarkers(candleSeries, []);
 
     chart.subscribeCrosshairMove((param) => {
-      if (!onCrosshairRef.current) return;
       if (param.time && typeof param.time === "number") {
-        onCrosshairRef.current(param.time);
+        setHoveredTimeSec(param.time);
+        onCrosshairRef.current?.(param.time);
       } else {
-        onCrosshairRef.current(null);
+        setHoveredTimeSec(null);
+        onCrosshairRef.current?.(null);
       }
     });
 
@@ -257,6 +290,7 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
       const res = await fetchHistoricalCandles(sym, iv, 140);
       setSource(res.source);
       setCandles(res.candles);
+      onCandlesLoadedRef.current?.(res.candles);
       setLastTickMs(Date.now());
     } catch (err) {
       setErrorMsg(
@@ -513,6 +547,27 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
           });
       }
 
+      // 3. Real Funding Rate Snapshot Anchor on Timeline
+      if (showFundingMarkers && activeFunding) {
+        const fTs = activeFunding.updated_at
+          ? Date.parse(activeFunding.updated_at)
+          : candles[candles.length - 1].ts;
+        const alignedF = Math.floor(
+          (Number.isFinite(fTs) ? fTs : candles[candles.length - 1].ts) /
+            1000 /
+            ivSec
+        ) * ivSec;
+        const clampedF = Math.max(minTime, Math.min(maxTime - ivSec, alignedF));
+        const bps = Number(activeFunding.funding_rate) * 10_000;
+        combinedMarkers.push({
+          time: clampedF as Time,
+          position: "aboveBar",
+          color: bps >= 0 ? "#fb7185" : "#34d399",
+          shape: "circle",
+          text: `FUND ${bps >= 0 ? "+" : ""}${bps.toFixed(2)}bps`,
+        });
+      }
+
       combinedMarkers.sort((a, b) => Number(a.time) - Number(b.time));
       markersRef.current.setMarkers(combinedMarkers);
     }
@@ -525,6 +580,8 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
     interval,
     showSimPositions,
     showRealLiqs,
+    showFundingMarkers,
+    activeFunding,
   ]);
 
   // Cross-chart Event Synchronization: jump chart viewport to focusedTimeSec when clicked from another panel
@@ -588,6 +645,12 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
             <span>
               Volatilite (30m):{" "}
               <strong className="text-sky-300">%{realizedVolPct.toFixed(2)}</strong>
+            </span>
+            <span>
+              Aralık:{" "}
+              <strong className="text-zinc-200">
+                %{indicatorLookup.rangePct.toFixed(2)}
+              </strong>
             </span>
             {fundingBps !== null && (
               <span>
@@ -672,6 +735,7 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
               ["EMA20", showEma, () => setShowEma((v) => !v), "text-sky-300 border-sky-500/40 bg-sky-500/10"],
               ["Hacim", showVolume, () => setShowVolume((v) => !v), "text-emerald-300 border-emerald-500/40 bg-emerald-500/10"],
               ["Piyasa Liq", showRealLiqs, () => setShowRealLiqs((v) => !v), "text-cyan-300 border-cyan-500/40 bg-cyan-500/10"],
+              ["Funding", showFundingMarkers, () => setShowFundingMarkers((v) => !v), "text-violet-300 border-violet-500/40 bg-violet-500/10"],
               ["Sim Pozisyon", showSimPositions, () => setShowSimPositions((v) => !v), "text-rose-300 border-rose-500/40 bg-rose-500/10"],
             ] as const
           ).map(([label, active, toggle, activeClass]) => (
@@ -736,11 +800,58 @@ export const LiveCandlestickBoard: React.FC<LiveCandlestickBoardProps> = ({
         </div>
       )}
 
-      {/* Multi-Layer Lightweight-Charts Viewport */}
-      <div
-        ref={containerRef}
-        className="mt-3 w-full overflow-hidden rounded-lg border border-zinc-800/80 bg-[#070a10]"
-      />
+      {/* Multi-Layer Lightweight-Charts Viewport with Interactive OHLCV + VWAP + EMA20 Crosshair HUD */}
+      <div className="relative mt-3 w-full overflow-hidden rounded-lg border border-zinc-800/80 bg-[#070a10]">
+        {(() => {
+          const activeHud =
+            (hoveredTimeSec !== null
+              ? indicatorLookup.map.get(hoveredTimeSec)
+              : undefined) ??
+            (candles.length > 0
+              ? indicatorLookup.map.get(
+                  Math.floor(candles[candles.length - 1].ts / 1000)
+                )
+              : undefined);
+          if (!activeHud) return null;
+          const c = activeHud.candle;
+          const bull = c.close >= c.open;
+          return (
+            <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-md border border-zinc-800/80 bg-[#070a10]/85 px-2 py-1 font-mono text-[10px] tabular-nums backdrop-blur-sm">
+              <span className="font-bold text-zinc-400">
+                {new Date(c.ts).toLocaleTimeString("tr-TR", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+              <span className="text-zinc-400">
+                O <strong className={bull ? "text-emerald-400" : "text-rose-400"}>{c.open.toFixed(decimals)}</strong>
+              </span>
+              <span className="text-zinc-400">
+                H <strong className="text-zinc-200">{c.high.toFixed(decimals)}</strong>
+              </span>
+              <span className="text-zinc-400">
+                L <strong className="text-zinc-200">{c.low.toFixed(decimals)}</strong>
+              </span>
+              <span className="text-zinc-400">
+                C <strong className={bull ? "text-emerald-400" : "text-rose-400"}>{c.close.toFixed(decimals)}</strong>
+              </span>
+              {showVwap && (
+                <span className="text-amber-300">
+                  VWAP {activeHud.vwap.toFixed(decimals)}
+                </span>
+              )}
+              {showEma && (
+                <span className="text-sky-300">
+                  EMA20 {activeHud.ema.toFixed(decimals)}
+                </span>
+              )}
+            </div>
+          );
+        })()}
+        <div ref={containerRef} className="w-full" />
+      </div>
     </section>
   );
 };
+
+export const LiveCandlestickBoard = React.memo(LiveCandlestickBoardInner);
