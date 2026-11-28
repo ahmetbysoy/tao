@@ -1,11 +1,38 @@
-"""Wave 4A/4B/4C & Tier-1 TTS Probe Regression Suite."""
+"""Wave 4A/4B/4C & Tier-1 TTS Probe Regression Suite (zero external deps for CI)."""
 import json
+import struct
 from pathlib import Path
-from PIL import Image
 
 REPO = Path(__file__).resolve().parent.parent
 PUBLIC = REPO / "public"
 FRONTEND = REPO / "src" / "frontend"
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", f"Not a valid PNG: {path}"
+    w, h = struct.unpack(">II", data[16:24])
+    return w, h
+
+
+def _jpeg_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data[:2] == b"\xff\xd8", f"Not a valid JPEG: {path}"
+    i = 2
+    while i < len(data) - 9:
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xC0, 0xC1, 0xC2):
+            h, w = struct.unpack(">HH", data[i + 5 : i + 9])
+            return w, h
+        if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+            i += 2
+        else:
+            seg_len = struct.unpack(">H", data[i + 2 : i + 4])[0]
+            i += 2 + seg_len
+    raise AssertionError(f"Could not parse JPEG SOF dimensions: {path}")
 
 
 def test_zero_direct_browser_okx_cors_calls():
@@ -37,12 +64,9 @@ def test_pwa_icons_manifest_and_og_card_valid():
         assert p.exists(), f"Missing {p}"
         assert p.stat().st_size > 1000
 
-    with Image.open(PUBLIC / "og-share.jpg") as im:
-        assert im.size == (1200, 630), f"Expected 1200x630 OG card, got {im.size}"
-    with Image.open(PUBLIC / "icon-512.png") as im:
-        assert im.size == (512, 512)
-    with Image.open(PUBLIC / "icon-192.png") as im:
-        assert im.size == (192, 192)
+    assert _jpeg_size(PUBLIC / "og-share.jpg") == (1200, 630)
+    assert _png_size(PUBLIC / "icon-512.png") == (512, 512)
+    assert _png_size(PUBLIC / "icon-192.png") == (192, 192)
 
     manifest = json.loads((PUBLIC / "manifest.webmanifest").read_text(encoding="utf-8"))
     assert manifest["display"] == "standalone"
