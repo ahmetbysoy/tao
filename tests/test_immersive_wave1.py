@@ -60,13 +60,21 @@ def test_all_bespoke_webp_assets_exist_and_within_budget():
         )
 
 
-def test_all_32_character_portraits_and_lipsync_frames_exist_and_within_budget():
+def test_all_42_character_portraits_and_lipsync_frames_exist_and_within_budget():
     traders = ["selo", "mehmet", "nuri", "kemal", "sevil"]
-    variants = ["", "_fear", "_profit", "_liquidated", "_talk_half", "_talk_open"]
+    variants = ["", "_fear", "_profit", "_liquidated", "_tilt", "_talk_half", "_talk_open"]
     expected = [f"avatars/{t}{v}.webp" for t in traders for v in variants]
-    expected += ["avatars/tefeci.webp", "avatars/cirak.webp"]
+    expected += [
+        "avatars/tefeci.webp",
+        "avatars/tefeci_talk_half.webp",
+        "avatars/tefeci_talk_open.webp",
+        "avatars/tefeci_angry.webp",
+        "avatars/tefeci_collect.webp",
+        "avatars/cirak.webp",
+        "avatars/cirak_raid.webp",
+    ]
 
-    assert len(expected) == 32
+    assert len(expected) == 42
     for rel in expected:
         path = PUBLIC / rel
         assert path.exists(), f"Missing avatar/lip-sync portrait: {rel}"
@@ -79,7 +87,7 @@ def test_all_32_character_portraits_and_lipsync_frames_exist_and_within_budget()
 def test_voice_manifest_clips_all_exist_on_disk():
     manifest_src = (FRONTEND / "utils" / "voiceManifest.ts").read_text(encoding="utf-8")
     urls = re.findall(r'url:\s*"(/audio/voices/[^"]+\.mp3)"', manifest_src)
-    assert len(urls) >= 30, f"Expected >= 30 AI voice clips in manifest, found {len(urls)}"
+    assert len(urls) >= 40, f"Expected >= 40 AI voice clips in manifest, found {len(urls)}"
 
     speakers_covered = set()
     for url in urls:

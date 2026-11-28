@@ -12,10 +12,20 @@ export type MouthState = "closed" | "half" | "open";
 
 const CORE_TRADER_IDS = new Set(["selo", "mehmet", "nuri", "kemal", "sevil"]);
 /** Characters with pixel-aligned _talk_half.webp and _talk_open.webp lip-sync sprite frames. */
-export const LIPSYNC_FRAME_IDS = new Set(["selo", "mehmet", "nuri", "kemal", "sevil"]);
+export const LIPSYNC_FRAME_IDS = new Set([
+  "selo",
+  "mehmet",
+  "nuri",
+  "kemal",
+  "sevil",
+  "tefeci",
+]);
 
 export const CIRAK_AVATAR_SRC = "/avatars/cirak.webp";
+export const CIRAK_RAID_AVATAR_SRC = "/avatars/cirak_raid.webp";
 export const TEFECI_AVATAR_SRC = "/avatars/tefeci.webp";
+export const TEFECI_ANGRY_AVATAR_SRC = "/avatars/tefeci_angry.webp";
+export const TEFECI_COLLECT_AVATAR_SRC = "/avatars/tefeci_collect.webp";
 
 const preloadedLipSync = new Set<string>();
 
@@ -109,10 +119,22 @@ export function getTraderAvatarSrc(
   fearOrPanicked: boolean,
   expression?: TraderExpression
 ): string {
-  if (traderId === "tefeci") return TEFECI_AVATAR_SRC;
-  if (traderId === "cirak") return CIRAK_AVATAR_SRC;
   const resolvedExp: TraderExpression =
     expression ?? (fearOrPanicked ? "fear" : "idle");
+
+  if (traderId === "tefeci") {
+    if (resolvedExp === "profit") return TEFECI_COLLECT_AVATAR_SRC;
+    if (resolvedExp === "fear" || resolvedExp === "tilt" || resolvedExp === "liquidated") {
+      return TEFECI_ANGRY_AVATAR_SRC;
+    }
+    return TEFECI_AVATAR_SRC;
+  }
+  if (traderId === "cirak") {
+    if (resolvedExp === "fear" || resolvedExp === "tilt" || resolvedExp === "liquidated") {
+      return CIRAK_RAID_AVATAR_SRC;
+    }
+    return CIRAK_AVATAR_SRC;
+  }
 
   if (!CORE_TRADER_IDS.has(traderId)) {
     return TEFECI_AVATAR_SRC;
@@ -123,7 +145,10 @@ export function getTraderAvatarSrc(
   if (resolvedExp === "profit") {
     return `/avatars/${traderId}_profit.webp`;
   }
-  if (resolvedExp === "fear" || resolvedExp === "tilt") {
+  if (resolvedExp === "tilt") {
+    return `/avatars/${traderId}_tilt.webp`;
+  }
+  if (resolvedExp === "fear") {
     return `/avatars/${traderId}_fear.webp`;
   }
   return `/avatars/${traderId}.webp`;

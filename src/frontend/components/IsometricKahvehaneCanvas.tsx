@@ -249,6 +249,11 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       "nuri_liquidated",
       "kemal_liquidated",
       "sevil_liquidated",
+      "selo_tilt",
+      "mehmet_tilt",
+      "nuri_tilt",
+      "kemal_tilt",
+      "sevil_tilt",
       "selo_talk_half",
       "selo_talk_open",
       "mehmet_talk_half",
@@ -259,7 +264,12 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       "kemal_talk_open",
       "sevil_talk_half",
       "sevil_talk_open",
+      "tefeci_talk_half",
+      "tefeci_talk_open",
+      "tefeci_angry",
+      "tefeci_collect",
       "cirak",
+      "cirak_raid",
     ];
     keys.forEach((key) => {
       if (avatarImagesRef.current[key]) return;
@@ -550,11 +560,26 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       ctx.setLineDash([]);
       ctx.restore();
 
-      // 3. Central Tefeci Kasa Boss Medallion (reacts to Tefeci AI Voice!)
+      // 3. Central Tefeci Kasa Boss Medallion (3-frame Lip-Sync + Angry / Collect emotions!)
       const bossSpeaking = activeSpeaker === "tefeci";
       const bossBreath = Math.sin(tick * 1.2) * 1.4;
       const bossY = cy - 4 + bossBreath;
-      const bossImg = avatarImagesRef.current.tefeci;
+      const hasActiveCollectFx = liveFx.some(
+        (f) => f.type === "collect" && now - f.createdAtMs < 2400
+      );
+      const anyOverdueDebt = liveDebts.some((d) => d.status === "overdue");
+      const bossMouth = voiceRef.current.mouth;
+      const bossKey =
+        bossSpeaking && quality !== "low" && bossMouth !== "closed"
+          ? bossMouth === "open"
+            ? "tefeci_talk_open"
+            : "tefeci_talk_half"
+          : hasActiveCollectFx
+            ? "tefeci_collect"
+            : anyOverdueDebt || reactionRef.current.regimeColor === "crimson"
+              ? "tefeci_angry"
+              : "tefeci";
+      const bossImg = avatarImagesRef.current[bossKey] ?? avatarImagesRef.current.tefeci;
       const bossRadius = width < 460 ? 22 : 28;
 
       if (bossSpeaking) {
@@ -759,6 +784,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
             ? `${seat.id}_profit`
             : pnl <= -75
             ? `${seat.id}_liquidated`
+            : pnl <= -25 || tr?.mood === "angry"
+            ? `${seat.id}_tilt`
             : seat.id);
         const img = avatarImagesRef.current[imgKey] ?? avatarImagesRef.current[seat.id];
         if (img && img.complete && img.naturalWidth > 0) {
@@ -890,12 +917,13 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           }
 
           const cr = 18;
-          if (cirakImg && cirakImg.complete && cirakImg.naturalWidth > 0) {
+          const raidImg = avatarImagesRef.current.cirak_raid ?? cirakImg;
+          if (raidImg && raidImg.complete && raidImg.naturalWidth > 0) {
             ctx.save();
             ctx.beginPath();
             ctx.arc(ex, ey, cr, 0, Math.PI * 2);
             ctx.clip();
-            ctx.drawImage(cirakImg, ex - cr, ey - cr, cr * 2, cr * 2);
+            ctx.drawImage(raidImg, ex - cr, ey - cr, cr * 2, cr * 2);
             ctx.restore();
           }
           ctx.beginPath();

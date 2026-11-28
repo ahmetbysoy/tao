@@ -18,7 +18,7 @@ export interface VoiceClipEntry {
 }
 
 /**
- * Tier 0 Static AI Voice Bank Manifest (FAZ D1 + D3: 30 Studio Turkish AI Clips).
+ * Tier 0 Static AI Voice Bank Manifest (FAZ D1 + D3: 40 Studio Turkish AI Clips).
  * Pre-generated with 6 distinct user-selected Turkish AI voices (zero runtime API cost, <40ms CDN fetch).
  * Every clip plays through Web Audio AnalyserNode (300-3400Hz speech band) for real-time 3-frame lip-sync.
  */
@@ -239,6 +239,78 @@ export const STATIC_AI_VOICE_CLIPS: VoiceClipEntry[] = [
     eventKind: "enforcer",
     labelTr: "Çırak Emri",
     text: "Çırak! Git şu masanın başında bekle! Defterdeki senet ödenmeden kimse çayını rahat yudumlayamaz!",
+  },
+
+  // --- WAVE 3B EXPANDED STUDIO CLIPS (10 -> 40 TOTAL) ---
+  {
+    url: "/audio/voices/nuri/market_spike_0.mp3",
+    speaker: "nuri",
+    eventKind: "market_spike",
+    labelTr: "Piyasa Alevi",
+    text: "Tahta bir anda alevlendi! Volatilite fırladı, açık faiz şişiyor. Acele edenin pozisyonu yanar, ben makası izliyorum.",
+  },
+  {
+    url: "/audio/voices/kemal/fear_0.mp3",
+    speaker: "kemal",
+    eventKind: "fear",
+    labelTr: "Korku",
+    text: "Çırak masanın dibinde, kaldıraç yarıya düştü. Panik yok, duvarları okuyup sakin pozisyon alacağız.",
+  },
+  {
+    url: "/audio/voices/kemal/debt_pressure_0.mp3",
+    speaker: "kemal",
+    eventKind: "debt_pressure",
+    labelTr: "Borç Baskısı",
+    text: "Senet saati yaklaştı reis, farkındayım. Tahtada doğru duvarı bulduğum an borcu tek kalemde kapatırım.",
+  },
+  {
+    url: "/audio/voices/kemal/market_spike_0.mp3",
+    speaker: "kemal",
+    eventKind: "market_spike",
+    labelTr: "Duvar Çekildi",
+    text: "Emir defteri bir anda boşaldı! Büyük eller sahte duvarı çekti, sert mum geliyor, dikkatli olun!",
+  },
+  {
+    url: "/audio/voices/kemal/funding_flip_0.mp3",
+    speaker: "kemal",
+    eventKind: "funding_flip",
+    labelTr: "Fonlama",
+    text: "Fonlama tersine döndü, tahtadaki alıcı dengesi değişti. Kalabalığın tersine oynayan kazanır.",
+  },
+  {
+    url: "/audio/voices/sevil/fear_0.mp3",
+    speaker: "sevil",
+    eventKind: "fear",
+    labelTr: "Korku",
+    text: "Çırak geldi diye elimi titretmem. Kaldıracı zaten düşük tutarım, disiplin korkuya yenilmez.",
+  },
+  {
+    url: "/audio/voices/sevil/debt_pressure_0.mp3",
+    speaker: "sevil",
+    eventKind: "debt_pressure",
+    labelTr: "Borç Baskısı",
+    text: "Faiz işliyor biliyorum Tefeci Reis, ama panikle işlem açmam. Bollinger sinyalini bekler, temiz öderim.",
+  },
+  {
+    url: "/audio/voices/sevil/funding_flip_0.mp3",
+    speaker: "sevil",
+    eventKind: "funding_flip",
+    labelTr: "Fonlama",
+    text: "Fonlama oranı uçtu, herkes aynı yöne yığıldı. Piyasa kalabalığı sever, birazdan tersini gösterir.",
+  },
+  {
+    url: "/audio/voices/sevil/market_spike_0.mp3",
+    speaker: "sevil",
+    eventKind: "market_spike",
+    labelTr: "Bant Açıldı",
+    text: "Sert dalga geldi, bantlar açıldı. Acele eden likide olur, soğukkanlı kalan meyvesini toplar.",
+  },
+  {
+    url: "/audio/voices/tefeci/big_profit_0.mp3",
+    speaker: "tefeci",
+    eventKind: "big_profit",
+    labelTr: "Kasa Keyfi",
+    text: "Aferin gençler, bugün masadan güzel kâr çıktı! Kazanan borcunu vaktinde öder, kasa da kahvehane de nefes alır.",
   },
 ];
 

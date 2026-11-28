@@ -169,11 +169,20 @@ export const LoanModal: React.FC<LoanModalProps> = ({
               </div>
             </div>
 
-            <img
-              src="/ui/senet-wax-seal.webp"
-              alt="Tefeci Mührü"
-              className="h-16 w-16 shrink-0 rounded-full border-2 border-amber-500/50 bg-black object-cover shadow-[0_6px_20px_rgba(220,38,38,0.45)]"
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              <CharacterAvatar
+                traderId="tefeci"
+                alt="Tefeci Reis"
+                expression="profit"
+                sizeClass="h-14 w-14"
+                roundedClass="rounded-xl"
+              />
+              <img
+                src="/ui/senet-wax-seal.webp"
+                alt="Tefeci Mührü"
+                className="h-14 w-14 shrink-0 rounded-full border-2 border-amber-500/50 bg-black object-cover shadow-[0_6px_20px_rgba(220,38,38,0.45)] transition-transform duration-200 hover:scale-105 hover:rotate-6"
+              />
+            </div>
           </div>
         </div>
 
