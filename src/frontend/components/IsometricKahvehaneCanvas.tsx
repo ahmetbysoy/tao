@@ -150,6 +150,16 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       "nuri_fear",
       "kemal_fear",
       "sevil_fear",
+      "selo_profit",
+      "mehmet_profit",
+      "nuri_profit",
+      "kemal_profit",
+      "sevil_profit",
+      "selo_liquidated",
+      "mehmet_liquidated",
+      "nuri_liquidated",
+      "kemal_liquidated",
+      "sevil_liquidated",
       "cirak",
     ];
     keys.forEach((key) => {
@@ -582,9 +592,18 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.restore();
         }
 
-        // Avatar Portrait with live lip-sync vocal scale
+        // Avatar Portrait with live lip-sync vocal scale & 4-state emotion variant
         const rDraw = avatarR * voiceScale;
-        const imgKey = isFearVisual ? `${seat.id}_fear` : seat.id;
+        const imgKey =
+          tr?.mood === "busted"
+            ? `${seat.id}_liquidated`
+            : isFearVisual
+            ? `${seat.id}_fear`
+            : pnl >= 45 || tr?.mood === "euphoric"
+            ? `${seat.id}_profit`
+            : pnl <= -75
+            ? `${seat.id}_liquidated`
+            : seat.id;
         const img = avatarImagesRef.current[imgKey] ?? avatarImagesRef.current[seat.id];
         if (img && img.complete && img.naturalWidth > 0) {
           ctx.save();

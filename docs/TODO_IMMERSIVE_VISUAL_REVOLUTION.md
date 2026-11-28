@@ -6,6 +6,11 @@
 **Hedef:** Mevcut kurumsal Quant Trading Terminal ve 2.5D Kahvehane altyapısını **sıfırdan yeniden yazmadan**, AAA oyun atmosferi + yaşayan yapay zekâ karakterleri + doğal Türkçe AI seslendirme + tutarlı özel görsel evren seviyesine taşımak.  
 **Asset & Ses Üretim Prensibi (Kullanıcı Direktifi):** Tüm karakter görselleri, duygu varyasyonları, mekân/sahne illüstrasyonları, UI rozet/ekran sanatları ve temel AI seslendirme bankaları harici stok kullanılmadan **doğrudan ajan tarafından her detay için ayrı tasarlanıp üretilecek** ve tutarlı karakter kimliğiyle projeye entegre edilecektir.
 
+> ### ✅ UYGULAMA DURUMU (Wave 1 + Wave 2 Tamamlandı — 2026-11-28)
+> - **Bespoke Görsel Evren (46 WebP):** 10 sahne arka planı (desktop + mobile `public/scenes/`), 4 bölge dioramas (`public/zones/`), 4 Fitil/Kupa sanatı (`public/fitil/`), 6 UI/durum rozeti (`public/ui/`), **22 kimlik-tutarlı karakter portresi** (`public/avatars/`: 5 trader × `idle`/`fear`/`profit`/`liquidated` + `tefeci` + `cirak`).
+> - **Doğal Türkçe AI Seslendirme (20 Studio MP3 + 3-Katmanlı Motor):** 6 kullanıcı seçimi Türkçe AI ses (`voice-00`..`voice-05`) ile 20 özel MP3 klip (`public/audio/voices/`), Web Audio `AnalyserNode` gerçek zamanlı RMS dudak/dalga senkronizasyonu (`voiceBus.ts`, `voiceOrchestrator.ts`, `ActiveSpeakerHud.tsx`, `AudioVisualSettingsSheet.tsx`).
+> - **Motion, Atmosfer & Performans:** `framer-motion` (`LazyMotion` + `MotionConfig` + `vendor-motion` ayrı chunk), `AtmosphereBackdrop.tsx`, `HeroAmbientCanvas.tsx`, `WhaleCinematicBanner.tsx`, `AnimatedNumber.tsx`, `CharacterAvatar.tsx`, `TerminalErrorBoundary.tsx`, sıfır-GC deterministik `AmbientParticlePool` (`particlePool.ts`), `React.lazy` ikincil sekmeler ve 39/39 pytest güvencesi.
+
 ---
 
 ## 1. MEVCUT MİMARİ VE GERÇEK KOD DENETİMİ

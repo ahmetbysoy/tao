@@ -331,8 +331,8 @@ export default function App() {
       playWhaleAlertSiren();
       speakAs(
         "tefeci",
-        "BALİNA PATLADI! Selo Roket kan kokusunu aldı, borç faizini sıkılaştır!",
-        { priority: 0 }
+        "Balina emir tahtasını yardı geçti! Faizleri yukarı çekin, bu gece kahvehanede hesaplar kabarıyor!",
+        { priority: 0, eventKind: "whale_alert" }
       );
 
       setWhaleBannerText(banner);
@@ -1174,7 +1174,10 @@ export default function App() {
       onSendEnforcer={(debtId, traderId, nickname) => {
         playEnforcerKnock();
         triggerKahvehaneFx("enforcer", traderId);
-        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`);
+        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
+          priority: 0,
+          eventKind: "enforcer",
+        });
         pushCommand(
           "SEND_ENFORCER",
           traderId,
@@ -1206,7 +1209,10 @@ export default function App() {
       onSendEnforcer={(debtId, traderId, nickname) => {
         playEnforcerKnock();
         triggerKahvehaneFx("enforcer", traderId);
-        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`);
+        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
+          priority: 0,
+          eventKind: "enforcer",
+        });
         pushCommand(
           "SEND_ENFORCER",
           traderId,
@@ -1234,7 +1240,10 @@ export default function App() {
       onSendEnforcerTo={(tid, nickname) => {
         playEnforcerKnock();
         triggerKahvehaneFx("enforcer", tid);
-        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`);
+        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
+          priority: 0,
+          eventKind: "enforcer",
+        });
         pushCommand("SEND_ENFORCER", tid, `Çırak ${nickname}'in kapısına gönderildi!`, {
           trader_id: tid,
         });

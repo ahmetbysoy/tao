@@ -1,18 +1,26 @@
 import { StreetEventKind, TraderVoiceId } from "./streetDialogue";
 
+export type VoiceEventKind =
+  | StreetEventKind
+  | "intro"
+  | "whale_alert"
+  | "enforcer"
+  | "fear";
+
 export interface VoiceClipEntry {
   url: string;
   speaker: TraderVoiceId;
-  eventKind: StreetEventKind | "intro";
+  eventKind: VoiceEventKind;
   text: string;
 }
 
 /**
- * Tier 0 Static AI Voice Bank Manifest (FAZ D1).
+ * Tier 0 Static AI Voice Bank Manifest (FAZ D1 — Wave 1 + Wave 2 Complete: 20 Studio Turkish AI Clips).
  * Pre-generated with 6 distinct user-selected Turkish AI voices (zero runtime API cost, <40ms CDN fetch).
- * Expandable drop-in map: additional clips added under /audio/voices/ automatically route through Web Audio AnalyserNode.
+ * Every clip plays through Web Audio AnalyserNode for real-time RMS lip-sync & waveform HUD.
  */
 export const STATIC_AI_VOICE_CLIPS: VoiceClipEntry[] = [
+  // --- CHARACTER INTROS (6) ---
   {
     url: "/audio/voices/selo/intro.mp3",
     speaker: "selo",
@@ -49,17 +57,13 @@ export const STATIC_AI_VOICE_CLIPS: VoiceClipEntry[] = [
     eventKind: "enter_neighborhood",
     text: "Yeraltı kahvehanesine hoş geldin reis! Döviz panosu canlı, gerçek borsa verisi akıyor, senetler masada hazır. Bakalım bugün kim ayakta kalacak!",
   },
+
+  // --- BIG PROFIT & WICK CATCH (5) ---
   {
     url: "/audio/voices/selo/big_profit_0.mp3",
     speaker: "selo",
     eventKind: "big_profit",
     text: "Tahtayı söküp aldık reis, kahvehanede çaylar benden! Sokak soğuk ama bizim pozisyon alev gibi yeşil yakıyor!",
-  },
-  {
-    url: "/audio/voices/selo/liquidation_0.mp3",
-    speaker: "selo",
-    eventKind: "liquidation",
-    text: "Siren çaldı! Pozisyon duman oldu, likidasyon çukuruna düştük! Tek mumda bütün teminat kül oldu reis!",
   },
   {
     url: "/audio/voices/mehmet/wick_catch_0.mp3",
@@ -68,10 +72,80 @@ export const STATIC_AI_VOICE_CLIPS: VoiceClipEntry[] = [
     text: "Tam iğnenin ucundan yakaladık, fitil avı şov başladı! Milimetrik okuma, borsa iğnesini cebimize soktuk!",
   },
   {
+    url: "/audio/voices/nuri/big_profit_0.mp3",
+    speaker: "nuri",
+    eventKind: "big_profit",
+    text: "Bak gördün mü evlat? Sabreden derviş mumun dibinden çayı yudumlarken parayı toplar.",
+  },
+  {
+    url: "/audio/voices/kemal/big_profit_0.mp3",
+    speaker: "kemal",
+    eventKind: "big_profit",
+    text: "Orderbook dengesizliği hesapladığım gibi kırıldı. Disiplinli kâr cebe yakışır.",
+  },
+  {
+    url: "/audio/voices/sevil/big_profit_0.mp3",
+    speaker: "sevil",
+    eventKind: "big_profit",
+    text: "Aynen böyle! Likidite avını kokladım, temiz kârı alıp masadan kalktım!",
+  },
+
+  // --- LIQUIDATION & LOSS (5) ---
+  {
+    url: "/audio/voices/selo/liquidation_0.mp3",
+    speaker: "selo",
+    eventKind: "liquidation",
+    text: "Siren çaldı! Pozisyon duman oldu, likidasyon çukuruna düştük! Tek mumda bütün teminat kül oldu reis!",
+  },
+  {
+    url: "/audio/voices/mehmet/liquidation_0.mp3",
+    speaker: "mehmet",
+    eventKind: "liquidation",
+    text: "Fitilin ucundan dönecek sandım, iğneyi ters yedik! Neyse, öbür mumda alırız!",
+  },
+  {
+    url: "/audio/voices/nuri/liquidation_0.mp3",
+    speaker: "nuri",
+    eventKind: "liquidation",
+    text: "Kırk yıllık esnafım, böyle ters köşe görmedim! Stop koymamak yine yakıp geçti!",
+  },
+  {
+    url: "/audio/voices/kemal/liquidation_0.mp3",
+    speaker: "kemal",
+    eventKind: "liquidation",
+    text: "Volatilite tüm standart sapmaları aştı. Pozisyon sıfırlandı, risk modeli yeniden kalibre ediliyor.",
+  },
+  {
+    url: "/audio/voices/sevil/liquidation_0.mp3",
+    speaker: "sevil",
+    eventKind: "liquidation",
+    text: "Sert fitil stopları süpürdü! Hiç panik yok, bir sonraki kırılımda fazlasıyla geri alacağım!",
+  },
+
+  // --- FEAR / DEBT / WHALE / ENFORCER (4) ---
+  {
+    url: "/audio/voices/selo/fear_0.mp3",
+    speaker: "selo",
+    eventKind: "fear",
+    text: "Eyvah eyvah, kırk x kaldıraç hemen kapatıyorum! Çırak masanın dibinde bekliyor, elim ayağım titredi!",
+  },
+  {
     url: "/audio/voices/tefeci/debt_pressure_0.mp3",
     speaker: "tefeci",
     eventKind: "debt_pressure",
     text: "Senet saati doluyor, bileşik faiz kudurdu! Vade bitti, çırak kapıda, tahsilat vakti geldi!",
+  },
+  {
+    url: "/audio/voices/tefeci/whale_alert_0.mp3",
+    speaker: "tefeci",
+    eventKind: "whale_alert",
+    text: "Balina emir tahtasını yardı geçti! Faizleri yukarı çekin, bu gece kahvehanede hesaplar kabarıyor!",
+  },
+  {
+    url: "/audio/voices/tefeci/enforcer_0.mp3",
+    speaker: "tefeci",
+    eventKind: "enforcer",
+    text: "Çırak! Git şu masanın başında bekle! Defterdeki senet ödenmeden kimse çayını rahat yudumlayamaz!",
   },
 ];
 
@@ -129,12 +203,22 @@ export const CHARACTER_VOICE_META: Record<
   },
 };
 
+const EVENT_FALLBACK_MAP: Partial<Record<VoiceEventKind, VoiceEventKind[]>> = {
+  big_loss: ["liquidation", "fear"],
+  tilt_revenge: ["fear", "liquidation"],
+  wick_catch: ["big_profit"],
+  big_profit: ["wick_catch"],
+  funding_squeeze: ["big_profit", "debt_pressure"],
+  debt_pressure: ["enforcer"],
+};
+
 export function findStaticAiClip(
   speaker: TraderVoiceId,
-  eventKind?: StreetEventKind | "intro",
+  eventKind?: VoiceEventKind,
   seedNumber = 0
 ): VoiceClipEntry | null {
   if (!eventKind) return null;
+
   const exact = STATIC_AI_VOICE_CLIPS.filter(
     (c) => c.speaker === speaker && c.eventKind === eventKind
   );
@@ -142,7 +226,19 @@ export function findStaticAiClip(
     const idx = Math.abs(Math.round(seedNumber)) % exact.length;
     return exact[idx];
   }
-  // Allow same-event static AI clip fallback ONLY for same speaker intro if previewing
+
+  // Same-speaker semantic event fallback (keeps studio AI quality for closely related events)
+  const fallbacks = EVENT_FALLBACK_MAP[eventKind] ?? [];
+  for (const fb of fallbacks) {
+    const matches = STATIC_AI_VOICE_CLIPS.filter(
+      (c) => c.speaker === speaker && c.eventKind === fb
+    );
+    if (matches.length > 0) {
+      const idx = Math.abs(Math.round(seedNumber)) % matches.length;
+      return matches[idx];
+    }
+  }
+
   if (eventKind === "intro") {
     return STATIC_AI_VOICE_CLIPS.find((c) => c.speaker === speaker) ?? null;
   }

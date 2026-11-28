@@ -1,10 +1,10 @@
 """
-Wave 1 Verification Tests for TAO — Immersive Visual Revolution & AI Voice.
+Wave 1 + Wave 2 Verification Tests for TAO — Immersive Visual Revolution & AI Voice.
 Guarantees:
-1. All 24 bespoke WebP artworks exist under public/ and respect KB budgets.
-2. All static Turkish AI voice clips referenced in voiceManifest.ts exist under public/audio/voices/.
-3. Zero executable Math.random() calls in src/frontend/utils/particlePool.ts or src/frontend/.
-4. Zero SIMULATE_WHALE references in frontend components/utils.
+1. All 24 bespoke scene/zone/fitil/ui WebP artworks exist under public/ and respect KB budgets.
+2. All 22 identity-consistent character emotion portraits exist under public/avatars/ (<= 36 KB each).
+3. All 20 static Turkish AI voice clips referenced in voiceManifest.ts exist under public/audio/voices/.
+4. Zero executable Math.random() calls or SIMULATE_WHALE references in src/frontend/.
 """
 
 from pathlib import Path
@@ -56,10 +56,26 @@ def test_all_bespoke_webp_assets_exist_and_within_budget():
         )
 
 
+def test_all_22_character_emotion_portraits_exist_and_within_budget():
+    traders = ["selo", "mehmet", "nuri", "kemal", "sevil"]
+    variants = ["", "_fear", "_profit", "_liquidated"]
+    expected = [f"avatars/{t}{v}.webp" for t in traders for v in variants]
+    expected += ["avatars/tefeci.webp", "avatars/cirak.webp"]
+
+    assert len(expected) == 22
+    for rel in expected:
+        path = PUBLIC / rel
+        assert path.exists(), f"Missing avatar portrait: {rel}"
+        size = path.stat().st_size
+        assert 5_000 < size <= 36_000, (
+            f"Avatar {rel} size {size} bytes out of budget (5KB..36KB)"
+        )
+
+
 def test_voice_manifest_clips_all_exist_on_disk():
     manifest_src = (FRONTEND / "utils" / "voiceManifest.ts").read_text(encoding="utf-8")
     urls = re.findall(r'url:\s*"(/audio/voices/[^"]+\.mp3)"', manifest_src)
-    assert len(urls) >= 10, f"Expected >= 10 AI voice clips in manifest, found {len(urls)}"
+    assert len(urls) >= 20, f"Expected >= 20 AI voice clips in manifest, found {len(urls)}"
 
     speakers_covered = set()
     for url in urls:

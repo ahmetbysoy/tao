@@ -1,4 +1,5 @@
-import { StreetEventKind, TraderVoiceId } from "./streetDialogue";
+import { TraderVoiceId } from "./streetDialogue";
+import { VoiceEventKind } from "./voiceManifest";
 
 export type VoiceSourceKind = "ai_bank" | "ai_dynamic" | "browser_fallback";
 
@@ -6,7 +7,7 @@ export interface ActiveVoiceState {
   speaking: boolean;
   speaker: TraderVoiceId | null;
   text: string;
-  eventKind: StreetEventKind | "intro" | "custom";
+  eventKind: VoiceEventKind | "custom";
   source: VoiceSourceKind;
   amplitude: number; // 0..1 live RMS for lip-sync & waveform
   queueLength: number;

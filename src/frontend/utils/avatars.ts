@@ -95,14 +95,17 @@ export function getTraderAvatarSrc(
   const resolvedExp: TraderExpression =
     expression ?? (fearOrPanicked ? "fear" : "idle");
 
-  if (
-    CORE_TRADER_IDS.has(traderId) &&
-    (resolvedExp === "fear" || resolvedExp === "liquidated" || resolvedExp === "tilt")
-  ) {
+  if (!CORE_TRADER_IDS.has(traderId)) {
+    return TEFECI_AVATAR_SRC;
+  }
+  if (resolvedExp === "liquidated") {
+    return `/avatars/${traderId}_liquidated.webp`;
+  }
+  if (resolvedExp === "profit") {
+    return `/avatars/${traderId}_profit.webp`;
+  }
+  if (resolvedExp === "fear" || resolvedExp === "tilt") {
     return `/avatars/${traderId}_fear.webp`;
   }
-  if (CORE_TRADER_IDS.has(traderId)) {
-    return `/avatars/${traderId}.webp`;
-  }
-  return TEFECI_AVATAR_SRC;
+  return `/avatars/${traderId}.webp`;
 }

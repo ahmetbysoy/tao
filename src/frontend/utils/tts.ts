@@ -13,7 +13,11 @@ import {
   TraderVoiceId,
   VoiceGender,
 } from "./streetDialogue";
-import { CHARACTER_VOICE_META, findStaticAiClip } from "./voiceManifest";
+import {
+  CHARACTER_VOICE_META,
+  findStaticAiClip,
+  VoiceEventKind,
+} from "./voiceManifest";
 import {
   voiceOrchestrator,
   VoicePriority,
@@ -68,12 +72,17 @@ export function setVoiceVerbosity(v: VoiceVerbosity): void {
 export function speakAs(
   character: TraderVoiceId,
   text: string,
-  overrideProsody?: { pitch?: number; rate?: number; priority?: VoicePriority }
+  overrideProsody?: {
+    pitch?: number;
+    rate?: number;
+    priority?: VoicePriority;
+    eventKind?: VoiceEventKind | "custom";
+  }
 ): void {
   voiceOrchestrator.enqueue({
     speaker: character,
     text,
-    eventKind: "custom",
+    eventKind: overrideProsody?.eventKind ?? "custom",
     priority: overrideProsody?.priority ?? 1,
     pitch: overrideProsody?.pitch,
     rate: overrideProsody?.rate,

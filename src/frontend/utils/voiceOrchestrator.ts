@@ -1,10 +1,9 @@
 import {
   SPEAKER_GENDERS,
-  StreetEventKind,
   TraderVoiceId,
   VoiceGender,
 } from "./streetDialogue";
-import { findStaticAiClip } from "./voiceManifest";
+import { findStaticAiClip, VoiceEventKind } from "./voiceManifest";
 import { voiceBus, VoiceSourceKind } from "./voiceBus";
 
 export type VoicePriority = 0 | 1 | 2; // 0 = CRITICAL, 1 = ACTION, 2 = AMBIENT
@@ -13,7 +12,7 @@ export type VoiceVerbosity = "critical" | "balanced" | "full";
 export interface VoiceRequest {
   speaker: TraderVoiceId;
   text: string;
-  eventKind?: StreetEventKind | "intro" | "custom";
+  eventKind?: VoiceEventKind | "custom";
   priority?: VoicePriority;
   seedNumber?: number;
   pitch?: number;
