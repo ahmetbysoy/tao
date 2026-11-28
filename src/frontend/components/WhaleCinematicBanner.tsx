@@ -1,6 +1,7 @@
 import React from "react";
 import { AnimatePresence, m } from "framer-motion";
 import { Flame, X } from "lucide-react";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface WhaleCinematicBannerProps {
   active: boolean;
@@ -9,8 +10,8 @@ interface WhaleCinematicBannerProps {
 }
 
 /**
- * FAZ B1: Non-blocking Cinematic Real Whale ($1M+ Binance !forceOrder@arr) HUD Banner.
- * Pairs bespoke cyber-leviathan artwork with verified live event metadata without obstructing charts.
+ * FAZ B1 + TODO-017: Non-blocking Cinematic Real Whale ($1M+ Binance !forceOrder@arr) HUD Banner.
+ * Pairs cyber-leviathan artwork with live Tefeci Reis angry reaction portrait without obstructing charts.
  */
 export const WhaleCinematicBanner: React.FC<WhaleCinematicBannerProps> = ({
   active,
@@ -26,6 +27,10 @@ export const WhaleCinematicBanner: React.FC<WhaleCinematicBannerProps> = ({
         transition={{ duration: 0.24, ease: "easeOut" }}
         className="relative overflow-hidden rounded-2xl border border-red-500/75 bg-gradient-to-r from-[#21070a]/95 via-[#12090d]/95 to-[#1d1106]/95 p-3 shadow-[0_12px_40px_rgba(220,38,38,0.28)]"
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-red-500 via-amber-400 to-red-500"
+        />
         <div className="flex items-center gap-3">
           <img
             src="/ui/whale-alert-emblem.webp"
@@ -46,6 +51,19 @@ export const WhaleCinematicBanner: React.FC<WhaleCinematicBannerProps> = ({
               {bannerText ||
                 "Gerçek piyasada $1M+ zorunlu tasfiye algılandı! Borç faizi otomatik sıkılaştırıldı."}
             </p>
+          </div>
+          <div className="hidden shrink-0 items-center gap-2 rounded-xl border border-amber-500/35 bg-black/55 px-2.5 py-1.5 sm:flex">
+            <CharacterAvatar
+              traderId="tefeci"
+              alt="Tefeci Reis Alarmda"
+              expression="tilt"
+              sizeClass="h-10 w-10"
+              roundedClass="rounded-lg"
+            />
+            <div className="font-mono text-[9px] leading-tight">
+              <div className="font-black text-amber-300 uppercase">TEFECİ REİS</div>
+              <div className="text-red-300">FAİZ SIKIŞTI!</div>
+            </div>
           </div>
           {onDismiss && (
             <button

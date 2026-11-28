@@ -1338,6 +1338,34 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // TODO-014: Global terminal keyboard shortcuts (1-5 rooms, M mute voice, S studio) — strictly above early return
+  useEffect(() => {
+    if (!entered) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === "1") navigateToRoom("market");
+      else if (key === "2") navigateToRoom("traders");
+      else if (key === "3") navigateToRoom("fitil");
+      else if (key === "4") navigateToRoom("debts");
+      else if (key === "5") navigateToRoom("replay");
+      else if (key === "m") handleToggleTts();
+      else if (key === "s") setSettingsSheetOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [entered, navigateToRoom, handleToggleTts]);
+
   if (!entered) {
     return (
       <>
@@ -2365,8 +2393,13 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* FAZ C2 + D2: Floating Real-Time AI Voice Waveform & Lip-Sync Speaker HUD */}
-      <ActiveSpeakerHud />
+      {/* FAZ C2 + D2 + TODO-015: Floating Real-Time AI Voice Waveform, Lip-Sync & 1-Click Dossier HUD */}
+      <ActiveSpeakerHud
+        onOpenDossier={(tid) => {
+          playClick();
+          setDossierTraderId(tid);
+        }}
+      />
 
       {/* FAZ A3 + D4: AI Voice Studio & Visual Quality Drawer */}
       <AudioVisualSettingsSheet

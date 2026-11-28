@@ -1,19 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
-import { Volume2, VolumeX } from "lucide-react";
+import { FileText, Volume2, VolumeX } from "lucide-react";
 import { ActiveVoiceState, voiceBus } from "../utils/voiceBus";
 import { CHARACTER_VOICE_META } from "../utils/voiceManifest";
-import { stopSpeaking } from "../utils/tts";
+import { stopSpeaking, TraderVoiceId } from "../utils/tts";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { hapticShort } from "../utils/haptics";
 
 const BAR_WEIGHTS = [0.45, 0.78, 1.0, 0.9, 1.0, 0.72, 0.42];
 
+interface ActiveSpeakerHudProps {
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
+}
+
 /**
- * FAZ C2 + D2: Floating Active Speaker HUD with Live Web Audio AnalyserNode Waveform & Mute Control.
- * Only renders when a character is actively speaking; uses direct ref updates for 60fps zero-rerender bars.
+ * FAZ C2 + D2 + TODO-015: Floating Active Speaker HUD with Live Web Audio AnalyserNode Waveform,
+ * Speaker-Tinted Accent Rim, 1-Click Dossier Jump & Mute Control.
  */
-export const ActiveSpeakerHud: React.FC = () => {
+export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
+  onOpenDossier,
+}) => {
   const [voiceState, setVoiceState] = useState<ActiveVoiceState>(() =>
     voiceBus.getState()
   );
@@ -48,7 +54,8 @@ export const ActiveSpeakerHud: React.FC = () => {
           exit={{ opacity: 0, y: 12, scale: 0.96 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
           aria-live="polite"
-          className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-amber-500/55 bg-[#090b10]/95 p-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md lg:right-auto lg:bottom-5 lg:left-5 lg:mx-0"
+          style={{ borderColor: `${meta.accentHex}88` }}
+          className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border bg-[#090b10]/95 p-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md lg:right-auto lg:bottom-5 lg:left-5 lg:mx-0"
         >
           <CharacterAvatar
             traderId={speaker}
@@ -99,22 +106,39 @@ export const ActiveSpeakerHud: React.FC = () => {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              hapticShort();
-              stopSpeaking();
-            }}
-            title="Konuşmayı sustur"
-            aria-label="Konuşmayı sustur"
-            className="flex min-h-[38px] min-w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-900 text-zinc-300 transition hover:border-rose-500/60 hover:text-rose-300 active:scale-95"
-          >
-            {voiceState.speaking ? (
-              <VolumeX className="h-4 w-4" />
-            ) : (
-              <Volume2 className="h-4 w-4" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onOpenDossier && speaker !== "tefeci" && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  onOpenDossier(speaker);
+                }}
+                title={`${meta.name} istihbarat dosyasını aç`}
+                aria-label={`${meta.name} dosyasını aç`}
+                className="flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/45 bg-amber-500/15 px-2 font-mono text-[10px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Dosya</span>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapticShort();
+                stopSpeaking();
+              }}
+              title="Konuşmayı sustur"
+              aria-label="Konuşmayı sustur"
+              className="flex min-h-[38px] min-w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-900 text-zinc-300 transition hover:border-rose-500/60 hover:text-rose-300 active:scale-95"
+            >
+              {voiceState.speaking ? (
+                <VolumeX className="h-4 w-4" />
+              ) : (
+                <Volume2 className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </m.aside>
       )}
     </AnimatePresence>

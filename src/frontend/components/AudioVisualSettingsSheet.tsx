@@ -78,6 +78,7 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   );
   const [activeSpeaker, setActiveSpeaker] = useState<TraderVoiceId | null>(null);
   const [activeSource, setActiveSource] = useState<string>("ai_bank");
+  const [measuredFps, setMeasuredFps] = useState<number>(60);
   const [edgeStatus, setEdgeStatus] = useState<{
     checked: boolean;
     online: boolean;
@@ -103,6 +104,26 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       u2();
     };
   }, []);
+
+  // TODO-016: Lightweight live FPS meter running ONLY while the Studio Drawer is open
+  useEffect(() => {
+    if (!open) return;
+    let rafId = 0;
+    let frames = 0;
+    let lastTs = performance.now();
+    const tick = (now: number) => {
+      frames += 1;
+      if (now - lastTs >= 650) {
+        const fps = Math.round((frames * 1000) / (now - lastTs));
+        setMeasuredFps(Math.min(120, Math.max(1, fps)));
+        frames = 0;
+        lastTs = now;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [open]);
 
   // Wave 4 (#4): Live Tier-1 Edge TTS Provider Status Probe when drawer opens
   useEffect(() => {
@@ -455,6 +476,48 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
               <Monitor className="h-3.5 w-3.5" />
               CRT
             </button>
+          </div>
+
+          {/* TODO-016: Live Runtime Performance Telemetry & Keyboard Shortcuts */}
+          <div className="mt-2 grid gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] sm:grid-cols-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-black/60 px-2.5 py-2">
+              <span className="text-zinc-500 uppercase">Canlı FPS:</span>
+              <span
+                className={`font-black tabular-nums ${
+                  measuredFps >= 50
+                    ? "text-emerald-400"
+                    : measuredFps >= 30
+                    ? "text-amber-300"
+                    : "text-rose-400"
+                }`}
+              >
+                {measuredFps} FPS
+              </span>
+              <span className="text-zinc-600">·</span>
+              <span className="text-zinc-400">
+                DPR {Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1).toFixed(1)}x
+              </span>
+              <span className="text-zinc-600">·</span>
+              <span className="text-sky-300 uppercase">{quality}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-zinc-800 bg-black/60 px-2.5 py-2 text-zinc-400">
+              <span className="text-zinc-500 uppercase">Kısayollar:</span>
+              <div className="flex flex-wrap items-center gap-1">
+                <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[9px] font-bold text-zinc-200">
+                  1–5
+                </kbd>
+                <span>Odalar</span>
+                <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[9px] font-bold text-zinc-200">
+                  M
+                </kbd>
+                <span>Ses</span>
+                <kbd className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[9px] font-bold text-zinc-200">
+                  S
+                </kbd>
+                <span>Stüdyo</span>
+              </div>
+            </div>
           </div>
         </section>
       </div>

@@ -219,27 +219,31 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
 
         {/* Controls Bar: Desktop Navigation + Quick Audio + AI Voice Studio Drawer */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 lg:justify-end">
-          {/* Desktop Section Switcher (Room-colored architectural tabs) */}
+          {/* Desktop Section Switcher (Room-colored architectural tabs + 1–5 hotkey badges) */}
           <div className="hidden items-center gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-1 lg:flex">
-            {ROOM_ORDER.map((id) => {
+            {ROOM_ORDER.map((id, idx) => {
               const roomTheme = ROOM_THEMES[id];
               const isActive = activeTab === id;
               return (
                 <button
                   key={id}
                   type="button"
+                  title={`${roomTheme.title} (Kısayol: ${idx + 1})`}
                   onClick={() => {
                     hapticShort();
                     onSelectTab(id);
                   }}
                   aria-current={isActive ? "page" : undefined}
-                  className={`min-h-[36px] cursor-pointer rounded-lg px-2.5 text-xs font-bold transition ${
+                  className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition ${
                     isActive
                       ? roomTheme.navActiveDesktopClass
                       : "border border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
                   }`}
                 >
-                  {roomTheme.shortLabel}
+                  <span>{roomTheme.shortLabel}</span>
+                  <kbd className="hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 xl:inline-block">
+                    {idx + 1}
+                  </kbd>
                 </button>
               );
             })}
