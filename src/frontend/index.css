@@ -159,16 +159,17 @@
   }
 }
 
+/* FAZ A1 + E1: Static clean semantic framing (continuous idle jitter/glow removed) */
 .pnl-profit {
-  animation: neonProfitGlow 1.8s ease-in-out infinite;
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.14);
 }
 
 .pnl-loss {
-  animation: bloodLossJitter 0.38s linear infinite;
+  box-shadow: 0 8px 24px rgba(220, 38, 38, 0.16);
 }
 
 .liq-flash {
-  animation: liqScreenFlash 1.2s ease-out forwards;
+  animation: liqScreenFlash 1.05s ease-out forwards;
 }
 
 .whale-flash {
@@ -176,11 +177,11 @@
 }
 
 .whale-panic-btn {
-  animation: whaleHeartbeat 0.68s ease-in-out infinite;
+  animation: whaleHeartbeat 0.68s ease-in-out 2;
 }
 
 .pulse-ring {
-  animation: pulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  opacity: 0;
 }
 
 .liq-micro-shake {

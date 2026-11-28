@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import {
   Activity,
   BarChart3,
+  Crown,
   Gauge,
   ShieldAlert,
   TrendingUp,
@@ -11,11 +12,12 @@ import {
   analyzeTradeDecisions,
   computeTraderIntelligence,
 } from "../utils/quantAnalytics";
-import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
+import { isTraderInFearVisualState } from "../utils/avatars";
 import { TraderVoiceId } from "../utils/tts";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { ReplaySymbol } from "../utils/candleReplay";
 import { hapticShort } from "../utils/haptics";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface TraderIntelligenceDashboardProps {
   traders: TraderRow[];
@@ -42,12 +44,12 @@ function formatDuration(sec: number): string {
   return `${m}dk ${s}s`;
 }
 
-/**
- * FAZ 3 (Trader Intelligence Suite):
- * - 3.1 Comparative Performance Matrix + Normalized Multi-Trader Equity Curves
- * - 3.2 Risk Analytics (Risk Score, Leverage/Margin Utilization, Liq Distance, Stress-Test Scenarios)
- * - 3.3 Trade Forensics (PnL Distribution Histogram, Trade Density & Clickable Execution History)
- */
+const PODIUM_STYLES = [
+  "border-amber-400/65 bg-gradient-to-b from-amber-950/45 to-zinc-950 text-amber-200",
+  "border-zinc-400/50 bg-gradient-to-b from-zinc-800/45 to-zinc-950 text-zinc-200",
+  "border-orange-500/50 bg-gradient-to-b from-orange-950/40 to-zinc-950 text-orange-200",
+];
+
 const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProps> = ({
   traders,
   positions,
@@ -101,7 +103,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
     [positions, selectedTraderId]
   );
 
-  // Portfolio aggregate risk score
   const portfolioRisk = useMemo(() => {
     if (metrics.length === 0) return 0;
     return Math.round(
@@ -109,7 +110,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
     );
   }, [metrics]);
 
-  // PnL Histogram Buckets for Trade Analysis
   const pnlHistogram = useMemo(() => {
     const bins = [
       { label: "<-$100", min: -Infinity, max: -100, count: 0, tone: "loss" },
@@ -128,7 +128,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
     return { bins, maxCount };
   }, [closedTrades]);
 
-  // Multi-trader normalized SVG equity curves
   const curveBounds = useMemo(() => {
     const allEq = metrics.flatMap((m) => m.equityCurve.map((pt) => pt.equity));
     const minEq = Math.min(800, ...(allEq.length ? allEq : [800]));
@@ -137,7 +136,7 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
   }, [metrics]);
 
   return (
-    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
+    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11]/95 p-3.5 shadow-xl sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-zinc-800/80 pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -223,9 +222,59 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
         })}
       </div>
 
-      {/* SUB-TAB 3.1: COMPARATIVE PERFORMANCE & MULTI-TRADER EQUITY CURVES */}
+      {/* SUB-TAB 3.1: COMPARATIVE PERFORMANCE & TOP-3 MAHALLE PODIUM */}
       {subTab === "performance" && (
         <div className="mt-3 space-y-4">
+          {/* FAZ B2: Top-3 Mahalle Podium Strip */}
+          {metrics.length >= 3 && (
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              {metrics.slice(0, 3).map((m, idx) => {
+                const trObj = traderById.get(m.traderId as TraderVoiceId);
+                return (
+                  <div
+                    key={m.traderId}
+                    className={`flex items-center justify-between gap-2.5 rounded-xl border p-3 ${PODIUM_STYLES[idx]}`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <CharacterAvatar
+                        traderId={m.traderId}
+                        alt={m.nickname}
+                        fear={isTraderInFearVisualState(trObj)}
+                        sizeClass="h-11 w-11"
+                        roundedClass="rounded-xl"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 font-mono text-[10px] font-black uppercase">
+                          {idx === 0 && <Crown className="h-3.5 w-3.5 text-amber-400" />}
+                          #{idx + 1} MAHALLE LİDERİ
+                        </div>
+                        <div className="truncate font-display text-sm font-black text-white">
+                          {m.nickname}
+                        </div>
+                        <div className="font-mono text-[10px] text-zinc-400">
+                          Win %{m.winRatePct.toFixed(0)} · PF {m.profitFactor.toFixed(2)}x
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono tabular-nums">
+                      <div className="text-sm font-black text-white">
+                        ${m.totalEquity.toFixed(0)}
+                      </div>
+                      <div
+                        className={`text-xs font-bold ${
+                          m.roiPct >= 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {m.roiPct >= 0 ? "+" : ""}
+                        {m.roiPct.toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* Comparative Equity Curves SVG */}
           <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
@@ -247,7 +296,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
             </div>
 
             <svg viewBox="0 0 680 155" className="h-[155px] w-full">
-              {/* $1000 baseline */}
               {(() => {
                 const baseY =
                   140 - ((1000 - curveBounds.minEq) / curveBounds.span) * 124;
@@ -279,9 +327,7 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
                 if (pts.length === 0) return null;
                 const d = pts
                   .map((pt, idx) => {
-                    const x =
-                      38 +
-                      (idx / Math.max(1, pts.length - 1)) * 628;
+                    const x = 38 + (idx / Math.max(1, pts.length - 1)) * 628;
                     const y =
                       140 -
                       ((pt.equity - curveBounds.minEq) / curveBounds.span) * 124;
@@ -332,10 +378,12 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
                           <span className="w-4 text-[10px] font-bold text-zinc-500">
                             {idx + 1}
                           </span>
-                          <img
-                            src={getTraderAvatarSrc(m.traderId as TraderVoiceId, fear)}
+                          <CharacterAvatar
+                            traderId={m.traderId}
                             alt={m.nickname}
-                            className="h-6 w-6 rounded-full border border-zinc-700 object-cover"
+                            fear={fear}
+                            sizeClass="h-7 w-7"
+                            roundedClass="rounded-full"
                           />
                           <div>
                             <div className="font-bold text-zinc-100">{m.nickname}</div>
@@ -392,10 +440,9 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
         </div>
       )}
 
-      {/* SUB-TAB 3.2: RISK ANALYTICS & STRESS SCENARIOS */}
+      {/* SUB-TAB 3.2: RISK ANALYTICS */}
       {subTab === "risk" && (
         <div className="mt-3 space-y-3">
-          {/* Aggregate Portfolio Risk Banner */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/90 bg-zinc-950/80 p-3 font-mono text-xs">
             <div className="flex items-center gap-2">
               <ShieldAlert
@@ -419,7 +466,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
             </span>
           </div>
 
-          {/* Per-Trader Risk Comparison Matrix */}
           <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {visibleMetrics.map((m) => (
               <div
@@ -428,13 +474,14 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <img
-                      src={getTraderAvatarSrc(
-                        m.traderId as TraderVoiceId,
-                        isTraderInFearVisualState(traderById.get(m.traderId as TraderVoiceId))
-                      )}
+                    <CharacterAvatar
+                      traderId={m.traderId}
                       alt={m.nickname}
-                      className="h-7 w-7 rounded-full border border-zinc-700 object-cover"
+                      fear={isTraderInFearVisualState(
+                        traderById.get(m.traderId as TraderVoiceId)
+                      )}
+                      sizeClass="h-8 w-8"
+                      roundedClass="rounded-full"
                     />
                     <div>
                       <div className="font-bold text-white">{m.nickname}</div>
@@ -456,7 +503,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
                   </span>
                 </div>
 
-                {/* Margin Utilization + Liq Distance */}
                 <div className="mt-2.5 space-y-1.5 text-[10px]">
                   <div className="flex justify-between text-zinc-400">
                     <span>Marjin Kullanımı</span>
@@ -488,7 +534,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
                   </div>
                 </div>
 
-                {/* Stress Scenarios */}
                 <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-zinc-800/80 pt-2 text-center text-[10px]">
                   <div className="rounded bg-black/60 p-1">
                     <div className="text-zinc-500">-%2 Ters</div>
@@ -515,11 +560,10 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
         </div>
       )}
 
-      {/* SUB-TAB 3.3: TRADE FORENSICS & PNL DISTRIBUTION */}
+      {/* SUB-TAB 3.3: TRADE FORENSICS */}
       {subTab === "trades" && (
         <div className="mt-3 space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
-            {/* Win/Loss PnL Histogram */}
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/80 p-3 font-mono">
               <div className="mb-2 text-[10px] font-bold text-zinc-300 uppercase">
                 İşlem Bazında PnL Dağılım Histogramı ({closedTrades.length} işlem)
@@ -549,7 +593,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
               </div>
             </div>
 
-            {/* Trader Trade Density */}
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/80 p-3 font-mono">
               <div className="mb-2 text-[10px] font-bold text-zinc-300 uppercase">
                 Trader Bazında İşlem Yoğunluğu
@@ -586,7 +629,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
             </div>
           </div>
 
-          {/* FAZ 3.3: Trade Decisions vs Market Conditions Attribution */}
           <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/80 p-3 font-mono text-[11px] tabular-nums">
             <div className="mb-2 flex items-center justify-between text-[10px] font-bold text-zinc-300 uppercase">
               <span>İşlem Kararları vs Piyasa Koşulları Performansı</span>
@@ -624,7 +666,6 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
             )}
           </div>
 
-          {/* Clickable Closed Trade Execution Table (syncs to Unified Chart!) */}
           <div className="overflow-x-auto rounded-lg border border-zinc-800/80">
             <table className="w-full min-w-[680px] border-collapse text-left font-mono text-[11px] tabular-nums">
               <thead>

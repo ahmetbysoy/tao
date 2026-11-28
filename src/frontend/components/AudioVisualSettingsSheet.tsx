@@ -1,0 +1,343 @@
+import React, { useEffect, useState } from "react";
+import {
+  Cpu,
+  Mic,
+  MicOff,
+  Monitor,
+  Play,
+  Sliders,
+  Smartphone,
+  Square,
+  Volume2,
+  VolumeX,
+  Waves,
+} from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { CHARACTER_VOICE_META } from "../utils/voiceManifest";
+import {
+  getVoiceVerbosity,
+  getVoiceVolume,
+  previewCharacterVoice,
+  setVoiceVerbosity,
+  setVoiceVolume,
+  stopSpeaking,
+  TraderVoiceId,
+  VoiceVerbosity,
+} from "../utils/tts";
+import { voiceBus } from "../utils/voiceBus";
+import { cinematicDirector, QualityTier } from "../utils/cinematicDirector";
+import { hapticShort } from "../utils/haptics";
+
+interface AudioVisualSettingsSheetProps {
+  open: boolean;
+  onClose: () => void;
+  sfxOn: boolean;
+  ttsOn: boolean;
+  hapticsOn: boolean;
+  shakeOn: boolean;
+  crtOn: boolean;
+  onToggleSfx: () => void;
+  onToggleTts: () => void;
+  onToggleHaptics: () => void;
+  onToggleShake: () => void;
+  onToggleCrt: () => void;
+}
+
+const CAST_ORDER: TraderVoiceId[] = ["selo", "mehmet", "nuri", "kemal", "sevil", "tefeci"];
+
+/**
+ * FAZ A3 + D4: Unified AI Voice Studio, Audio Mixer & Graphics Quality Settings Drawer.
+ * Lets users audition all 6 bespoke Turkish AI character voices, configure verbosity,
+ * adjust voice volume, and pick High/Balanced/Low graphics quality for mobile battery safety.
+ */
+export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> = ({
+  open,
+  onClose,
+  sfxOn,
+  ttsOn,
+  hapticsOn,
+  shakeOn,
+  crtOn,
+  onToggleSfx,
+  onToggleTts,
+  onToggleHaptics,
+  onToggleShake,
+  onToggleCrt,
+}) => {
+  const [volume, setVolumeState] = useState<number>(() => getVoiceVolume());
+  const [verbosity, setVerbosityState] = useState<VoiceVerbosity>(() =>
+    getVoiceVerbosity()
+  );
+  const [quality, setQualityState] = useState<QualityTier>(() =>
+    cinematicDirector.getQuality()
+  );
+  const [activeSpeaker, setActiveSpeaker] = useState<TraderVoiceId | null>(null);
+
+  useEffect(() => {
+    const u1 = voiceBus.subscribe((s) =>
+      setActiveSpeaker(s.speaking ? s.speaker : null)
+    );
+    const u2 = cinematicDirector.subscribeQuality(setQualityState);
+    return () => {
+      u1();
+      u2();
+    };
+  }, []);
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="AI Ses Stüdyosu & Görsel Kalite"
+      subtitle="6 benzersiz Türkçe AI ses kimliği · Grafik performans bütçesi"
+      icon={<Sliders className="h-5 w-5 text-amber-400" />}
+      accentClass="border-amber-500/45"
+      maxWidthClass="sm:max-w-2xl"
+    >
+      <div className="space-y-5">
+        {/* 1. AI Voice Studio — 6-Character Audition & Comparison Grid */}
+        <section className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-display text-xs font-black tracking-wider text-amber-300 uppercase">
+              Karakter AI Ses Önizleme &amp; Karşılaştırma (6 Ses)
+            </h4>
+            {activeSpeaker && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  stopSpeaking();
+                }}
+                className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-950/50 px-2.5 font-mono text-[10px] font-bold text-rose-200 hover:bg-rose-900/50"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Sustur
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            {CAST_ORDER.map((id) => {
+              const meta = CHARACTER_VOICE_META[id];
+              const isPlaying = activeSpeaker === id;
+              return (
+                <div
+                  key={id}
+                  className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 transition ${
+                    isPlaying
+                      ? "border-amber-400/70 bg-amber-950/25"
+                      : "border-zinc-800/90 bg-zinc-950/80"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CharacterAvatar
+                      traderId={id}
+                      alt={meta.name}
+                      sizeClass="h-11 w-11"
+                      roundedClass="rounded-lg"
+                    />
+                    <div className="min-w-0">
+                      <div
+                        className="truncate font-display text-xs font-black uppercase"
+                        style={{ color: meta.accentHex }}
+                      >
+                        {meta.name}
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-zinc-400">
+                        {meta.style}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      if (isPlaying) {
+                        stopSpeaking();
+                      } else {
+                        previewCharacterVoice(id);
+                      }
+                    }}
+                    className={`inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] font-black uppercase transition active:scale-95 ${
+                      isPlaying
+                        ? "border-rose-400/60 bg-rose-500/20 text-rose-200"
+                        : "border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                    }`}
+                  >
+                    {isPlaying ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" />
+                        Dur
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3 fill-current" />
+                        Dinle
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 2. Voice Mixer & Announcement Density */}
+        <section className="rounded-xl border border-zinc-800/90 bg-zinc-950/80 p-3 space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-display font-bold text-zinc-200 uppercase">
+              AI Ses Düzeyi
+            </span>
+            <span className="font-mono font-bold text-amber-300">
+              %{Math.round(volume * 100)}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(volume * 100)}
+            onChange={(e) => {
+              const v = Number(e.target.value) / 100;
+              setVolumeState(v);
+              setVoiceVolume(v);
+            }}
+            aria-label="AI ses düzeyi"
+            className="h-7 w-full accent-amber-500"
+          />
+
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] font-bold text-zinc-400 uppercase">
+              Otomatik Seslendirme Yoğunluğu (Gürültü Kontrolü)
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+              {(
+                [
+                  { id: "critical", label: "Sadece Kritik", sub: "Balina & Liq" },
+                  { id: "balanced", label: "Dengeli", sub: "Önerilen" },
+                  { id: "full", label: "Tam Sohbet", sub: "Tüm Olaylar" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    setVerbosityState(opt.id);
+                    setVoiceVerbosity(opt.id);
+                  }}
+                  className={`min-h-[44px] cursor-pointer rounded-lg border px-2 py-1.5 text-center transition ${
+                    verbosity === opt.id
+                      ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
+                      : "border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <div className="font-bold">{opt.label}</div>
+                  <div className="text-[9px] opacity-75">{opt.sub}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Graphics Quality Tier & Toggles */}
+        <section className="rounded-xl border border-zinc-800/90 bg-zinc-950/80 p-3 space-y-3">
+          <div className="flex items-center gap-1.5 font-display text-xs font-black text-sky-300 uppercase">
+            <Cpu className="h-4 w-4" />
+            Görsel Kalite &amp; Mobil Performans Kademesi
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+            {(
+              [
+                { id: "high", label: "Yüksek (AAA)", sub: "Parçacık + Sahne" },
+                { id: "balanced", label: "Dengeli", sub: "Mobil Önerilen" },
+                { id: "low", label: "Düşük Güç", sub: "Pil & Reduced Motion" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  cinematicDirector.setQuality(opt.id);
+                }}
+                className={`min-h-[44px] cursor-pointer rounded-lg border px-2 py-1.5 text-center transition ${
+                  quality === opt.id
+                    ? "border-sky-400/70 bg-sky-500/15 text-sky-200"
+                    : "border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                <div className="font-bold">{opt.label}</div>
+                <div className="text-[9px] opacity-75">{opt.sub}</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1 font-mono text-[11px] sm:grid-cols-5">
+            <button
+              type="button"
+              onClick={onToggleTts}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 font-bold ${
+                ttsOn
+                  ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
+                  : "border-zinc-800 bg-black/50 text-zinc-500"
+              }`}
+            >
+              {ttsOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+              AI Ses
+            </button>
+            <button
+              type="button"
+              onClick={onToggleSfx}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 font-bold ${
+                sfxOn
+                  ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200"
+                  : "border-zinc-800 bg-black/50 text-zinc-500"
+              }`}
+            >
+              {sfxOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              SFX
+            </button>
+            <button
+              type="button"
+              onClick={onToggleHaptics}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 font-bold ${
+                hapticsOn
+                  ? "border-cyan-500/60 bg-cyan-500/15 text-cyan-200"
+                  : "border-zinc-800 bg-black/50 text-zinc-500"
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              Titreşim
+            </button>
+            <button
+              type="button"
+              onClick={onToggleShake}
+              className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 font-bold ${
+                shakeOn
+                  ? "border-orange-500/60 bg-orange-500/15 text-orange-200"
+                  : "border-zinc-800 bg-black/50 text-zinc-500"
+              }`}
+            >
+              <Waves className="h-3.5 w-3.5" />
+              Sarsıntı
+            </button>
+            <button
+              type="button"
+              onClick={onToggleCrt}
+              className={`col-span-2 flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 font-bold sm:col-span-1 ${
+                crtOn
+                  ? "border-violet-500/60 bg-violet-500/15 text-violet-200"
+                  : "border-zinc-800 bg-black/50 text-zinc-500"
+              }`}
+            >
+              <Monitor className="h-3.5 w-3.5" />
+              CRT
+            </button>
+          </div>
+        </section>
+      </div>
+    </BottomSheet>
+  );
+};

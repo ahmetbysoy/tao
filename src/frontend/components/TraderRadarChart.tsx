@@ -3,6 +3,7 @@ import { Radar } from "lucide-react";
 import { TraderRow } from "../utils/supabase";
 import { hapticShort } from "../utils/haptics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface TraderRadarChartProps {
   traders: TraderRow[];
@@ -223,11 +224,11 @@ const TraderRadarChartInner: React.FC<TraderRadarChartProps> = ({
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <img
-                  src={`/avatars/${p.id}.webp`}
+                <CharacterAvatar
+                  traderId={p.id}
                   alt={p.nickname}
-                  className="h-8 w-8 rounded-full border object-cover"
-                  style={{ borderColor: p.color }}
+                  sizeClass="h-8 w-8"
+                  roundedClass="rounded-full"
                 />
                 <div>
                   <div className="font-black text-white">{p.nickname}</div>

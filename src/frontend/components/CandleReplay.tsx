@@ -31,6 +31,8 @@ import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { ChartLegend } from "./ChartPrimitives";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { speakStreetEvent, TraderVoiceId } from "../utils/tts";
 
 const SYMBOLS: ReplaySymbol[] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
 const INTERVALS: ReplayInterval[] = ["1m", "5m", "15m", "1h"];
@@ -477,9 +479,19 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
   };
 
   return (
-    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
+    <section className="relative overflow-hidden rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
+      {/* FAZ B5: Vintage Archive Header Backdrop */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 overflow-hidden opacity-25">
+        <img
+          src="/scenes/replay-archive-bg.webp"
+          alt=""
+          className="h-full w-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-[#080b11]" />
+      </div>
+
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-800/80 pb-3">
+      <div className="relative z-10 flex flex-wrap items-start justify-between gap-2 border-b border-zinc-800/80 pb-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-sky-300 uppercase sm:text-base">
@@ -584,7 +596,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
         )}
       </div>
 
-      {/* Legend */}
+      {/* Legend + FAZ B5 Character Replay Reaction Strip */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <ChartLegend
           items={[
@@ -593,6 +605,48 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
             { label: "Binance Likidasyon", color: "#ef4444" },
           ]}
         />
+        {forensics && (() => {
+          const move = forensics.preMovePct;
+          const speakerId: TraderVoiceId =
+            move <= -0.35 ? "selo" : move >= 0.35 ? "mehmet" : "sevil";
+          const speakerName =
+            speakerId === "selo"
+              ? "Selo Roket"
+              : speakerId === "mehmet"
+              ? "Fitilci Mehmet"
+              : "Madam Sevil";
+          const note =
+            speakerId === "selo"
+              ? `Sert satış (%${move.toFixed(2)}) — "Burası tam tilt bölgesi, kaldıraç küçült!"`
+              : speakerId === "mehmet"
+              ? `Yukarı ivme (+%${move.toFixed(2)}) — "Fitili iyi yakaladı, hacmi izle!"`
+              : `Sakin bant (%${move.toFixed(2)}) — "Disiplinli bekle, kırılımı teyit et."`;
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                hapticShort();
+                speakStreetEvent(
+                  speakerId,
+                  move <= -0.35 ? "big_loss" : move >= 0.35 ? "wick_catch" : "big_profit",
+                  (currentCandle?.close ?? 60000) + cursor,
+                  true
+                );
+              }}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-500/35 bg-black/70 px-2.5 py-1 text-left font-mono text-[10px] text-amber-100 transition hover:border-amber-400/70"
+            >
+              <CharacterAvatar
+                traderId={speakerId}
+                alt={speakerName}
+                sizeClass="h-6 w-6"
+                roundedClass="rounded-full"
+              />
+              <span>
+                <strong className="text-amber-300">{speakerName}:</strong> {note}
+              </span>
+            </button>
+          );
+        })()}
       </div>
 
       {/* Candle Chart SVG with Synced Event Markers */}

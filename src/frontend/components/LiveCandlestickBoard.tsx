@@ -30,6 +30,7 @@ import {
   ReplaySymbol,
 } from "../utils/candleReplay";
 import { OpenPosition } from "./LivePnL";
+import { getTraderAvatarSrc } from "../utils/avatars";
 import { LedgerEntry } from "./DebtLedger";
 import { MarketFundingRow } from "../utils/supabase";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
@@ -852,7 +853,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
               }`}
             >
               <img
-                src={`/avatars/${p.traderId}.webp`}
+                src={getTraderAvatarSrc(p.traderId, false)}
                 alt={p.nickname}
                 className="h-3.5 w-3.5 rounded-full object-cover"
               />

@@ -1,136 +1,106 @@
 /**
- * Selo ROKET — Anti-Repetition Male/Female Web Speech API (TTS) Engine.
- * Zero Math.random(), distinct masculine (Selo/Mehmet/Nuri/Kemal/Tefeci) and
- * feminine (Madam Sevil) voice selection + deterministic intonation shifts.
- * Requires user gesture via unlockAudio() ("Yeraltı Kahvehanesine Gir").
+ * TAO — Provider-Agnostic AI Voice Facade (FAZ D2).
+ * Backwards-compatible API wrapping VoiceOrchestrator:
+ *   Tier 0: Pre-generated Turkish AI Voice Bank (/audio/voices/*.mp3) + real-time AnalyserNode lip-sync
+ *   Tier 1: Optional Dynamic Edge TTS Adapter (ElevenLabs / Google Chirp 3 HD)
+ *   Tier 2: Web Speech API offline fallback
  */
 
 import {
   pickNonRepeatingStreetDelivery,
-  SPEAKER_GENDERS,
   StreetEventKind,
   StreetVoiceDelivery,
   TraderVoiceId,
   VoiceGender,
 } from "./streetDialogue";
+import { CHARACTER_VOICE_META, findStaticAiClip } from "./voiceManifest";
+import {
+  voiceOrchestrator,
+  VoicePriority,
+  VoiceVerbosity,
+} from "./voiceOrchestrator";
 
-export type { StreetEventKind, StreetVoiceDelivery, TraderVoiceId, VoiceGender };
-
-interface VoiceProfile {
-  pitch: number;
-  rate: number;
-}
-
-const VOICE_PROFILES: Record<TraderVoiceId, VoiceProfile> = {
-  selo: { pitch: 1.08, rate: 1.16 },   // Energetic & fast masculine
-  kemal: { pitch: 0.74, rate: 0.85 },  // Deep & gravelly masculine
-  mehmet: { pitch: 0.96, rate: 1.08 }, // Sharp & opportunistic masculine
-  nuri: { pitch: 0.88, rate: 0.95 },   // Calculating masculine
-  sevil: { pitch: 1.24, rate: 0.95 },  // Confident & cold-blooded feminine
-  tefeci: { pitch: 0.72, rate: 0.96 }, // Authoritative boss masculine
+export type {
+  StreetEventKind,
+  StreetVoiceDelivery,
+  TraderVoiceId,
+  VoiceGender,
+  VoicePriority,
+  VoiceVerbosity,
 };
 
-const FEMININE_VOICE_HINTS = ["yelda", "emel", "seda", "filiz", "ayse", "zeynep", "female", "kadın"];
-const MASCULINE_VOICE_HINTS = ["cem", "ahmet", "tolga", "murat", "mehmet", "male", "erkek"];
-
-let audioUnlocked = false;
-let ttsEnabled = true;
-let lastSpokenText = "";
-let lastSpokenAtMs = 0;
-
-function pickBestTurkishVoice(gender: VoiceGender): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (!voices || voices.length === 0) return null;
-
-  const trVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("tr"));
-  if (trVoices.length === 0) return null;
-
-  const hints = gender === "feminine" ? FEMININE_VOICE_HINTS : MASCULINE_VOICE_HINTS;
-  const matched = trVoices.find((v) =>
-    hints.some((h) => v.name.toLowerCase().includes(h))
-  );
-  if (matched) return matched;
-
-  // Deterministic fallback when OS exposes multiple Turkish voices without gender labels
-  if (trVoices.length >= 2) {
-    return gender === "feminine" ? trVoices[0] : trVoices[1];
-  }
-  return trVoices[0];
-}
-
 export function unlockAudio(): boolean {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    return false;
-  }
-  audioUnlocked = true;
-  // Trigger voice list population in Chromium/Safari
-  window.speechSynthesis.getVoices();
-  const utter = new SpeechSynthesisUtterance("");
-  utter.volume = 0;
-  window.speechSynthesis.speak(utter);
-  return true;
+  return voiceOrchestrator.unlock();
 }
 
 export function isAudioUnlocked(): boolean {
-  return audioUnlocked;
+  return voiceOrchestrator.isUnlocked();
 }
 
 export function setTtsEnabled(enabled: boolean): void {
-  ttsEnabled = enabled;
-  if (!enabled && typeof window !== "undefined" && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
+  voiceOrchestrator.setEnabled(enabled);
 }
 
 export function isTtsEnabled(): boolean {
-  return ttsEnabled;
+  return voiceOrchestrator.isEnabled();
+}
+
+export function stopSpeaking(): void {
+  voiceOrchestrator.stopAll();
+}
+
+export function getVoiceVolume(): number {
+  return voiceOrchestrator.getVolume();
+}
+
+export function setVoiceVolume(vol: number): void {
+  voiceOrchestrator.setVolume(vol);
+}
+
+export function getVoiceVerbosity(): VoiceVerbosity {
+  return voiceOrchestrator.getVerbosity();
+}
+
+export function setVoiceVerbosity(v: VoiceVerbosity): void {
+  voiceOrchestrator.setVerbosity(v);
 }
 
 export function speakAs(
   character: TraderVoiceId,
   text: string,
-  overrideProsody?: { pitch?: number; rate?: number }
+  overrideProsody?: { pitch?: number; rate?: number; priority?: VoicePriority }
 ): void {
-  if (
-    !audioUnlocked ||
-    !ttsEnabled ||
-    typeof window === "undefined" ||
-    !("speechSynthesis" in window)
-  ) {
-    return;
-  }
-
-  const trimmed = text.trim();
-  if (!trimmed) return;
-
-  // Hard anti-repetition guard: never repeat identical string back-to-back within 25s
-  const now = Date.now();
-  if (trimmed === lastSpokenText && now - lastSpokenAtMs < 25_000) {
-    return;
-  }
-  lastSpokenText = trimmed;
-  lastSpokenAtMs = now;
-
-  const profile = VOICE_PROFILES[character] ?? VOICE_PROFILES.tefeci;
-  const gender = SPEAKER_GENDERS[character] ?? "masculine";
-  const voice = pickBestTurkishVoice(gender);
-
-  const utterance = new SpeechSynthesisUtterance(trimmed);
-  utterance.lang = "tr-TR";
-  if (voice) {
-    utterance.voice = voice;
-  }
-  utterance.pitch = overrideProsody?.pitch ?? profile.pitch;
-  utterance.rate = overrideProsody?.rate ?? profile.rate;
-
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
+  voiceOrchestrator.enqueue({
+    speaker: character,
+    text,
+    eventKind: "custom",
+    priority: overrideProsody?.priority ?? 1,
+    pitch: overrideProsody?.pitch,
+    rate: overrideProsody?.rate,
+  });
 }
 
 /**
- * Selo ROKET: Speak a guaranteed non-repeating aggressive street-slang dialogue
- * tailored to the event type & speaker gender with dynamic prosody modulation.
+ * Preview a character's real AI Turkish signature voice clip immediately (used in HeroGate & Voice Studio).
+ */
+export function previewCharacterVoice(speaker: TraderVoiceId): void {
+  voiceOrchestrator.unlock();
+  const meta = CHARACTER_VOICE_META[speaker] ?? CHARACTER_VOICE_META.tefeci;
+  const clip = findStaticAiClip(speaker, speaker === "tefeci" ? "enter_neighborhood" : "intro", 0);
+  voiceOrchestrator.stopCurrent();
+  voiceOrchestrator.enqueue({
+    speaker,
+    text: clip?.text ?? `${meta.name} hazır.`,
+    eventKind: speaker === "tefeci" ? "enter_neighborhood" : "intro",
+    priority: 0,
+    forceBypassCooldown: true,
+    preferredStaticUrl: clip?.url ?? meta.introUrl,
+  });
+}
+
+/**
+ * Speak a guaranteed non-repeating street dialogue line through the 3-tier AI voice engine.
+ * Automatically maps critical events (liquidation/whale) to P0_CRITICAL priority.
  */
 export function speakStreetEvent(
   speaker: TraderVoiceId,
@@ -144,6 +114,26 @@ export function speakStreetEvent(
     seedNumber,
     includeSpeakerPrefix
   );
-  speakAs(speaker, delivery.text, { pitch: delivery.pitch, rate: delivery.rate });
-  return delivery;
+
+  const staticClip = findStaticAiClip(speaker, eventKind, seedNumber);
+  const priority: VoicePriority =
+    eventKind === "liquidation" || eventKind === "enter_neighborhood"
+      ? 0
+      : eventKind === "debt_pressure" || eventKind === "wick_catch" || eventKind === "big_profit"
+      ? 1
+      : 2;
+
+  voiceOrchestrator.enqueue({
+    speaker,
+    text: staticClip ? staticClip.text : delivery.text,
+    eventKind,
+    priority,
+    seedNumber,
+    pitch: delivery.pitch,
+    rate: delivery.rate,
+    preferredStaticUrl: staticClip?.url,
+    forceBypassCooldown: eventKind === "enter_neighborhood",
+  });
+
+  return staticClip ? { ...delivery, text: staticClip.text } : delivery;
 }

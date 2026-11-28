@@ -2,8 +2,10 @@ import React, { useMemo } from "react";
 import { Banknote, Flame, ShieldAlert, Skull, UserX } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { computeDebtEndurance } from "../utils/debtEndurance";
-import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
+import { isTraderInFearVisualState } from "../utils/avatars";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { AnimatedNumber } from "./AnimatedNumber";
 
 interface WantedLedgerCardsProps {
   traders: TraderRow[];
@@ -15,9 +17,9 @@ interface WantedLedgerCardsProps {
 }
 
 /**
- * Visual Revolution V2 (TODO #3.2): Retro Cyberpunk "ARANIYOR // WANTED" İntikam Defteri Poster Cards.
- * Converts live active/overdue debtors into holographic cyberpunk bounty posters with dynamic
- * normal/fear avatars, live compounding debt totals, hazard stamps, and 1-tap execution controls.
+ * FAZ B4: Neo-Noir "ARANIYOR // WANTED" İntikam Defteri Poster Cards
+ * Upgraded with bespoke /ui/wanted-stamp.webp crest, lip-sync CharacterAvatars,
+ * and live AnimatedNumber compounding bounties.
  */
 export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
   traders,
@@ -69,8 +71,12 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
 
   if (posters.length === 0) {
     return (
-      <section className="rounded-2xl border border-amber-500/30 bg-zinc-950/90 p-5 text-center">
-        <Skull className="mx-auto h-6 w-6 text-amber-400" />
+      <section className="flex flex-col items-center rounded-2xl border border-amber-500/30 bg-zinc-950/90 p-5 text-center">
+        <img
+          src="/ui/empty-tea-glass.webp"
+          alt="Boş Arananlar Panosu"
+          className="h-14 w-14 rounded-xl border border-amber-500/30 object-cover"
+        />
         <h3 className="mt-2 font-display text-sm font-black tracking-wider text-amber-300 uppercase">
           ARANIYOR PANOSU BOŞ
         </h3>
@@ -82,16 +88,23 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
   }
 
   return (
-    <section className="rounded-2xl border border-red-500/40 bg-gradient-to-br from-[#16080a] via-zinc-950 to-zinc-950 p-3.5 shadow-2xl sm:p-4">
+    <section className="rounded-2xl border border-red-500/40 bg-gradient-to-br from-[#16080a]/95 via-zinc-950/95 to-zinc-950 p-3.5 shadow-2xl sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-red-300 uppercase sm:text-base">
-            <Skull className="h-4 w-4 text-red-400" />
-            İntikam Defteri · Siberpunk &ldquo;ARANIYOR // WANTED&rdquo; Posterleri
-          </h3>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            Aktif ve gecikmiş borçlular canlı bileşik faiz ödülüyle afişe edilir; Çırak devredeyken portreler korku moduna geçer.
-          </p>
+        <div className="flex items-center gap-3">
+          <img
+            src="/ui/wanted-stamp.webp"
+            alt="Aranıyor Mührü"
+            className="h-11 w-11 shrink-0 rounded-xl border border-red-500/50 bg-black object-cover shadow-md"
+          />
+          <div>
+            <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-red-300 uppercase sm:text-base">
+              <Skull className="h-4 w-4 text-red-400" />
+              İntikam Defteri · &ldquo;ARANIYOR // WANTED&rdquo; Posterleri
+            </h3>
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              Aktif ve gecikmiş borçlular canlı bileşik faiz ödülüyle afişe edilir; Çırak devredeyken portreler korku moduna geçer.
+            </p>
+          </div>
         </div>
         <span className="rounded-lg border border-red-500/40 bg-red-950/50 px-2.5 py-1 font-mono text-xs font-black text-red-200">
           {posters.length} AKTİF HEDEF
@@ -101,7 +114,6 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {posters.map(({ debt, trader, endurance, isOverdue, isFear }) => {
           const nickname = trader?.nickname ?? debt.trader_id.toUpperCase();
-          const avatarSrc = getTraderAvatarSrc(debt.trader_id, isFear || isOverdue);
           const canCollect = Boolean(trader && trader.balance >= 20 && endurance.owedUsdt > 1);
           const interestPct = Math.round(Number(debt.interest_rate ?? 0.08) * 100);
 
@@ -126,26 +138,39 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                     : "bg-amber-500/20 text-amber-300"
                 }`}
               >
-                <span className={isFear && !isOverdue ? "rounded bg-black/85 px-1.5 py-0.5 text-yellow-300" : ""}>
+                <span
+                  className={
+                    isFear && !isOverdue
+                      ? "rounded bg-black/85 px-1.5 py-0.5 text-yellow-300"
+                      : ""
+                  }
+                >
                   {isOverdue ? "ARANIYOR · VADESİ GEÇTİ" : "ARANIYOR // BORÇLU"}
                 </span>
-                <span className={isFear && !isOverdue ? "rounded bg-black/85 px-1.5 py-0.5 font-mono text-yellow-300" : "font-mono"}>
+                <span
+                  className={
+                    isFear && !isOverdue
+                      ? "rounded bg-black/85 px-1.5 py-0.5 font-mono text-yellow-300"
+                      : "font-mono"
+                  }
+                >
                   FAİZ %{interestPct}
                 </span>
               </div>
 
               {/* Mugshot + Bounty Block */}
               <div className="flex items-start gap-3">
-                <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2 border-amber-400/60 bg-black">
-                  <img
-                    src={avatarSrc}
+                <div className="relative">
+                  <CharacterAvatar
+                    traderId={debt.trader_id}
                     alt={nickname}
-                    loading="lazy"
-                    className="h-full w-full object-cover"
+                    fear={isFear || isOverdue}
+                    expression={isFear || isOverdue ? "fear" : "idle"}
+                    sizeClass="h-20 w-20"
+                    roundedClass="rounded-lg"
                   />
-                  {/* Diagonal Cyber Stamp */}
                   {(isOverdue || isFear) && (
-                    <div className="absolute inset-x-0 bottom-0 bg-red-600/90 py-0.5 text-center font-mono text-[8px] font-black tracking-wider text-white uppercase">
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-lg bg-red-600/90 py-0.5 text-center font-mono text-[8px] font-black tracking-wider text-white uppercase">
                       {isFear ? "KORKU MODU" : "TEMERRÜT"}
                     </div>
                   )}
@@ -155,24 +180,23 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                   <div className="truncate font-display text-sm font-black text-white uppercase">
                     {nickname}
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-zinc-400">
+                  <div className="mt-0.5 font-mono text-[10px] text-zinc-400 tabular-nums">
                     Anapara ${Number(debt.principal).toFixed(0)} · Bakiye $
                     {Number(trader?.balance ?? 0).toFixed(0)}
                   </div>
 
-                  {/* Bounty Amount */}
+                  {/* Animated Bounty Amount */}
                   <div className="mt-1.5 rounded-lg border border-amber-500/35 bg-black/75 px-2 py-1 font-mono">
                     <div className="text-[9px] tracking-wider text-amber-400/80 uppercase">
                       TOPLAM SENET ÖDÜLÜ
                     </div>
                     <div className="text-base font-black text-amber-300">
-                      ${endurance.owedUsdt.toFixed(2)}
+                      <AnimatedNumber value={endurance.owedUsdt} prefix="$" decimals={2} />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Risk Badge & Endurance Bar */}
               <div className="mt-2.5 flex items-center justify-between font-mono text-[10px]">
                 <span className="inline-flex items-center gap-1 text-zinc-400">
                   <ShieldAlert className="h-3 w-3 text-amber-400" />
@@ -183,7 +207,6 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                 </span>
               </div>
 
-              {/* Quick Execution Actions */}
               <div className="mt-2.5 grid grid-cols-3 gap-1.5">
                 <button
                   type="button"

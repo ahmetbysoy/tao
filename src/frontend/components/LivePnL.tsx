@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Activity, Crosshair, Flame, WifiOff, XCircle, Zap } from "lucide-react";
 import { hapticLong, hapticShort } from "../utils/haptics";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { TraderExpression } from "../utils/avatars";
 
 export interface OpenPosition {
   positionId: string;
@@ -79,7 +81,6 @@ const HoldToForceCloseButton: React.FC<{ onConfirm: () => void }> = ({ onConfirm
       title="Zorla kapatmak için basılı tut"
       className="relative inline-flex min-h-[44px] min-w-[126px] shrink-0 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-red-500/60 bg-zinc-900/95 px-3 text-[11px] font-black text-red-200 uppercase touch-none select-none transition active:scale-[0.98]"
     >
-      {/* Filling progress bar */}
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-red-600/80 to-rose-500/90"
@@ -120,15 +121,22 @@ export const LivePnL: React.FC<LivePnLProps> = ({
       )}
 
       {positions.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/70 p-5">
-          <div className="space-y-1">
-            <div className="font-display text-sm font-bold text-zinc-300">
-              Şu an açık pozisyon yok — 5 bot canlı Binance Futures tahtasını tarıyor...
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/75 p-5">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/ui/empty-tea-glass.webp"
+              alt="Boş Masa"
+              className="h-14 w-14 shrink-0 rounded-xl border border-amber-500/25 object-cover shadow-md"
+            />
+            <div className="space-y-1">
+              <div className="font-display text-sm font-bold text-zinc-200">
+                Masa sessiz — 5 mahalle trader&apos;ı canlı Binance tahtasını süzüyor...
+              </div>
+              <p className="text-xs text-zinc-400">
+                Algoritmalar gerçek emir defteri dengesi, funding sapması veya likidasyon fitili
+                bekliyor.
+              </p>
             </div>
-            <p className="text-xs text-zinc-500">
-              Algoritmalar gerçek emir defteri dengesi, funding sapması veya likidasyon fitili
-              bekliyor.
-            </p>
           </div>
           <button
             type="button"
@@ -169,50 +177,69 @@ export const LivePnL: React.FC<LivePnLProps> = ({
                 ? (Math.abs(current - pos.liquidationPrice) / current) * 100
                 : 0;
             const decimals = pos.symbol === "SOLUSDT" ? 3 : 2;
+            const expression: TraderExpression =
+              liqDangerPct >= 65
+                ? "fear"
+                : roiPct >= 20
+                ? "profit"
+                : roiPct <= -20
+                ? "tilt"
+                : "idle";
 
             return (
               <div
                 key={pos.positionId}
                 className={`relative rounded-xl border p-3.5 transition-all sm:p-4 ${
                   isProfit
-                    ? "pnl-profit border-emerald-500/60 bg-gradient-to-br from-emerald-950/35 via-zinc-950 to-zinc-950"
-                    : "pnl-loss border-red-600/80 bg-gradient-to-br from-red-950/45 via-zinc-950 to-zinc-950"
+                    ? "border-emerald-500/55 bg-gradient-to-br from-emerald-950/35 via-zinc-950/95 to-zinc-950"
+                    : "border-red-600/70 bg-gradient-to-br from-red-950/40 via-zinc-950/95 to-zinc-950"
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-display text-sm font-bold text-white sm:text-base">
-                        {pos.nickname}
-                      </span>
-                      <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-zinc-200">
-                        {pos.symbol}
-                      </span>
-                      <span
-                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-black ${
-                          pos.side === "LONG"
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : "bg-red-500/20 text-red-300"
-                        }`}
-                      >
-                        {pos.side} {pos.leverage}x
-                      </span>
-                    </div>
-                    {pos.reasonEntry && (
-                      <div className="mt-1 flex items-center gap-1 text-[11px] text-zinc-400">
-                        <Flame className="h-3 w-3 shrink-0 text-amber-400" />
-                        <span className="truncate">{pos.reasonEntry}</span>
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <CharacterAvatar
+                      traderId={pos.traderId}
+                      alt={pos.nickname}
+                      expression={expression}
+                      fear={liqDangerPct >= 65}
+                      sizeClass="h-11 w-11"
+                      roundedClass="rounded-xl"
+                      showExpressionBadge
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-display text-sm font-bold text-white sm:text-base">
+                          {pos.nickname}
+                        </span>
+                        <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-bold text-zinc-200">
+                          {pos.symbol}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-black ${
+                            pos.side === "LONG"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-red-500/20 text-red-300"
+                          }`}
+                        >
+                          {pos.side} {pos.leverage}x
+                        </span>
                       </div>
-                    )}
+                      {pos.reasonEntry && (
+                        <div className="mt-1 flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Flame className="h-3 w-3 shrink-0 text-amber-400" />
+                          <span className="truncate">{pos.reasonEntry}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <HoldToForceCloseButton onConfirm={() => onForceClose(pos)} />
                 </div>
 
-                {/* Big Dopamine PnL Readout */}
-                <div className="mt-3 flex items-baseline justify-between gap-2">
+                {/* Big PnL Readout */}
+                <div className="mt-3 flex items-baseline justify-between gap-2 font-mono tabular-nums">
                   <div
-                    className={`font-mono text-2xl font-black sm:text-3xl ${
+                    className={`text-2xl font-black sm:text-3xl ${
                       !livePx
                         ? "text-zinc-500"
                         : isProfit
@@ -231,7 +258,7 @@ export const LivePnL: React.FC<LivePnLProps> = ({
                     )}
                   </div>
                   <div
-                    className={`rounded-md px-2 py-0.5 font-mono text-xs font-black sm:text-sm ${
+                    className={`rounded-md px-2 py-0.5 text-xs font-black sm:text-sm ${
                       isProfit
                         ? "bg-emerald-500/15 text-emerald-300"
                         : "bg-red-500/20 text-red-300"
@@ -276,7 +303,7 @@ export const LivePnL: React.FC<LivePnLProps> = ({
                 </div>
 
                 {/* Telemetry grid */}
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[11px] sm:grid-cols-4">
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[11px] tabular-nums sm:grid-cols-4">
                   <div>
                     <div className="text-[9px] text-zinc-500 uppercase">Giriş</div>
                     <div className="text-zinc-200">${pos.entryPrice.toFixed(decimals)}</div>

@@ -12,6 +12,7 @@ export default defineConfig({
           "vendor-charts": ["lightweight-charts"],
           "vendor-supabase": ["@supabase/supabase-js"],
           "vendor-icons": ["lucide-react"],
+          "vendor-motion": ["framer-motion"],
         },
       },
     },

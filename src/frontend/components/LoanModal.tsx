@@ -4,6 +4,8 @@ import { hapticMedium, hapticShort } from "../utils/haptics";
 import { TraderRow } from "../utils/supabase";
 import { TraderVoiceId } from "../utils/tts";
 import { BottomSheet } from "./BottomSheet";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { AnimatedNumber } from "./AnimatedNumber";
 
 interface LoanModalProps {
   open: boolean;
@@ -19,6 +21,9 @@ interface LoanModalProps {
   }) => void;
 }
 
+/**
+ * FAZ B4: Tactile Senet Issuing Desk with Portrait Selector, Desk Texture & Wax Seal Stamp.
+ */
 export const LoanModal: React.FC<LoanModalProps> = ({
   open,
   traders,
@@ -45,32 +50,52 @@ export const LoanModal: React.FC<LoanModalProps> = ({
       title="Yeni Tefeci Senedi Kes"
       subtitle="Bileşik faiz canlı motor üzerinden anında işler"
       icon={<BadgePlus className="h-5 w-5 shrink-0 text-amber-400" />}
-      accentClass="border-amber-500/45"
-      maxWidthClass="sm:max-w-md"
+      accentClass="border-amber-500/50"
+      maxWidthClass="sm:max-w-lg"
       onClose={onClose}
     >
       <div className="space-y-4">
+        {/* Visual Portrait Selector for 5 Traders */}
         <div>
           <label className="mb-1.5 block text-xs font-bold tracking-wider text-zinc-400 uppercase">
-            Borçlu Trader
+            Borçlu Trader Seç
           </label>
-          <select
-            value={traderId}
-            onChange={(e) => setTraderId(e.target.value as TraderVoiceId)}
-            className="min-h-[44px] w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm font-semibold text-white focus:border-amber-500 focus:outline-none"
-          >
-            {traders.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.nickname} (Bakiye: ${t.balance.toFixed(0)} · {t.mood})
-              </option>
-            ))}
-          </select>
+          <div className="grid grid-cols-5 gap-1.5">
+            {traders.map((t) => {
+              const active = t.id === traderId;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    setTraderId(t.id);
+                  }}
+                  className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-center transition active:scale-95 ${
+                    active
+                      ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/50"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
+                  }`}
+                >
+                  <CharacterAvatar
+                    traderId={t.id}
+                    alt={t.nickname}
+                    sizeClass="h-10 w-10"
+                    roundedClass="rounded-lg"
+                  />
+                  <span className="w-full truncate font-mono text-[9px] font-bold">
+                    {t.nickname.split(" ")[0]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div>
           <div className="mb-1 flex justify-between text-xs">
             <span className="font-bold text-zinc-400 uppercase">Anapara (USDT)</span>
-            <span className="font-mono font-black text-amber-300">
+            <span className="font-mono font-black text-amber-300 tabular-nums">
               ${principal.toLocaleString("en-US")}
             </span>
           </div>
@@ -89,7 +114,7 @@ export const LoanModal: React.FC<LoanModalProps> = ({
           <div>
             <div className="mb-1 flex justify-between text-xs">
               <span className="font-bold text-zinc-400 uppercase">Faiz / Periyot</span>
-              <span className="font-mono font-black text-red-400">%{ratePct}</span>
+              <span className="font-mono font-black text-red-400 tabular-nums">%{ratePct}</span>
             </div>
             <input
               type="range"
@@ -105,7 +130,9 @@ export const LoanModal: React.FC<LoanModalProps> = ({
           <div>
             <div className="mb-1 flex justify-between text-xs">
               <span className="font-bold text-zinc-400 uppercase">Vade Süresi</span>
-              <span className="font-mono font-black text-zinc-200">{durationMin} dk</span>
+              <span className="font-mono font-black text-zinc-200 tabular-nums">
+                {durationMin} dk
+              </span>
             </div>
             <input
               type="range"
@@ -119,16 +146,34 @@ export const LoanModal: React.FC<LoanModalProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 font-mono text-xs">
-          <div className="flex items-center justify-between gap-2 text-zinc-400">
-            <span>Vade Sonu Tahmini ({periods} bileşik):</span>
-            <span className="text-sm font-black text-amber-300">
-              ${projected.toLocaleString("en-US", { maximumFractionDigits: 0 })}
-            </span>
-          </div>
-          <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-400/80">
-            <Flame className="h-3 w-3 shrink-0" />
-            Para anında {selected?.nickname ?? traderId} hesabına geçer.
+        {/* Promissory Note Preview Card with Desk Texture & Bespoke Wax Seal */}
+        <div className="relative overflow-hidden rounded-xl border border-amber-500/45 bg-zinc-950 p-3.5 shadow-inner">
+          <img
+            src="/scenes/senet-desk-texture-mobile.webp"
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/78 to-amber-950/65" />
+
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <div className="space-y-1 font-mono text-xs">
+              <div className="text-[10px] font-bold tracking-wider text-amber-400 uppercase">
+                TAHMİNİ VADE SONU SENET TUTARI ({periods} BİLEŞİK)
+              </div>
+              <div className="text-xl font-black text-amber-200">
+                <AnimatedNumber value={projected} prefix="$" decimals={0} />
+              </div>
+              <div className="flex items-center gap-1 text-[10px] text-zinc-300">
+                <Flame className="h-3 w-3 shrink-0 text-amber-400" />
+                Para anında <strong>{selected?.nickname ?? traderId}</strong> kasasına geçer.
+              </div>
+            </div>
+
+            <img
+              src="/ui/senet-wax-seal.webp"
+              alt="Tefeci Mührü"
+              className="h-16 w-16 shrink-0 rounded-full border-2 border-amber-500/50 bg-black object-cover shadow-[0_6px_20px_rgba(220,38,38,0.45)]"
+            />
           </div>
         </div>
 
@@ -158,7 +203,7 @@ export const LoanModal: React.FC<LoanModalProps> = ({
             }}
             className="min-h-[48px] cursor-pointer rounded-xl border border-amber-400 bg-gradient-to-r from-amber-500 to-orange-600 px-4 text-xs font-black tracking-wider text-black uppercase shadow-lg transition hover:brightness-110 active:scale-95"
           >
-            SENEDİ İMZALAT
+            MÜHÜRLE &amp; İMZALAT
           </button>
         </div>
       </div>

@@ -14,7 +14,11 @@ import {
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { TraderVoiceId } from "../utils/tts";
-import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
+import {
+  isTraderInFearVisualState,
+  resolveTraderExpression,
+} from "../utils/avatars";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface TraderRosterProps {
   traders: TraderRow[];
@@ -44,7 +48,7 @@ const MOOD_STYLE: Record<
   },
   panicked: {
     label: "PANİKTE",
-    badge: "border-fuchsia-500/50 bg-fuchsia-500/20 text-fuchsia-300 animate-pulse",
+    badge: "border-fuchsia-500/55 bg-fuchsia-500/20 text-fuchsia-300",
     ring: "border-fuchsia-500/45 shadow-[0_0_20px_rgba(217,70,239,0.16)]",
   },
   busted: {
@@ -54,41 +58,28 @@ const MOOD_STYLE: Record<
   },
 };
 
-const AVATAR_ACCENT: Record<string, string> = {
-  selo: "from-rose-500 to-orange-500 border-rose-400/70",
-  mehmet: "from-amber-400 to-red-500 border-amber-400/70",
-  kemal: "from-emerald-400 to-teal-600 border-emerald-400/70",
-  nuri: "from-cyan-400 to-blue-600 border-cyan-400/70",
-  sevil: "from-violet-400 to-fuchsia-600 border-violet-400/70",
-};
-
 const TRADER_FX_META: Record<
   string,
-  { badge: string; cardFx: string; badgeClass: string }
+  { badge: string; badgeClass: string }
 > = {
   selo: {
     badge: "ROKET ATEŞİ",
-    cardFx: "fx-rocket-flame",
     badgeClass: "border-rose-500/40 bg-rose-950/50 text-rose-300",
   },
   mehmet: {
     badge: "FİTİL RADARI",
-    cardFx: "",
     badgeClass: "border-amber-500/40 bg-amber-950/50 text-amber-300",
   },
   kemal: {
     badge: "X-RAY TAHTA",
-    cardFx: "",
     badgeClass: "border-emerald-500/40 bg-emerald-950/50 text-emerald-300",
   },
   nuri: {
     badge: "FONLAMA NABZI",
-    cardFx: "",
     badgeClass: "border-cyan-500/40 bg-cyan-950/50 text-cyan-300",
   },
   sevil: {
     badge: "BOLLINGER AURA",
-    cardFx: "fx-bollinger-aura",
     badgeClass: "border-violet-500/40 bg-violet-950/50 text-violet-300",
   },
 };
@@ -139,13 +130,10 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
   const winRate = totalTrades > 0 ? Math.round((t.win_count / totalTrades) * 100) : 0;
   const isFearMode = t.fear_trades_remaining > 0;
   const isFearVisual = isTraderInFearVisualState(t);
-  const avatarSrc = getTraderAvatarSrc(t.id, isFearVisual);
-  const cardFxClass =
-    t.id === "selo" && (openCount > 0 || t.mood === "greedy")
-      ? fxMeta.cardFx
-      : t.id === "sevil" && t.mood !== "busted"
-      ? fxMeta.cardFx
-      : "";
+  const expression = resolveTraderExpression({
+    trader: t,
+    openPnl: livePnl,
+  });
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!canCollect) return;
@@ -200,7 +188,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
 
   return (
     <div className="relative overflow-hidden rounded-xl">
-      {/* Swipe-Right Underlying Emerald Collection Rail */}
       {canCollect && (
         <div
           aria-hidden="true"
@@ -222,7 +209,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
         </div>
       )}
 
-      {/* Foreground Card */}
       <div
         key={flashNonce ? `${t.id}-${flashNonce}` : t.id}
         onPointerDown={handlePointerDown}
@@ -234,19 +220,10 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
           transform: `translate3d(${swipeX}px, 0, 0)`,
           transition: swiping ? "none" : "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
-        className={`relative flex flex-col justify-between overflow-hidden rounded-xl border bg-zinc-950 p-3.5 touch-pan-y select-none ${
+        className={`relative flex flex-col justify-between overflow-hidden rounded-xl border bg-zinc-950/95 p-3.5 touch-pan-y select-none ${
           moodCfg.ring
-        } ${cardFxClass} ${flashNonce ? "trader-liq-flash" : ""}`}
+        } ${flashNonce ? "trader-liq-flash" : ""}`}
       >
-        {/* Tahta Kemal X-Ray Scan Beam */}
-        {t.id === "kemal" && (
-          <div
-            aria-hidden="true"
-            className="fx-xray-scan pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-emerald-400/12 to-transparent"
-          />
-        )}
-
-        {/* Fear Mode Yellow/Black Hazard Tape Top Edge */}
         {isFearMode && (
           <div
             aria-hidden="true"
@@ -255,28 +232,22 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
         )}
 
         <div>
-          {/* Header row with Cyberpunk WebP Avatar */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div
-                className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 bg-gradient-to-br shadow-lg transition-all ${
-                  isFearVisual
-                    ? "border-yellow-400 from-red-600 to-yellow-500 shadow-[0_0_16px_rgba(250,204,21,0.55)]"
-                    : AVATAR_ACCENT[t.id] ?? "from-zinc-400 to-zinc-600 border-zinc-500"
-                }`}
-              >
-                <img
-                  src={avatarSrc}
+              <div className="relative">
+                <CharacterAvatar
+                  traderId={t.id}
                   alt={t.nickname}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
+                  expression={expression}
+                  fear={isFearVisual}
+                  sizeClass="h-12 w-12"
+                  roundedClass="rounded-xl"
+                  showExpressionBadge
                 />
                 {openCount > 0 && (
                   <span
-                    className={`absolute right-0.5 bottom-0.5 h-2.5 w-2.5 rounded-full border border-black ${
-                      isFearVisual
-                        ? "bg-yellow-400 shadow-[0_0_8px_#facc15]"
-                        : "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+                    className={`absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-zinc-950 ${
+                      isFearVisual ? "bg-yellow-400" : "bg-emerald-400"
                     }`}
                   />
                 )}
@@ -302,7 +273,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
             </span>
           </div>
 
-          {/* Swipe hint pill on mobile */}
           {canCollect && (
             <div className="mt-2 flex items-center justify-between rounded-md border border-emerald-500/20 bg-emerald-950/20 px-2 py-1 font-mono text-[10px] text-emerald-300/90">
               <span className="inline-flex items-center gap-1">
@@ -313,7 +283,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
             </div>
           )}
 
-          {/* Fear Mode Hazard Banner */}
           {isFearMode && (
             <div className="mt-2 overflow-hidden rounded-md border border-yellow-400/60 bg-zinc-950">
               <div className="hazard-tape-banner h-1.5 w-full" />
@@ -329,8 +298,7 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
             </div>
           )}
 
-          {/* Key Numbers */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg border border-zinc-900 bg-black/50 p-2.5 font-mono">
+          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg border border-zinc-900 bg-black/50 p-2.5 font-mono tabular-nums">
             <div>
               <div className="text-[9px] text-zinc-500 uppercase">Bakiye</div>
               <div className="text-sm font-black text-white">
@@ -378,8 +346,7 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
             </div>
           </div>
 
-          {/* W / L / Liq Micro Bar */}
-          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-400">
+          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-400 tabular-nums">
             <span className="inline-flex items-center gap-1 text-emerald-400">
               <Sparkles className="h-3 w-3" /> {t.win_count}W
             </span>
@@ -390,7 +357,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
             <span className="text-zinc-500">WR %{winRate}</span>
           </div>
 
-          {/* Last Signal Log */}
           <div
             title={t.last_signal}
             className="mt-2 truncate rounded border border-zinc-900 bg-zinc-900/40 px-2 py-1 text-[10px] text-zinc-400"
@@ -400,7 +366,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
           </div>
         </div>
 
-        {/* Per-trader quick action buttons (ALL >= 44px touch targets) */}
         <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-zinc-900 pt-2.5 sm:grid-cols-4 xl:grid-cols-2">
           <button
             type="button"
@@ -444,7 +409,7 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
               onCollectFromTrader(t, activeDebtObj);
             }}
             className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            title="Kasadan tahsilat yap (Mobilde sağa da kaydırabilirsin)"
+            title="Kasadan tahsilat yap"
           >
             <Banknote className="h-3.5 w-3.5" /> Tahsil
           </button>

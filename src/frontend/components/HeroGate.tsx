@@ -1,5 +1,25 @@
-import React, { useState } from "react";
-import { Activity, CheckSquare, Coffee, Flame, ShieldAlert, Square, Volume2, Zap } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  Activity,
+  CheckSquare,
+  Coffee,
+  Flame,
+  Play,
+  ShieldAlert,
+  Square,
+  Volume2,
+  Zap,
+} from "lucide-react";
+import { m } from "framer-motion";
+import { HeroAmbientCanvas } from "./HeroAmbientCanvas";
+import { CharacterAvatar } from "./CharacterAvatar";
+import {
+  previewCharacterVoice,
+  stopSpeaking,
+  TraderVoiceId,
+} from "../utils/tts";
+import { voiceBus } from "../utils/voiceBus";
+import { hapticShort } from "../utils/haptics";
 
 interface HeroGateProps {
   livePrices: Record<string, number>;
@@ -9,12 +29,18 @@ interface HeroGateProps {
   onEnter: () => void;
 }
 
-const PREVIEW_TRADERS = [
-  { id: "selo", name: "Selo Roket", tag: "75x Tilt & Hacim · Erkek TTS", color: "text-rose-400 border-rose-500/35 bg-rose-950/30" },
-  { id: "mehmet", name: "Fitilci Mehmet", tag: "50x Fitil Avcısı · Erkek TTS", color: "text-amber-400 border-amber-500/35 bg-amber-950/30" },
-  { id: "nuri", name: "Fonlama Nuri", tag: "25x Canlı Funding · Erkek TTS", color: "text-cyan-400 border-cyan-500/35 bg-cyan-950/30" },
-  { id: "kemal", name: "Tahta Kemal", tag: "20x OBI Tahta · Erkek TTS", color: "text-emerald-400 border-emerald-500/35 bg-emerald-950/30" },
-  { id: "sevil", name: "Madam Sevil", tag: "10x Disiplin · Kadın TTS", color: "text-violet-400 border-violet-500/35 bg-violet-950/30" },
+const PREVIEW_TRADERS: Array<{
+  id: TraderVoiceId;
+  name: string;
+  tag: string;
+  color: string;
+}> = [
+  { id: "selo", name: "Selo Roket", tag: "75x Tilt · AI Ses", color: "text-rose-300 border-rose-500/45 bg-rose-950/45" },
+  { id: "mehmet", name: "Fitilci Mehmet", tag: "50x Fitil · AI Ses", color: "text-amber-300 border-amber-500/45 bg-amber-950/45" },
+  { id: "nuri", name: "Fonlama Nuri", tag: "25x Funding · AI Ses", color: "text-cyan-300 border-cyan-500/45 bg-cyan-950/45" },
+  { id: "kemal", name: "Tahta Kemal", tag: "20x OBI · AI Ses", color: "text-emerald-300 border-emerald-500/45 bg-emerald-950/45" },
+  { id: "sevil", name: "Madam Sevil", tag: "10x Disiplin · AI Ses", color: "text-violet-300 border-violet-500/45 bg-violet-950/45" },
+  { id: "tefeci", name: "Tefeci Reis", tag: "Senet Patronu · AI Ses", color: "text-orange-300 border-orange-500/45 bg-orange-950/45" },
 ];
 
 export const HeroGate: React.FC<HeroGateProps> = ({
@@ -26,23 +52,57 @@ export const HeroGate: React.FC<HeroGateProps> = ({
 }) => {
   // Efe BANNER: Mandatory hard confirmation gate before entering the simulation
   const [riskAccepted, setRiskAccepted] = useState(false);
+  const [speakingId, setSpeakingId] = useState<TraderVoiceId | null>(null);
+
+  useEffect(() => {
+    return voiceBus.subscribe((s) => setSpeakingId(s.speaking ? s.speaker : null));
+  }, []);
+
+  const handleAuditionClick = (id: TraderVoiceId) => {
+    hapticShort();
+    if (speakingId === id) {
+      stopSpeaking();
+    } else {
+      previewCharacterVoice(id);
+    }
+  };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-8 text-center">
-      {/* Ambient Yeraltı Kahvehanesi & Döviz Bürosu neon glow */}
-      <div className="pointer-events-none absolute top-1/4 left-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-600/15 blur-[130px]" />
-      <div className="pointer-events-none absolute right-1/4 bottom-1/4 h-72 w-72 rounded-full bg-red-600/15 blur-[120px]" />
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#050608] px-4 py-8 text-center">
+      {/* FAZ A2: Full-Bleed Bespoke Istanbul Underground Kahvehane Backdrop */}
+      <picture className="pointer-events-none absolute inset-0">
+        <source media="(max-width: 767px)" srcSet="/scenes/hero-kahvehane-bg-mobile.webp" />
+        <img
+          src="/scenes/hero-kahvehane-bg.webp"
+          alt=""
+          loading="eager"
+          decoding="async"
+          className="h-full w-full object-cover opacity-55"
+        />
+      </picture>
 
-      <div className="relative z-10 mx-auto max-w-2xl space-y-5 sm:space-y-6">
+      {/* Atmospheric vignette + dark readability veil */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(5,6,8,0.45)_0%,rgba(5,6,8,0.88)_65%,rgba(5,6,8,0.98)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-[#050608]/95" />
+
+      {/* Lightweight pooled amber lantern motes & tea steam (unmounts cleanly on entry) */}
+      <HeroAmbientCanvas />
+
+      <m.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: "easeOut" }}
+        className="relative z-10 mx-auto max-w-3xl space-y-5 sm:space-y-6"
+      >
         {/* Live telemetry pill */}
-        <div className="inline-flex flex-wrap items-center justify-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-950/90 px-4 py-1.5 font-mono text-xs text-zinc-300 shadow-lg">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2.5 rounded-full border border-amber-500/35 bg-black/80 px-4 py-1.5 font-mono text-xs text-zinc-200 shadow-2xl backdrop-blur-md tabular-nums">
           <span
-            className={`inline-flex items-center gap-1.5 ${
+            className={`inline-flex items-center gap-1.5 font-bold ${
               binanceConnected ? "text-emerald-400" : "text-amber-400"
             }`}
           >
             <span
-              className={`h-2 w-2 animate-pulse rounded-full ${
+              className={`h-2 w-2 rounded-full ${
                 binanceConnected ? "bg-emerald-400" : "bg-amber-400"
               }`}
             />
@@ -86,12 +146,12 @@ export const HeroGate: React.FC<HeroGateProps> = ({
 
         {/* Title */}
         <div className="space-y-2.5">
-          <div className="inline-flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-[11px] font-bold tracking-[0.2em] text-amber-300 uppercase">
+          <div className="inline-flex items-center gap-2 rounded-md border border-amber-500/45 bg-black/65 px-3 py-1 text-[11px] font-bold tracking-[0.2em] text-amber-300 uppercase backdrop-blur-sm">
             <Coffee className="h-3.5 w-3.5" />
             YERALTI KAHVEHANESİ &amp; DÖVİZ BÜROSU // %100 GERÇEK VERİ
           </div>
           {inviteCupCode && (
-            <div className="mx-auto max-w-md rounded-xl border border-cyan-500/50 bg-cyan-950/40 px-4 py-2.5 text-xs text-cyan-100 shadow-lg">
+            <div className="mx-auto max-w-md rounded-xl border border-cyan-500/50 bg-cyan-950/70 px-4 py-2.5 text-xs text-cyan-100 shadow-lg backdrop-blur-sm">
               Davet Kodu Algılandı:{" "}
               <strong className="font-mono tracking-widest text-cyan-300">
                 {inviteCupCode}
@@ -99,40 +159,70 @@ export const HeroGate: React.FC<HeroGateProps> = ({
               — Onaylayıp girdiğinde Mahalle Kupası ekranı otomatik açılır (üyelik gerekmez).
             </div>
           )}
-          <h1 className="font-display text-5xl font-black tracking-tight text-white uppercase sm:text-7xl">
+          <h1 className="font-display text-5xl font-black tracking-tight text-white uppercase drop-shadow-[0_6px_28px_rgba(0,0,0,0.9)] sm:text-7xl">
             TEFECİ{" "}
-            <span className="bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-amber-300 via-orange-400 to-red-500 bg-clip-text text-transparent">
               TERMİNALİ
             </span>
           </h1>
-          <p className="mx-auto max-w-lg text-sm leading-relaxed text-zinc-400 sm:text-base">
+          <p className="mx-auto max-w-xl text-sm leading-relaxed text-zinc-200 drop-shadow sm:text-base">
             Sıfır mock veri! Gerçek Binance/OKX fiyat, fonlama ve geçmiş mum kayıtları üstünde çalışan
-            5 insan-hatası yapan mahalle karakteri, tekrarlamayan sokak TTS&apos;i ve canlı mekan haritası.
+            5 mahalle trader&apos;ı, patron Tefeci Reis ve her karaktere özel Türkçe AI seslendirme.
           </p>
         </div>
 
-        {/* Trader preview chips with custom cyberpunk WebP portraits */}
-        <div className="flex flex-wrap justify-center gap-2">
-          {PREVIEW_TRADERS.map((t) => (
-            <div
-              key={t.id}
-              className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] shadow-md ${t.color}`}
-            >
-              <img
-                src={`/avatars/${t.id}.webp`}
-                alt={t.name}
-                className="h-7 w-7 rounded-lg border border-white/20 object-cover"
-              />
-              <div className="text-left leading-tight">
-                <div className="font-bold">{t.name}</div>
-                <div className="text-[9px] opacity-80">{t.tag}</div>
-              </div>
-            </div>
-          ))}
+        {/* Interactive 6-Character AI Voice Showcase */}
+        <div className="space-y-2">
+          <div className="font-mono text-[10px] font-bold tracking-widest text-amber-300/90 uppercase">
+            Karakterin üstüne tıkla — Türkçe AI sesini anında dinle
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {PREVIEW_TRADERS.map((t) => {
+              const playing = speakingId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleAuditionClick(t.id)}
+                  className={`group flex min-h-[54px] cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-[11px] shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 active:scale-[0.98] ${
+                    playing
+                      ? "border-amber-300 bg-amber-950/70 ring-1 ring-amber-400/60"
+                      : t.color
+                  }`}
+                >
+                  <CharacterAvatar
+                    traderId={t.id}
+                    alt={t.name}
+                    sizeClass="h-10 w-10"
+                    roundedClass="rounded-lg"
+                  />
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="truncate font-display text-xs font-black text-white">
+                      {t.name}
+                    </div>
+                    <div className="truncate font-mono text-[9px] opacity-85">{t.tag}</div>
+                  </div>
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                      playing
+                        ? "border-amber-300/70 bg-amber-400/20 text-amber-200"
+                        : "border-white/15 bg-black/40 text-zinc-200 group-hover:border-amber-400/50"
+                    }`}
+                  >
+                    {playing ? (
+                      <Square className="h-3 w-3 fill-current" />
+                    ) : (
+                      <Play className="h-3 w-3 fill-current" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Efe BANNER: Mandatory Hard Game & Simulation Risk Gate */}
-        <div className="mx-auto max-w-xl rounded-2xl border-2 border-amber-500/60 bg-gradient-to-b from-amber-950/45 via-red-950/30 to-zinc-950/95 p-4 text-left shadow-xl">
+        <div className="mx-auto max-w-2xl rounded-2xl border-2 border-amber-500/65 bg-gradient-to-b from-[#1e1209]/92 via-[#19090b]/92 to-[#090a0e]/95 p-4 text-left shadow-2xl backdrop-blur-md">
           <div className="flex items-center gap-2 text-xs font-black tracking-wider text-amber-300 uppercase">
             <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />
             ZORUNLU SİMÜLASYON &amp; RİSK ONAYI (EFE BANNER)
@@ -149,11 +239,14 @@ export const HeroGate: React.FC<HeroGateProps> = ({
             type="button"
             role="checkbox"
             aria-checked={riskAccepted}
-            onClick={() => setRiskAccepted((prev) => !prev)}
+            onClick={() => {
+              hapticShort();
+              setRiskAccepted((prev) => !prev);
+            }}
             className={`mt-3 flex min-h-[48px] w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition active:scale-[0.99] ${
               riskAccepted
-                ? "border-emerald-500/70 bg-emerald-950/45 text-emerald-100"
-                : "border-amber-500/50 bg-black/55 text-amber-100 hover:bg-black/75"
+                ? "border-emerald-500/75 bg-emerald-950/55 text-emerald-100"
+                : "border-amber-500/50 bg-black/65 text-amber-100 hover:bg-black/80"
             }`}
           >
             {riskAccepted ? (
@@ -173,11 +266,14 @@ export const HeroGate: React.FC<HeroGateProps> = ({
           <button
             type="button"
             disabled={!riskAccepted}
-            onClick={onEnter}
-            className={`group relative inline-flex min-h-[56px] items-center gap-3 rounded-2xl border-2 px-10 py-4 text-lg font-black tracking-[0.15em] uppercase transition-all duration-200 sm:px-12 sm:text-xl ${
+            onClick={() => {
+              stopSpeaking();
+              onEnter();
+            }}
+            className={`group relative inline-flex min-h-[56px] items-center gap-3 rounded-2xl border-2 px-10 py-4 font-display text-lg font-black tracking-[0.14em] uppercase transition-all duration-200 sm:px-12 sm:text-xl ${
               riskAccepted
-                ? "cursor-pointer border-red-500 bg-gradient-to-b from-red-600 to-red-700 text-white shadow-[0_0_50px_rgba(220,38,38,0.55)] hover:scale-[1.03] hover:from-red-500 hover:to-red-600 hover:shadow-[0_0_75px_rgba(239,68,68,0.8)] active:scale-[0.99]"
-                : "cursor-not-allowed border-zinc-800 bg-zinc-900/80 text-zinc-500 opacity-70"
+                ? "cursor-pointer border-amber-400/80 bg-gradient-to-r from-red-700 via-red-600 to-amber-600 text-white shadow-[0_10px_42px_rgba(220,38,38,0.45)] hover:scale-[1.02] hover:brightness-110 active:scale-[0.99]"
+                : "cursor-not-allowed border-zinc-800 bg-zinc-900/85 text-zinc-500 opacity-75"
             }`}
           >
             <Zap
@@ -188,22 +284,22 @@ export const HeroGate: React.FC<HeroGateProps> = ({
             {riskAccepted ? "KAHVEHANEYE GİR" : "ÖNCE YUKARIDAKİ ONAYI İŞARETLE"}
           </button>
 
-          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-zinc-500">
+          <div className="flex flex-wrap items-center justify-center gap-4 rounded-full bg-black/55 px-4 py-1.5 text-[11px] text-zinc-300 backdrop-blur-sm">
             <span className="inline-flex items-center gap-1.5">
-              <Volume2 className="h-3.5 w-3.5 text-amber-500" />
-              Erkek + Kadın Tekrarlamayan Türkçe TTS
+              <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+              6 Benzersiz Türkçe AI Ses &amp; Lip-Sync
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5 text-emerald-500" />
+              <Activity className="h-3.5 w-3.5 text-emerald-400" />
               Supabase Frankfurt: {supabaseReady ? "Hazır (v7)" : "Yapılandırılmadı"}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Flame className="h-3.5 w-3.5 text-red-500" />
+              <Flame className="h-3.5 w-3.5 text-red-400" />
               Sıfır Mock · %100 Gerçek Borsa Verisi
             </span>
           </div>
         </div>
-      </div>
+      </m.div>
     </div>
   );
 };

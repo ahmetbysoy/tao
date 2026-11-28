@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { Crosshair, Flame, Skull } from "lucide-react";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface LiquidationRadarVisualizerProps {
   items: LiveLiquidationItem[];
@@ -195,10 +196,11 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     <section className="rounded-2xl border border-amber-500/40 bg-gradient-to-br from-[#160b07] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <img
-            src="/avatars/mehmet.webp"
+          <CharacterAvatar
+            traderId="mehmet"
             alt="Fitilci Mehmet"
-            className="h-9 w-9 rounded-xl border border-amber-500/60 object-cover"
+            sizeClass="h-9 w-9"
+            roundedClass="rounded-xl"
           />
           <div>
             <div className="flex flex-wrap items-center gap-1.5">

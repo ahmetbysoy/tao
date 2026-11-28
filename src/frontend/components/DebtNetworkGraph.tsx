@@ -4,8 +4,13 @@ import { DebtRow, TraderRow } from "../utils/supabase";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
 import { TraderVoiceId } from "../utils/tts";
-import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
+import {
+  getTraderAvatarSrc,
+  isTraderInFearVisualState,
+  TEFECI_AVATAR_SRC,
+} from "../utils/avatars";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface DebtNetworkGraphProps {
   traders: TraderRow[];
@@ -220,7 +225,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
           {/* Center Tefeci Boss Node */}
           <g>
             <image
-              href="/avatars/tefeci.webp"
+              href={TEFECI_AVATAR_SRC}
               x={cx - 32}
               y={cy - 32}
               width="64"
@@ -319,10 +324,12 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
       {selectedNode && (
         <div className="mt-3 flex flex-col gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900/55 p-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <img
-              src={`/avatars/${selectedNode.trader.id}.webp`}
+            <CharacterAvatar
+              traderId={selectedNode.trader.id}
               alt={selectedNode.trader.nickname}
-              className="h-11 w-11 rounded-xl border border-zinc-700 object-cover"
+              fear={selectedNode.overdue || isTraderInFearVisualState(selectedNode.trader)}
+              sizeClass="h-11 w-11"
+              roundedClass="rounded-xl"
             />
             <div className="font-mono text-xs">
               <div className="flex items-center gap-2 font-black text-white">

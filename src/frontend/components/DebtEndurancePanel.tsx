@@ -7,6 +7,8 @@ import {
   getEnduranceBadgeStyle,
 } from "../utils/debtEndurance";
 import { DebtRow, TraderRow } from "../utils/supabase";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface DebtEndurancePanelProps {
   debts: DebtRow[];
@@ -114,7 +116,7 @@ export const DebtEndurancePanel: React.FC<DebtEndurancePanelProps> = ({
           <div className="rounded-lg border border-amber-500/35 bg-amber-950/35 px-2.5 py-1.5">
             <span className="text-zinc-400">Faiz Yanışı: </span>
             <strong className="text-amber-300">
-              ${totalBurnPerMin.toFixed(2)}/dk
+              <AnimatedNumber value={totalBurnPerMin} prefix="$" suffix="/dk" decimals={2} />
             </strong>
           </div>
           {longestSurvivor && (
@@ -153,16 +155,25 @@ export const DebtEndurancePanel: React.FC<DebtEndurancePanelProps> = ({
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate font-display text-xs font-black text-white uppercase">
-                      {item.nickname}
-                    </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
-                      Borç:{" "}
-                      <strong className="text-zinc-100">
-                        ${snapshot.owedUsdt.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </strong>{" "}
-                      · %{item.interestRatePct}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <CharacterAvatar
+                      traderId={item.traderId}
+                      alt={item.nickname}
+                      fear={snapshot.isOverdue}
+                      sizeClass="h-9 w-9"
+                      roundedClass="rounded-lg"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-display text-xs font-black text-white uppercase">
+                        {item.nickname}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                        Borç:{" "}
+                        <strong className="text-zinc-100">
+                          <AnimatedNumber value={snapshot.owedUsdt} prefix="$" decimals={2} />
+                        </strong>{" "}
+                        · %{item.interestRatePct}
+                      </div>
                     </div>
                   </div>
                   <span

@@ -1,15 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig } from "framer-motion";
 import confetti from "canvas-confetti";
-import { BookOpen, Flame, Radio, Skull, Sparkles } from "lucide-react";
+import { BookOpen, Flame, Loader2, Radio, Skull, Sparkles } from "lucide-react";
 import { HeroGate } from "./components/HeroGate";
 import { PriceTick, TerminalHeader } from "./components/TerminalHeader";
 import { BottomNav, NavTab } from "./components/BottomNav";
 import { BottomSheet } from "./components/BottomSheet";
+import { AtmosphereBackdrop } from "./components/AtmosphereBackdrop";
+import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
+import { AudioVisualSettingsSheet } from "./components/AudioVisualSettingsSheet";
+import { WhaleCinematicBanner } from "./components/WhaleCinematicBanner";
+import { TerminalErrorBoundary } from "./components/TerminalErrorBoundary";
 import { LiquidationShow } from "./components/LiquidationShow";
 import { LiveQuotesTicker } from "./components/LiveQuotesTicker";
 import { DebtEndurancePanel } from "./components/DebtEndurancePanel";
-import { MahalleKupasi } from "./components/MahalleKupasi";
-import { CandleReplay } from "./components/CandleReplay";
 import { SimulationDisclaimerBanner } from "./components/SimulationDisclaimerBanner";
 import { YeraltiKahvehaneMap } from "./components/YeraltiKahvehaneMap";
 import {
@@ -22,15 +26,12 @@ import { LiveCandlestickBoard } from "./components/LiveCandlestickBoard";
 import { MarketLiquidationMap } from "./components/MarketLiquidationMap";
 import { OrderbookDepthVisualizer } from "./components/OrderbookDepthVisualizer";
 import { TraderIntelligenceDashboard } from "./components/TraderIntelligenceDashboard";
-import { EconomicSimulationSuite } from "./components/EconomicSimulationSuite";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
 import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
-import { TraderRadarChart } from "./components/TraderRadarChart";
 import { LiquidationRadarVisualizer } from "./components/LiquidationRadarVisualizer";
 import { FundingOIMatrix } from "./components/FundingOIMatrix";
 import { WantedLedgerCards } from "./components/WantedLedgerCards";
 import { TraderRacetrackGauge } from "./components/TraderRacetrackGauge";
-import { FitilAvi } from "./components/FitilAvi";
 import { KpiBar } from "./components/KpiBar";
 import { LiveEquityChart } from "./components/LiveEquityChart";
 import { DarkPatternAlerts, UrgentDebt } from "./components/DarkPatternAlerts";
@@ -39,6 +40,35 @@ import { LivePnL, OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
 import { DebtLedger, LedgerEntry } from "./components/DebtLedger";
 import { LoanModal } from "./components/LoanModal";
+import { cinematicDirector } from "./utils/cinematicDirector";
+
+// FAZ G1: Route-level React.lazy code-splitting for secondary heavy panels
+const MahalleKupasi = React.lazy(() =>
+  import("./components/MahalleKupasi").then((mod) => ({ default: mod.MahalleKupasi }))
+);
+const FitilAvi = React.lazy(() =>
+  import("./components/FitilAvi").then((mod) => ({ default: mod.FitilAvi }))
+);
+const CandleReplay = React.lazy(() =>
+  import("./components/CandleReplay").then((mod) => ({ default: mod.CandleReplay }))
+);
+const EconomicSimulationSuite = React.lazy(() =>
+  import("./components/EconomicSimulationSuite").then((mod) => ({
+    default: mod.EconomicSimulationSuite,
+  }))
+);
+const TraderRadarChart = React.lazy(() =>
+  import("./components/TraderRadarChart").then((mod) => ({
+    default: mod.TraderRadarChart,
+  }))
+);
+
+const LazyPanelFallback: React.FC<{ label?: string }> = ({ label = "Modül yükleniyor..." }) => (
+  <div className="flex min-h-[140px] items-center justify-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/75 font-mono text-xs text-zinc-400">
+    <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+    <span>{label}</span>
+  </div>
+);
 import { computeDebtEndurance } from "./utils/debtEndurance";
 import { FitilStats, loadFitilStats } from "./utils/fitilScoring";
 import {
@@ -241,6 +271,7 @@ export default function App() {
   const [loanModalOpen, setLoanModalOpen] = useState(false);
   const [loanModalTrader, setLoanModalTrader] = useState<TraderVoiceId>("selo");
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
+  const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
 
   const [triggerBusy, setTriggerBusy] = useState(false);
   const [liqFlashKey, setLiqFlashKey] = useState<number>(0);
@@ -295,11 +326,13 @@ export default function App() {
         `${symbol} üzerinde $${notionalM}M tek seferde likide oldu! Selo Roket kan kokusunu aldı, faiz baskısı zirvede!`;
 
       setWhaleFlashKey(now);
+      cinematicDirector.emit({ kind: "whale_hit", traderId: "tefeci", symbol, amountUsd: notionalUsdt });
       hapticLong();
       playWhaleAlertSiren();
       speakAs(
         "tefeci",
-        "BALİNA PATLADI! Selo Roket kan kokusunu aldı, borç faizini sıkılaştır!"
+        "BALİNA PATLADI! Selo Roket kan kokusunu aldı, borç faizini sıkılaştır!",
+        { priority: 0 }
       );
 
       setWhaleBannerText(banner);
@@ -598,6 +631,7 @@ export default function App() {
             triggerWhaleManipulator(sym, notional, ev.message);
           } else if (ev.type === "LIQUIDATION") {
             setLiqFlashKey(Date.now());
+            cinematicDirector.emit({ kind: "liquidation", traderId: speakerId });
             // High-leverage (Selo Roket / Fitilci Mehmet / >=50x) Cyberpunk Glitch FX!
             const lev = Number(ev.payload?.leverage ?? 0);
             if (speakerId === "selo" || speakerId === "mehmet" || lev >= 50) {
@@ -1014,13 +1048,20 @@ export default function App() {
 
   if (!entered) {
     return (
-      <HeroGate
-        livePrices={livePrices}
-        binanceConnected={binanceConnected}
-        supabaseReady={isSupabaseConfigured()}
-        inviteCupCode={initialInviteCupCode}
-        onEnter={handleEnterNeighborhood}
-      />
+      <TerminalErrorBoundary>
+        <LazyMotion features={domAnimation}>
+          <MotionConfig reducedMotion="user">
+            <HeroGate
+              livePrices={livePrices}
+              binanceConnected={binanceConnected}
+              supabaseReady={isSupabaseConfigured()}
+              inviteCupCode={initialInviteCupCode}
+              onEnter={handleEnterNeighborhood}
+            />
+            <ActiveSpeakerHud />
+          </MotionConfig>
+        </LazyMotion>
+      </TerminalErrorBoundary>
     );
   }
 
@@ -1227,13 +1268,21 @@ export default function App() {
   );
 
   return (
-    <div
-      className={`min-h-screen overflow-x-clip pb-24 text-zinc-100 lg:pb-12 ${
-        microShakeActive ? "liq-micro-shake" : ""
-      } ${crimsonOverdriveActive ? "fx-crimson-overdrive" : ""} ${
-        cyberGlitchActive ? "fx-cyber-glitch" : ""
-      }`}
-    >
+    <TerminalErrorBoundary>
+      <LazyMotion features={domAnimation}>
+        <MotionConfig reducedMotion="user">
+          <div
+            className={`relative min-h-screen overflow-x-clip pb-24 text-zinc-100 lg:pb-12 ${
+              microShakeActive ? "liq-micro-shake" : ""
+            } ${crimsonOverdriveActive ? "fx-crimson-overdrive" : ""} ${
+              cyberGlitchActive ? "fx-cyber-glitch" : ""
+            }`}
+          >
+            {/* FAZ A1: Tab-Specific Neo-Noir Atmospheric Scene Layer */}
+            <AtmosphereBackdrop
+              activeTab={activeTab}
+              whalePanicActive={whalePanicActive}
+            />
       {/* Retro-Arcade CRT Scanline Overlay (Toggleable from Header) */}
       {crtOn && <div aria-hidden="true" className="crt-scanlines-overlay" />}
 
@@ -1326,6 +1375,10 @@ export default function App() {
         onToggleHaptics={handleToggleHaptics}
         onToggleShake={handleToggleShake}
         onToggleCrt={handleToggleCrt}
+        onOpenSettings={() => {
+          playClick();
+          setSettingsSheetOpen(true);
+        }}
         onOpenLoanModal={() => {
           playClick();
           setLoanModalOpen(true);
@@ -1337,8 +1390,25 @@ export default function App() {
       <SimulationDisclaimerBanner />
 
       <main className="mx-auto max-w-[1440px] space-y-5 px-3 pt-4 sm:px-6 sm:pt-5">
+        {/* FAZ B1: Non-Blocking Real $1M+ Whale Cinematic HUD Banner */}
+        <WhaleCinematicBanner
+          active={whalePanicActive}
+          bannerText={whaleBannerText ?? ""}
+          onDismiss={() => setWhalePanicActive(false)}
+        />
+
         {/* Global Whale Panic shortcut banner if user is on Traders tab */}
         {whalePanicActive && activeTab === "traders" && darkPatternDesk}
+
+        <AnimatePresence mode="wait">
+          <m.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="space-y-5"
+          >
 
         {/* TAB 1: PİYASA (FAZ 1 Institutional Quant Trading Terminal + Live Simulation World) */}
         {activeTab === "market" && (
@@ -1654,16 +1724,18 @@ export default function App() {
             {/* ROW 5 — FAZ 4: ECONOMIC SIMULATION ENGINE & LIVE SIMULATION WORLD */}
             {debtNetworkGraphSection}
 
-            <EconomicSimulationSuite
-              traders={traders}
-              debts={debtRows}
-              events={events}
-              snapshots={snapshots}
-              openPnlByTrader={openPnlByTrader}
-              tefeciProfit={tefeciProfit}
-              onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
-              crosshairTimeSec={crosshairTimeSec}
-            />
+            <Suspense fallback={<LazyPanelFallback label="Ekonomik simülasyon yükleniyor..." />}>
+              <EconomicSimulationSuite
+                traders={traders}
+                debts={debtRows}
+                events={events}
+                snapshots={snapshots}
+                openPnlByTrader={openPnlByTrader}
+                tefeciProfit={tefeciProfit}
+                onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
+                crosshairTimeSec={crosshairTimeSec}
+              />
+            </Suspense>
 
             <IsometricKahvehaneCanvas
               traders={traders}
@@ -1758,10 +1830,12 @@ export default function App() {
               openPnlByTrader={openPnlByTrader}
               lockedMarginByTrader={lockedMarginByTrader}
             />
-            <TraderRadarChart
-              traders={traders}
-              openPnlByTrader={openPnlByTrader}
-            />
+            <Suspense fallback={<LazyPanelFallback label="Radar grafiği yükleniyor..." />}>
+              <TraderRadarChart
+                traders={traders}
+                openPnlByTrader={openPnlByTrader}
+              />
+            </Suspense>
             <LiveQuotesTicker
               quotes={liveQuotes}
               binanceConnected={binanceConnected}
@@ -1775,20 +1849,24 @@ export default function App() {
         {/* TAB 3: FİTİL AVI & MAHALLE KUPASI */}
         {activeTab === "fitil" && (
           <>
-            <MahalleKupasi
-              activeSession={cupSession}
-              initialInviteCode={initialInviteCupCode}
-              currentFitilStats={fitilStats}
-              onSessionChange={setCupSession}
-              onNotify={addToast}
-            />
-            <FitilAvi
-              ticks={ticks}
-              binanceConnected={binanceConnected}
-              traders={traders}
-              onStatsChange={handleFitilStatsChange}
-              onRoundCancelled={handleFitilRoundCancelled}
-            />
+            <Suspense fallback={<LazyPanelFallback label="Mahalle Kupası yükleniyor..." />}>
+              <MahalleKupasi
+                activeSession={cupSession}
+                initialInviteCode={initialInviteCupCode}
+                currentFitilStats={fitilStats}
+                onSessionChange={setCupSession}
+                onNotify={addToast}
+              />
+            </Suspense>
+            <Suspense fallback={<LazyPanelFallback label="Fitil Avı arenası yükleniyor..." />}>
+              <FitilAvi
+                ticks={ticks}
+                binanceConnected={binanceConnected}
+                traders={traders}
+                onStatsChange={handleFitilStatsChange}
+                onRoundCancelled={handleFitilRoundCancelled}
+              />
+            </Suspense>
             {darkPatternDesk}
             {liquidationBanner}
           </>
@@ -1799,15 +1877,17 @@ export default function App() {
           <>
             {debtNetworkGraphSection}
 
-            <EconomicSimulationSuite
-              traders={traders}
-              debts={debtRows}
-              events={events}
-              snapshots={snapshots}
-              openPnlByTrader={openPnlByTrader}
-              tefeciProfit={tefeciProfit}
-              onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
-            />
+            <Suspense fallback={<LazyPanelFallback label="Ekonomik simülasyon yükleniyor..." />}>
+              <EconomicSimulationSuite
+                traders={traders}
+                debts={debtRows}
+                events={events}
+                snapshots={snapshots}
+                openPnlByTrader={openPnlByTrader}
+                tefeciProfit={tefeciProfit}
+                onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
+              />
+            </Suspense>
 
             {wantedLedgerSection}
 
@@ -1867,17 +1947,40 @@ export default function App() {
         {/* TAB 5: GEÇMİŞ MUM TEKRARI (FAZ 5 — Event-Synchronized Candle Replay & Forensics) */}
         {activeTab === "replay" && (
           <>
-            <CandleReplay
-              events={events}
-              fundingSnapshots={fundingSnapshots}
-              positions={positionRows}
-              liveLiquidations={liquidations}
-            />
+            <Suspense fallback={<LazyPanelFallback label="Mum Tekrarı laboratuvarı yükleniyor..." />}>
+              <CandleReplay
+                events={events}
+                fundingSnapshots={fundingSnapshots}
+                positions={positionRows}
+                liveLiquidations={liquidations}
+              />
+            </Suspense>
             {darkPatternDesk}
             {liquidationBanner}
           </>
         )}
+          </m.div>
+        </AnimatePresence>
       </main>
+
+      {/* FAZ C2 + D2: Floating Real-Time AI Voice Waveform & Lip-Sync Speaker HUD */}
+      <ActiveSpeakerHud />
+
+      {/* FAZ A3 + D4: AI Voice Studio & Visual Quality Drawer */}
+      <AudioVisualSettingsSheet
+        open={settingsSheetOpen}
+        onClose={() => setSettingsSheetOpen(false)}
+        sfxOn={sfxOn}
+        ttsOn={ttsOn}
+        hapticsOn={hapticsOn}
+        shakeOn={shakeOn}
+        crtOn={crtOn}
+        onToggleSfx={handleToggleSfx}
+        onToggleTts={handleToggleTts}
+        onToggleHaptics={handleToggleHaptics}
+        onToggleShake={handleToggleShake}
+        onToggleCrt={handleToggleCrt}
+      />
 
       {/* Mobile Fixed Bottom Navigation (Hayri) */}
       <BottomNav
@@ -1939,6 +2042,9 @@ export default function App() {
           );
         }}
       />
-    </div>
+          </div>
+        </MotionConfig>
+      </LazyMotion>
+    </TerminalErrorBoundary>
   );
 }

@@ -205,20 +205,28 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
 
   return (
     <section className="rounded-xl border border-amber-500/35 bg-gradient-to-br from-[#141008] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
-      {/* Header */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
-            <Trophy className="h-4 w-4 text-amber-400" />
-            Mahalle Kupası
-            <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-              ÜYELİKSİZ · DAVET KODU
-            </span>
-          </h2>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            Aynı linkte arkadaşlarınla yarış — sıralama ham kârla değil{" "}
-            <strong className="text-amber-300">İstikrar Skoru (İsabet × Disiplin)</strong> ile belirlenir.
-          </p>
+      {/* Header with bespoke Ottoman-cyberpunk trophy crest */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <img
+            src="/fitil/mahalle-kupasi-trophy.webp"
+            alt="Mahalle Kupası"
+            loading="lazy"
+            className="h-14 w-14 shrink-0 rounded-xl border border-amber-500/45 bg-black object-cover shadow-lg"
+          />
+          <div>
+            <h2 className="font-display flex flex-wrap items-center gap-2 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
+              <Trophy className="h-4 w-4 text-amber-400" />
+              Mahalle Kupası
+              <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                ÜYELİKSİZ · DAVET KODU
+              </span>
+            </h2>
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              Aynı linkte arkadaşlarınla yarış — sıralama ham kârla değil{" "}
+              <strong className="text-amber-300">İstikrar Skoru (İsabet × Disiplin)</strong> ile belirlenir.
+            </p>
+          </div>
         </div>
 
         {activeSession && (

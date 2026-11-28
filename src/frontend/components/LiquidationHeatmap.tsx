@@ -3,6 +3,7 @@ import { AlertTriangle, Flame, Skull } from "lucide-react";
 import { OpenPosition } from "./LivePnL";
 import { ReplaySymbol } from "../utils/candleReplay";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface LiquidationHeatmapProps {
   symbol: ReplaySymbol;
@@ -92,10 +93,12 @@ export const LiquidationHeatmap: React.FC<LiquidationHeatmapProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <img
-                      src={`/avatars/${w.traderId}.webp`}
+                    <CharacterAvatar
+                      traderId={w.traderId}
                       alt={w.nickname}
-                      className="h-6 w-6 rounded-full border border-zinc-700 object-cover"
+                      fear={w.critical}
+                      sizeClass="h-6 w-6"
+                      roundedClass="rounded-full"
                     />
                     <span className="font-bold text-white">{w.nickname}</span>
                     <span
