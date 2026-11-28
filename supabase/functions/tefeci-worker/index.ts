@@ -3,6 +3,8 @@
 // Live market prices from Binance Futures (with OKX Swap fallback), exact isolated
 // liquidation math, 5 autonomous trader personas, Faz 2 Fear Mode & Faz 3 Whale Alert.
 
+import { handleTtsRequest } from "./ttsProvider.ts";
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -1131,6 +1133,15 @@ Deno.serve(async (req: Request) => {
 
   const url = new URL(req.url);
   const action = url.searchParams.get("action") || "";
+
+  // FAZ D2: Provider-Agnostic Dynamic AI TTS Proxy + SHA-256 Supabase Storage Cache
+  if (req.method === "POST" && (action === "tts" || url.pathname.endsWith("/tts"))) {
+    const result = await handleTtsRequest(req, supabaseUrl, serviceKey);
+    return new Response(JSON.stringify(result.body), {
+      status: result.status,
+      headers: CORS_HEADERS,
+    });
+  }
 
   // Tur 3+4 (Sinan + Kemal): Real Historical Candles endpoint + rate-limited DB vault persistence
   if (action === "candles" || url.pathname.endsWith("/candles")) {

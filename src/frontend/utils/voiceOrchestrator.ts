@@ -1,8 +1,10 @@
+import { MouthState, preloadLipSyncFrames } from "./avatars";
 import {
   SPEAKER_GENDERS,
   TraderVoiceId,
   VoiceGender,
 } from "./streetDialogue";
+import { dynamicEdgeTtsAdapter, DynamicTtsAlignment } from "./ttsAdapters";
 import { findStaticAiClip, VoiceEventKind } from "./voiceManifest";
 import { voiceBus, VoiceSourceKind } from "./voiceBus";
 
@@ -301,39 +303,89 @@ class VoiceOrchestratorEngine {
     }
   }
 
-  private startAnalyserLoop(): void {
+  private startAnalyserLoop(
+    alignment?: DynamicTtsAlignment,
+    audioStartTime?: number
+  ): void {
     const analyser = this.analyser;
+    const ctx = this.audioCtx;
     if (!analyser) return;
-    const data = new Uint8Array(analyser.frequencyBinCount);
+    const timeData = new Uint8Array(analyser.frequencyBinCount);
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    const sampleRate = ctx?.sampleRate ?? 44100;
+    const binHz = sampleRate / analyser.fftSize;
+    // Human vocal formant band: 300Hz - 3400Hz (crisp syllable detection for lip-sync)
+    const minBin = Math.max(1, Math.floor(300 / binHz));
+    const maxBin = Math.min(freqData.length - 1, Math.ceil(3400 / binHz));
+    const vowels = new Set(["a", "e", "ı", "i", "o", "ö", "u", "ü", "A", "E", "I", "İ", "O", "Ö", "U", "Ü"]);
 
     const tick = () => {
       if (!this.isPlaying) {
-        voiceBus.pushAmplitude(0);
+        voiceBus.pushAmplitude(0, "closed");
         return;
       }
-      analyser.getByteTimeDomainData(data);
+      analyser.getByteTimeDomainData(timeData);
+      analyser.getByteFrequencyData(freqData);
+
       let sumSq = 0;
-      for (let i = 0; i < data.length; i++) {
-        const centered = (data[i] - 128) / 128;
+      for (let i = 0; i < timeData.length; i++) {
+        const centered = (timeData[i] - 128) / 128;
         sumSq += centered * centered;
       }
-      const rms = Math.sqrt(sumSq / data.length);
-      // Normalize speech RMS (~0.02..0.28) cleanly into 0..1 lip-sync amplitude
-      const norm = Math.min(1, Math.max(0, (rms - 0.012) * 4.5));
-      voiceBus.pushAmplitude(norm);
+      const rms = Math.sqrt(sumSq / timeData.length);
+
+      let bandSum = 0;
+      const bandCount = Math.max(1, maxBin - minBin + 1);
+      for (let b = minBin; b <= maxBin; b++) {
+        bandSum += freqData[b];
+      }
+      const speechBand = bandSum / (bandCount * 255);
+      const norm = Math.min(1, Math.max(0, (rms - 0.01) * 3.6 + speechBand * 0.65));
+
+      let explicitMouth: MouthState | undefined;
+      if (alignment && ctx && audioStartTime !== undefined) {
+        const elapsed = ctx.currentTime - audioStartTime;
+        const starts = alignment.characterStartSeconds;
+        const ends = alignment.characterEndSeconds;
+        for (let i = 0; i < starts.length; i++) {
+          if (elapsed >= starts[i] && elapsed <= ends[i]) {
+            const ch = alignment.characters[i] ?? "";
+            if (!ch.trim()) explicitMouth = "closed";
+            else if (vowels.has(ch)) explicitMouth = "open";
+            else explicitMouth = "half";
+            break;
+          }
+        }
+      }
+
+      voiceBus.pushAmplitude(norm, explicitMouth);
       this.ampRafId = window.requestAnimationFrame(tick);
     };
     this.ampRafId = window.requestAnimationFrame(tick);
   }
 
-  private async playBuffer(
-    url: string,
-    req: VoiceRequest,
-    sourceKind: VoiceSourceKind
-  ): Promise<boolean> {
-    const buffer = await this.loadAudioBuffer(url);
+  private async decodeBase64Buffer(base64: string): Promise<AudioBuffer | null> {
     const ctx = this.ensureAudioCtx();
-    if (!buffer || !ctx || !this.gainNode) return false;
+    if (!ctx) return null;
+    try {
+      const bin = window.atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return await ctx.decodeAudioData(bytes.buffer);
+    } catch {
+      return null;
+    }
+  }
+
+  private async playDecodedBuffer(
+    buffer: AudioBuffer,
+    req: VoiceRequest,
+    sourceKind: VoiceSourceKind,
+    alignment?: DynamicTtsAlignment
+  ): Promise<boolean> {
+    const ctx = this.ensureAudioCtx();
+    if (!ctx || !this.gainNode) return false;
+    preloadLipSyncFrames(req.speaker);
 
     return new Promise<boolean>((resolve) => {
       try {
@@ -351,11 +403,13 @@ class VoiceOrchestratorEngine {
           eventKind: req.eventKind ?? "custom",
           source: sourceKind,
           amplitude: 0.2,
+          mouthState: "half",
           queueLength: this.queue.length,
           startedAtMs: Date.now(),
         });
 
-        this.startAnalyserLoop();
+        const startAt = ctx.currentTime;
+        this.startAnalyserLoop(alignment, startAt);
         this.resolveActivePlay = resolve;
 
         src.onended = () => {
@@ -379,26 +433,34 @@ class VoiceOrchestratorEngine {
     });
   }
 
+  private async playBuffer(
+    url: string,
+    req: VoiceRequest,
+    sourceKind: VoiceSourceKind,
+    alignment?: DynamicTtsAlignment
+  ): Promise<boolean> {
+    const buffer = await this.loadAudioBuffer(url);
+    if (!buffer) return false;
+    return this.playDecodedBuffer(buffer, req, sourceKind, alignment);
+  }
+
   private async tryDynamicEdgeAdapter(req: VoiceRequest): Promise<boolean> {
-    const endpoint = import.meta.env.VITE_TTS_ENDPOINT as string | undefined;
-    if (!endpoint) return false;
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          speaker: req.speaker,
-          text: req.text,
-          eventKind: req.eventKind ?? "custom",
-        }),
-      });
-      if (!res.ok) return false;
-      const json = (await res.json()) as { audioUrl?: string };
-      if (!json?.audioUrl) return false;
-      return this.playBuffer(json.audioUrl, req, "ai_dynamic");
-    } catch {
-      return false;
+    const res = await dynamicEdgeTtsAdapter.synthesize({
+      speaker: req.speaker,
+      text: req.text,
+      emotion: req.eventKind ?? "neutral",
+      wantTimestamps: true,
+    });
+    if (!res) return false;
+    if (res.audioUrl) {
+      return this.playBuffer(res.audioUrl, req, "ai_dynamic", res.alignment);
     }
+    if (res.audioBase64) {
+      const decoded = await this.decodeBase64Buffer(res.audioBase64);
+      if (!decoded) return false;
+      return this.playDecodedBuffer(decoded, req, "ai_dynamic", res.alignment);
+    }
+    return false;
   }
 
   private playBrowserFallback(req: VoiceRequest): Promise<boolean> {

@@ -19,6 +19,7 @@ import {
   TraderVoiceId,
 } from "../utils/tts";
 import { voiceBus } from "../utils/voiceBus";
+import { cinematicDirector } from "../utils/cinematicDirector";
 import { hapticShort } from "../utils/haptics";
 
 interface HeroGateProps {
@@ -53,10 +54,33 @@ export const HeroGate: React.FC<HeroGateProps> = ({
   // Efe BANNER: Mandatory hard confirmation gate before entering the simulation
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [speakingId, setSpeakingId] = useState<TraderVoiceId | null>(null);
+  const [entering, setEntering] = useState(false);
+  const [parallax, setParallax] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
     return voiceBus.subscribe((s) => setSpeakingId(s.speaking ? s.speaker : null));
   }, []);
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || cinematicDirector.getQuality() === "low") return;
+    const nx = e.clientX / Math.max(1, window.innerWidth) - 0.5;
+    const ny = e.clientY / Math.max(1, window.innerHeight) - 0.5;
+    setParallax({ x: nx * -16, y: ny * -10 });
+  };
+
+  const handleEnterDive = () => {
+    if (!riskAccepted || entering) return;
+    stopSpeaking();
+    hapticShort();
+    if (cinematicDirector.getQuality() === "low") {
+      onEnter();
+      return;
+    }
+    setEntering(true);
+    window.setTimeout(() => {
+      onEnter();
+    }, 340);
+  };
 
   const handleAuditionClick = (id: TraderVoiceId) => {
     hapticShort();
@@ -68,9 +92,19 @@ export const HeroGate: React.FC<HeroGateProps> = ({
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#050608] px-4 py-8 text-center">
-      {/* FAZ A2: Full-Bleed Bespoke Istanbul Underground Kahvehane Backdrop */}
-      <picture className="pointer-events-none absolute inset-0">
+    <div
+      onPointerMove={handlePointerMove}
+      className={`relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#050608] px-4 py-8 text-center transition-all duration-300 ${
+        entering ? "scale-[1.06] opacity-0" : "scale-100 opacity-100"
+      }`}
+    >
+      {/* FAZ A1 + A2: Full-Bleed Bespoke Istanbul Underground Kahvehane Backdrop with GPU Parallax */}
+      <picture
+        className="pointer-events-none absolute -inset-4 transition-transform duration-200 ease-out will-change-transform"
+        style={{
+          transform: `translate3d(${parallax.x.toFixed(1)}px, ${parallax.y.toFixed(1)}px, 0) scale(1.04)`,
+        }}
+      >
         <source media="(max-width: 767px)" srcSet="/scenes/hero-kahvehane-bg-mobile.webp" />
         <img
           src="/scenes/hero-kahvehane-bg.webp"
@@ -265,11 +299,8 @@ export const HeroGate: React.FC<HeroGateProps> = ({
         <div className="flex flex-col items-center gap-3 pt-1">
           <button
             type="button"
-            disabled={!riskAccepted}
-            onClick={() => {
-              stopSpeaking();
-              onEnter();
-            }}
+            disabled={!riskAccepted || entering}
+            onClick={handleEnterDive}
             className={`group relative inline-flex min-h-[56px] items-center gap-3 rounded-2xl border-2 px-10 py-4 font-display text-lg font-black tracking-[0.14em] uppercase transition-all duration-200 sm:px-12 sm:text-xl ${
               riskAccepted
                 ? "cursor-pointer border-amber-400/80 bg-gradient-to-r from-red-700 via-red-600 to-amber-600 text-white shadow-[0_10px_42px_rgba(220,38,38,0.45)] hover:scale-[1.02] hover:brightness-110 active:scale-[0.99]"
@@ -281,7 +312,11 @@ export const HeroGate: React.FC<HeroGateProps> = ({
                 riskAccepted ? "fill-amber-300 text-amber-300 group-hover:rotate-12" : "text-zinc-600"
               }`}
             />
-            {riskAccepted ? "KAHVEHANEYE GİR" : "ÖNCE YUKARIDAKİ ONAYI İŞARETLE"}
+            {entering
+              ? "KAPI AÇILIYOR..."
+              : riskAccepted
+                ? "KAHVEHANEYE GİR"
+                : "ÖNCE YUKARIDAKİ ONAYI İŞARETLE"}
           </button>
 
           <div className="flex flex-wrap items-center justify-center gap-4 rounded-full bg-black/55 px-4 py-1.5 text-[11px] text-zinc-300 backdrop-blur-sm">

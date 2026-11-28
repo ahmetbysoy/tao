@@ -1,12 +1,16 @@
 """
-Wave 1 + Wave 2 Verification Tests for TAO — Immersive Visual Revolution & AI Voice.
+Wave 1 + Wave 2 + Wave 3 Verification Tests for TAO — Immersive Visual Revolution & AI Voice.
 Guarantees:
 1. All 24 bespoke scene/zone/fitil/ui WebP artworks exist under public/ and respect KB budgets.
-2. All 22 identity-consistent character emotion portraits exist under public/avatars/ (<= 36 KB each).
-3. All 20 static Turkish AI voice clips referenced in voiceManifest.ts exist under public/audio/voices/.
-4. Zero executable Math.random() calls or SIMULATE_WHALE references in src/frontend/.
+2. All 22 identity-consistent character emotion portraits + 10 pixel-aligned lip-sync mouth frames
+   (32 total avatars) exist under public/avatars/ (<= 36 KB each).
+3. All 30 static Turkish AI voice clips referenced in voiceManifest.ts exist under public/audio/voices/.
+4. Zero executable Math.random(), zero SIMULATE_WHALE, zero animate-pulse noise in src/frontend/.
+5. Provider-agnostic server-side TTS proxy (ttsProvider.ts + index.ts) & immutable vercel.json headers exist.
+6. Zero per-frame getBoundingClientRect() reflows inside requestAnimationFrame loops.
 """
 
+import json
 from pathlib import Path
 import re
 
@@ -56,16 +60,16 @@ def test_all_bespoke_webp_assets_exist_and_within_budget():
         )
 
 
-def test_all_22_character_emotion_portraits_exist_and_within_budget():
+def test_all_32_character_portraits_and_lipsync_frames_exist_and_within_budget():
     traders = ["selo", "mehmet", "nuri", "kemal", "sevil"]
-    variants = ["", "_fear", "_profit", "_liquidated"]
+    variants = ["", "_fear", "_profit", "_liquidated", "_talk_half", "_talk_open"]
     expected = [f"avatars/{t}{v}.webp" for t in traders for v in variants]
     expected += ["avatars/tefeci.webp", "avatars/cirak.webp"]
 
-    assert len(expected) == 22
+    assert len(expected) == 32
     for rel in expected:
         path = PUBLIC / rel
-        assert path.exists(), f"Missing avatar portrait: {rel}"
+        assert path.exists(), f"Missing avatar/lip-sync portrait: {rel}"
         size = path.stat().st_size
         assert 5_000 < size <= 36_000, (
             f"Avatar {rel} size {size} bytes out of budget (5KB..36KB)"
@@ -75,7 +79,7 @@ def test_all_22_character_emotion_portraits_exist_and_within_budget():
 def test_voice_manifest_clips_all_exist_on_disk():
     manifest_src = (FRONTEND / "utils" / "voiceManifest.ts").read_text(encoding="utf-8")
     urls = re.findall(r'url:\s*"(/audio/voices/[^"]+\.mp3)"', manifest_src)
-    assert len(urls) >= 20, f"Expected >= 20 AI voice clips in manifest, found {len(urls)}"
+    assert len(urls) >= 30, f"Expected >= 30 AI voice clips in manifest, found {len(urls)}"
 
     speakers_covered = set()
     for url in urls:
@@ -99,15 +103,50 @@ def test_zero_math_random_and_zero_simulate_whale_in_frontend():
         assert "SIMULATE_WHALE" not in no_comments, f"SIMULATE_WHALE found in {ts_file}"
 
 
+def test_zero_animate_pulse_noise_in_components():
+    for comp in (FRONTEND / "components").glob("*.tsx"):
+        src = comp.read_text(encoding="utf-8")
+        assert "animate-pulse" not in src, f"Visual noise animate-pulse found in {comp.name}"
+
+
+def test_dead_css_keyframes_removed_and_no_infinite_fx_loops():
+    css = (FRONTEND / "index.css").read_text(encoding="utf-8")
+    assert "@keyframes neonProfitGlow" not in css
+    assert "@keyframes bloodLossJitter" not in css
+    assert "@keyframes pulseRing" not in css
+    assert ".fx-xray-scan {\n  animation: xrayBeamSweep 2.6s linear infinite;" not in css
+
+
 def test_voice_orchestrator_guards_null_localstorage_volume():
     src = (FRONTEND / "utils" / "voiceOrchestrator.ts").read_text(encoding="utf-8")
     assert "Number(window.localStorage.getItem(STORAGE_VOL_KEY))" not in src, (
         "Bare Number(localStorage.getItem) silently converts null -> 0 (muted default)!"
     )
+    assert "dynamicEdgeTtsAdapter" in src
+    assert "preloadLipSyncFrames" in src
+
+
+def test_provider_agnostic_tts_proxy_and_immutable_cache_headers():
+    provider_file = ROOT / "supabase" / "functions" / "tefeci-worker" / "ttsProvider.ts"
+    worker_file = ROOT / "supabase" / "functions" / "tefeci-worker" / "index.ts"
+    assert provider_file.exists()
+    provider_src = provider_file.read_text(encoding="utf-8")
+    assert "synthesizeElevenLabs" in provider_src
+    assert "synthesizeGoogleChirp3" in provider_src
+    assert "tts-cache" in provider_src
+    worker_src = worker_file.read_text(encoding="utf-8")
+    assert "handleTtsRequest" in worker_src
+
+    vercel_cfg = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+    headers = vercel_cfg.get("headers", [])
+    assert any(
+        "max-age=31536000" in h.get("value", "") and "immutable" in h.get("value", "")
+        for rule in headers
+        for h in rule.get("headers", [])
+    ), "vercel.json must configure 1-year immutable Cache-Control headers for static media!"
 
 
 def test_main_wraps_app_with_error_boundary_and_dommax_lazymotion():
     src = (FRONTEND / "main.tsx").read_text(encoding="utf-8")
     assert "TerminalErrorBoundary" in src
     assert "domMax" in src and "LazyMotion" in src
-

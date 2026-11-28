@@ -10,6 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { EventRow } from "../utils/supabase";
+import { CharacterAvatar } from "./CharacterAvatar";
 
 interface NotificationFeedProps {
   events: EventRow[];
@@ -17,12 +18,31 @@ interface NotificationFeedProps {
 
 type FeedFilter = "ALL" | "TRADES" | "COLLECTIONS" | "LIQUIDATION";
 
+function detectCharacterId(msg: string, type: string): string | null {
+  const m = msg.toLowerCase();
+  if (m.includes("selo")) return "selo";
+  if (m.includes("mehmet")) return "mehmet";
+  if (m.includes("nuri")) return "nuri";
+  if (m.includes("kemal")) return "kemal";
+  if (m.includes("sevil")) return "sevil";
+  if (
+    m.includes("tefeci") ||
+    type === "DOUBLE_INTEREST" ||
+    type === "COLLECT_DEBT" ||
+    type === "ISSUE_DEBT" ||
+    type === "SEND_ENFORCER"
+  ) {
+    return "tefeci";
+  }
+  return null;
+}
+
 function eventStyle(type: string) {
   switch (type) {
     case "WHALE_ALERT":
       return {
         icon: Skull,
-        badge: "bg-red-600 text-white border-amber-400 animate-pulse",
+        badge: "bg-red-600/90 text-white border-amber-400",
         label: "BALİNA $1M+",
       };
     case "LIQUIDATION":
@@ -133,6 +153,7 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
           filtered.slice(0, 40).map((ev) => {
             const st = eventStyle(ev.type);
             const Icon = st.icon;
+            const charId = detectCharacterId(ev.message, ev.type);
             const timeStr = ev.created_at
               ? new Date(ev.created_at).toLocaleTimeString("tr-TR", {
                   hour: "2-digit",
@@ -145,18 +166,29 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
                 key={ev.id}
                 className="flex items-start gap-2.5 rounded-lg border border-zinc-900 bg-black/50 px-2.5 py-2 text-xs transition hover:border-zinc-800"
               >
-                <span
-                  className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-black ${st.badge}`}
-                >
-                  <Icon className="h-3 w-3" />
-                  {st.label}
-                </span>
-                <div className="min-w-0 flex-1">
+                {charId && (
+                  <CharacterAvatar
+                    traderId={charId}
+                    alt={charId}
+                    expression={ev.type === "LIQUIDATION" ? "liquidated" : "idle"}
+                    sizeClass="h-7 w-7"
+                    roundedClass="rounded-md"
+                  />
+                )}
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-black ${st.badge}`}
+                    >
+                      <Icon className="h-2.5 w-2.5" />
+                      {st.label}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+                      {timeStr}
+                    </span>
+                  </div>
                   <p className="leading-snug text-zinc-200">{ev.message}</p>
                 </div>
-                <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-                  {timeStr}
-                </span>
               </div>
             );
           })

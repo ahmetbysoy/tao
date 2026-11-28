@@ -8,10 +8,30 @@ export type TraderExpression =
   | "liquidated"
   | "talking";
 
+export type MouthState = "closed" | "half" | "open";
+
 const CORE_TRADER_IDS = new Set(["selo", "mehmet", "nuri", "kemal", "sevil"]);
+/** Characters with pixel-aligned _talk_half.webp and _talk_open.webp lip-sync sprite frames. */
+export const LIPSYNC_FRAME_IDS = new Set(["selo", "mehmet", "nuri", "kemal", "sevil"]);
 
 export const CIRAK_AVATAR_SRC = "/avatars/cirak.webp";
 export const TEFECI_AVATAR_SRC = "/avatars/tefeci.webp";
+
+const preloadedLipSync = new Set<string>();
+
+/**
+ * Pre-decode lip-sync mouth frames for a speaker so frame swaps happen with 0ms flicker.
+ */
+export function preloadLipSyncFrames(traderId: string): void {
+  if (typeof window === "undefined") return;
+  if (!LIPSYNC_FRAME_IDS.has(traderId) || preloadedLipSync.has(traderId)) return;
+  preloadedLipSync.add(traderId);
+  for (const suffix of ["", "_talk_half", "_talk_open"]) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = `/avatars/${traderId}${suffix}.webp`;
+  }
+}
 
 /**
  * Returns true when a trader is in active Fear Mode (Çırak dispatched), panicked, or busted.
@@ -83,7 +103,6 @@ export const EXPRESSION_RING_STYLES: Record<
 
 /**
  * Dynamically maps character + expression to its dedicated WebP portrait.
- * Uses fear variants immediately where available and normal portrait as guaranteed fallback.
  */
 export function getTraderAvatarSrc(
   traderId: string,
@@ -108,4 +127,22 @@ export function getTraderAvatarSrc(
     return `/avatars/${traderId}_fear.webp`;
   }
   return `/avatars/${traderId}.webp`;
+}
+
+/**
+ * FAZ C2: Pixel-aligned Lip-Sync Frame Resolver.
+ * Returns base / _talk_half / _talk_open portrait while speaking so mouth animates with 0px head jitter.
+ */
+export function getTraderLipSyncSrc(
+  traderId: string,
+  mouthState: MouthState,
+  fearOrPanicked = false,
+  expression?: TraderExpression
+): string {
+  if (mouthState !== "closed" && LIPSYNC_FRAME_IDS.has(traderId)) {
+    return mouthState === "open"
+      ? `/avatars/${traderId}_talk_open.webp`
+      : `/avatars/${traderId}_talk_half.webp`;
+  }
+  return getTraderAvatarSrc(traderId, fearOrPanicked, expression);
 }

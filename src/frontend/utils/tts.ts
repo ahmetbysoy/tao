@@ -92,15 +92,20 @@ export function speakAs(
 /**
  * Preview a character's real AI Turkish signature voice clip immediately (used in HeroGate & Voice Studio).
  */
-export function previewCharacterVoice(speaker: TraderVoiceId): void {
+export function previewCharacterVoice(
+  speaker: TraderVoiceId,
+  eventKind?: VoiceEventKind
+): void {
   voiceOrchestrator.unlock();
   const meta = CHARACTER_VOICE_META[speaker] ?? CHARACTER_VOICE_META.tefeci;
-  const clip = findStaticAiClip(speaker, speaker === "tefeci" ? "enter_neighborhood" : "intro", 0);
+  const targetKind: VoiceEventKind =
+    eventKind ?? (speaker === "tefeci" ? "enter_neighborhood" : "intro");
+  const clip = findStaticAiClip(speaker, targetKind, 0);
   voiceOrchestrator.stopCurrent();
   voiceOrchestrator.enqueue({
     speaker,
     text: clip?.text ?? `${meta.name} hazır.`,
-    eventKind: speaker === "tefeci" ? "enter_neighborhood" : "intro",
+    eventKind: clip?.eventKind ?? targetKind,
     priority: 0,
     forceBypassCooldown: true,
     preferredStaticUrl: clip?.url ?? meta.introUrl,

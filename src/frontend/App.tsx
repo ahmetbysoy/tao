@@ -19,16 +19,12 @@ import {
   IsometricKahvehaneCanvas,
   KahvehaneFxEvent,
 } from "./components/IsometricKahvehaneCanvas";
-import { DebtNetworkGraph } from "./components/DebtNetworkGraph";
-import { LiquidationHeatmap } from "./components/LiquidationHeatmap";
 import { LiveCandlestickBoard } from "./components/LiveCandlestickBoard";
-import { MarketLiquidationMap } from "./components/MarketLiquidationMap";
 import { OrderbookDepthVisualizer } from "./components/OrderbookDepthVisualizer";
 import { TraderIntelligenceDashboard } from "./components/TraderIntelligenceDashboard";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
 import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
 import { LiquidationRadarVisualizer } from "./components/LiquidationRadarVisualizer";
-import { FundingOIMatrix } from "./components/FundingOIMatrix";
 import { WantedLedgerCards } from "./components/WantedLedgerCards";
 import { TraderRacetrackGauge } from "./components/TraderRacetrackGauge";
 import { KpiBar } from "./components/KpiBar";
@@ -39,9 +35,10 @@ import { LivePnL, OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
 import { DebtLedger, LedgerEntry } from "./components/DebtLedger";
 import { LoanModal } from "./components/LoanModal";
+import { TerminalSkeleton } from "./components/TerminalSkeleton";
 import { cinematicDirector } from "./utils/cinematicDirector";
 
-// FAZ G1: Route-level React.lazy code-splitting for secondary heavy panels
+// FAZ G2: Route-level React.lazy code-splitting for heavy secondary panels
 const MahalleKupasi = React.lazy(() =>
   import("./components/MahalleKupasi").then((mod) => ({ default: mod.MahalleKupasi }))
 );
@@ -61,12 +58,29 @@ const TraderRadarChart = React.lazy(() =>
     default: mod.TraderRadarChart,
   }))
 );
+const DebtNetworkGraph = React.lazy(() =>
+  import("./components/DebtNetworkGraph").then((mod) => ({
+    default: mod.DebtNetworkGraph,
+  }))
+);
+const LiquidationHeatmap = React.lazy(() =>
+  import("./components/LiquidationHeatmap").then((mod) => ({
+    default: mod.LiquidationHeatmap,
+  }))
+);
+const MarketLiquidationMap = React.lazy(() =>
+  import("./components/MarketLiquidationMap").then((mod) => ({
+    default: mod.MarketLiquidationMap,
+  }))
+);
+const FundingOIMatrix = React.lazy(() =>
+  import("./components/FundingOIMatrix").then((mod) => ({
+    default: mod.FundingOIMatrix,
+  }))
+);
 
 const LazyPanelFallback: React.FC<{ label?: string }> = ({ label = "Modül yükleniyor..." }) => (
-  <div className="flex min-h-[140px] items-center justify-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/75 font-mono text-xs text-zinc-400">
-    <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
-    <span>{label}</span>
-  </div>
+  <TerminalSkeleton label={label} heightClass="min-h-[160px]" />
 );
 import { computeDebtEndurance } from "./utils/debtEndurance";
 import { FitilStats, loadFitilStats } from "./utils/fitilScoring";
@@ -262,6 +276,11 @@ export default function App() {
         createdAtMs: Date.now(),
       };
       setKahvehaneFxEvents((prev) => [...prev.slice(-6), ev]);
+      cinematicDirector.emit({
+        kind: type === "enforcer" ? "enforcer_dispatch" : "debt_collect",
+        traderId,
+        amountUsd: amount,
+      });
     },
     []
   );
@@ -1172,18 +1191,19 @@ export default function App() {
   );
 
   const debtNetworkGraphSection = (
-    <DebtNetworkGraph
-      traders={traders}
-      debts={debtRows}
-      openPnlByTrader={openPnlByTrader}
-      tefeciProfit={tefeciProfit}
-      shockwaveKey={goldShockwaveKey}
-      onDoubleInterest={(debtId, traderId, nickname) => {
-        setGoldShockwaveKey((k) => k + 1);
-        playClick();
-        pushCommand(
-          "DOUBLE_INTEREST",
-          traderId,
+    <Suspense fallback={<LazyPanelFallback label="Borç Ağı Grafiği yükleniyor..." />}>
+      <DebtNetworkGraph
+        traders={traders}
+        debts={debtRows}
+        openPnlByTrader={openPnlByTrader}
+        tefeciProfit={tefeciProfit}
+        shockwaveKey={goldShockwaveKey}
+        onDoubleInterest={(debtId, traderId, nickname) => {
+          setGoldShockwaveKey((k) => k + 1);
+          playClick();
+          pushCommand(
+            "DOUBLE_INTEREST",
+            traderId,
           `${nickname} senet faizi 2'ye katlandı!`,
           { debt_id: debtId }
         );
@@ -1205,7 +1225,8 @@ export default function App() {
         addToast("Çırak Yola Çıktı", `${nickname} korku moduna girdi!`, "gold");
       }}
       onCollectDebt={(trader, debt) => handleCollectFromTrader(trader, debt)}
-    />
+      />
+    </Suspense>
   );
 
   const wantedLedgerSection = (
@@ -1637,18 +1658,20 @@ export default function App() {
                     : "xl:col-span-4"
                 }`}
               >
-                <MarketLiquidationMap
-                  symbol={activeSymbol}
-                  items={liquidations}
-                  livePrices={livePrices}
-                  binanceConnected={binanceConnected}
-                  onFocusTimestamp={(sec: number) => handleFocusChartTimestamp(sec)}
-                />
-                <LiquidationHeatmap
-                  symbol={activeSymbol}
-                  openPositions={openPositions}
-                  livePrices={livePrices}
-                />
+                <Suspense fallback={<LazyPanelFallback label="Likidasyon Haritası yükleniyor..." />}>
+                  <MarketLiquidationMap
+                    symbol={activeSymbol}
+                    items={liquidations}
+                    livePrices={livePrices}
+                    binanceConnected={binanceConnected}
+                    onFocusTimestamp={(sec: number) => handleFocusChartTimestamp(sec)}
+                  />
+                  <LiquidationHeatmap
+                    symbol={activeSymbol}
+                    openPositions={openPositions}
+                    livePrices={livePrices}
+                  />
+                </Suspense>
               </div>
             </section>
 
@@ -1663,13 +1686,15 @@ export default function App() {
                 />
               </div>
               <div className="min-w-0 xl:col-span-5">
-                <FundingOIMatrix
-                  symbol={activeSymbol}
-                  fundingSnapshots={fundingSnapshots}
-                  livePrices={livePrices}
-                  candles={activeCandles}
-                  crosshairTimeSec={crosshairTimeSec}
-                />
+                <Suspense fallback={<LazyPanelFallback label="Fonlama & OI Matrisi yükleniyor..." />}>
+                  <FundingOIMatrix
+                    symbol={activeSymbol}
+                    fundingSnapshots={fundingSnapshots}
+                    livePrices={livePrices}
+                    candles={activeCandles}
+                    crosshairTimeSec={crosshairTimeSec}
+                  />
+                </Suspense>
               </div>
             </section>
 
@@ -1893,11 +1918,13 @@ export default function App() {
 
             {wantedLedgerSection}
 
-            <LiquidationHeatmap
-              symbol={activeSymbol}
-              openPositions={openPositions}
-              livePrices={livePrices}
-            />
+            <Suspense fallback={<LazyPanelFallback label="Likidasyon Isı Haritası yükleniyor..." />}>
+              <LiquidationHeatmap
+                symbol={activeSymbol}
+                openPositions={openPositions}
+                livePrices={livePrices}
+              />
+            </Suspense>
 
             {darkPatternDesk}
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { m } from "framer-motion";
 import {
   AlertTriangle,
   Award,
@@ -10,6 +11,7 @@ import {
   TrendingUp,
   WifiOff,
 } from "lucide-react";
+import { CharacterAvatar } from "./CharacterAvatar";
 import {
   buildConsistencyLeaderboard,
   calcConsistencyScore,
@@ -597,9 +599,13 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
             </button>
           )}
 
-          {/* Bespoke Win/Loss Emblem Result Banner */}
+          {/* FAZ B4: Bespoke Win/Loss Emblem + Living Lip-Sync Character Reaction Banner */}
           {lastResult && (
-            <div
+            <m.div
+              key={`${lastResult.status}-${lastResult.entryPrice}-${lastResult.exitPrice}`}
+              initial={{ opacity: 0, scale: 0.96, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.28 }}
               className={`mt-3 flex items-center gap-3 rounded-xl border p-3 font-mono text-xs ${
                 lastResult.status === "won"
                   ? "border-emerald-500/55 bg-emerald-950/50 text-emerald-200"
@@ -609,15 +615,25 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               }`}
             >
               {(lastResult.status === "won" || lastResult.status === "lost") && (
-                <img
-                  src={
-                    lastResult.status === "won"
-                      ? "/fitil/wick-win-emblem.webp"
-                      : "/fitil/wick-loss-emblem.webp"
-                  }
-                  alt={lastResult.status === "won" ? "İsabetli Fitil" : "Fitil Kaçtı"}
-                  className="h-12 w-12 shrink-0 rounded-xl border border-white/20 object-cover shadow-md"
-                />
+                <div className="flex shrink-0 items-center gap-2">
+                  <img
+                    src={
+                      lastResult.status === "won"
+                        ? "/fitil/wick-win-emblem.webp"
+                        : "/fitil/wick-loss-emblem.webp"
+                    }
+                    alt={lastResult.status === "won" ? "İsabetli Fitil" : "Fitil Kaçtı"}
+                    className="h-12 w-12 shrink-0 rounded-xl border border-white/20 object-cover shadow-md"
+                  />
+                  <CharacterAvatar
+                    traderId={lastResult.status === "won" ? "mehmet" : "selo"}
+                    alt={lastResult.status === "won" ? "Fitilci Mehmet" : "Selo Roket"}
+                    expression={lastResult.status === "won" ? "profit" : "liquidated"}
+                    sizeClass="h-12 w-12"
+                    roundedClass="rounded-xl"
+                    showExpressionBadge
+                  />
+                </div>
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
@@ -643,7 +659,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                   </div>
                 )}
               </div>
-            </div>
+            </m.div>
           )}
         </div>
       </div>

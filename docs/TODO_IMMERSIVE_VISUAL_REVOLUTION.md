@@ -1,576 +1,530 @@
 # TAO — IMMERSIVE VISUAL REVOLUTION & AI VOICE
-## Kapsamlı Görsel Dönüşüm, Animasyon Motoru ve Yapay Zekâ Seslendirme TODO Planı
+## Kapsamlı Görsel Dönüşüm, Animasyon Motoru ve Yapay Zekâ Seslendirme TODO Analizi (V2 — Derin Kod Denetimi)
 
 **Repository:** `https://github.com/ahmetbysoy/tao`  
-**Denetlenen Branch / Commit:** `main` (`9fef64b`, 2026-11-28)  
-**Hedef:** Mevcut kurumsal Quant Trading Terminal ve 2.5D Kahvehane altyapısını **sıfırdan yeniden yazmadan**, AAA oyun atmosferi + yaşayan yapay zekâ karakterleri + doğal Türkçe AI seslendirme + tutarlı özel görsel evren seviyesine taşımak.  
-**Asset & Ses Üretim Prensibi (Kullanıcı Direktifi):** Tüm karakter görselleri, duygu varyasyonları, mekân/sahne illüstrasyonları, UI rozet/ekran sanatları ve temel AI seslendirme bankaları harici stok kullanılmadan **doğrudan ajan tarafından her detay için ayrı tasarlanıp üretilecek** ve tutarlı karakter kimliğiyle projeye entegre edilecektir.
-
-> ### ✅ UYGULAMA DURUMU (Wave 1 + Wave 2 Tamamlandı — 2026-11-28)
-> - **Bespoke Görsel Evren (46 WebP):** 10 sahne arka planı (desktop + mobile `public/scenes/`), 4 bölge dioramas (`public/zones/`), 4 Fitil/Kupa sanatı (`public/fitil/`), 6 UI/durum rozeti (`public/ui/`), **22 kimlik-tutarlı karakter portresi** (`public/avatars/`: 5 trader × `idle`/`fear`/`profit`/`liquidated` + `tefeci` + `cirak`).
-> - **Doğal Türkçe AI Seslendirme (20 Studio MP3 + 3-Katmanlı Motor):** 6 kullanıcı seçimi Türkçe AI ses (`voice-00`..`voice-05`) ile 20 özel MP3 klip (`public/audio/voices/`), Web Audio `AnalyserNode` gerçek zamanlı RMS dudak/dalga senkronizasyonu (`voiceBus.ts`, `voiceOrchestrator.ts`, `ActiveSpeakerHud.tsx`, `AudioVisualSettingsSheet.tsx`).
-> - **Motion, Atmosfer & Performans:** `framer-motion` (`LazyMotion` + `MotionConfig` + `vendor-motion` ayrı chunk), `AtmosphereBackdrop.tsx`, `HeroAmbientCanvas.tsx`, `WhaleCinematicBanner.tsx`, `AnimatedNumber.tsx`, `CharacterAvatar.tsx`, `TerminalErrorBoundary.tsx`, sıfır-GC deterministik `AmbientParticlePool` (`particlePool.ts`), `React.lazy` ikincil sekmeler ve 39/39 pytest güvencesi.
+**Denetlenen Branch / Commit:** `main` (`5f76a04`, 2026-11-28)  
+**Denetim Kapsamı:** 66 frontend TypeScript/React dosyası (`src/frontend/`), `src/frontend/index.css`, `public/` (46 WebP + 20 MP3), `supabase/functions/tefeci-worker/`, `src/backend/`, `tests/` (41 pytest), `package.json`, `vite.config.ts`, `vercel.json` ve canlı Playwright E2E ekran görüntüleri.  
+**Çalışma Sınırı:** Bu belge salt **inceleme ve planlama** çıktısıdır; uygulama kodu değiştirilmemiş, yeni paket kurulmamış, mevcut çalışan özellikler yeniden yazılacak işler arasına eklenmemiştir.
 
 ---
 
-## 1. MEVCUT MİMARİ VE GERÇEK KOD DENETİMİ
+## 1. ANA VİZYON VE TASARIM DENGESİ
 
-> **Durum Etiketleri:** `TAMAM` (çalışıyor ve yeterli) · `GELİŞTİRİLMELİ` (mevcut fakat görsel kalite/kapsam yetersiz) · `EKSİK` (henüz uygulanmamış) · `DOĞRULANMALI` (kodda mevcut ancak gerçek cihaz/API çıktısı kesinleştirilmemiş).
+TAO'nun hedef kimliği üç sütunun dengeli birleşimidir:
 
-### 1.1 Teknoloji Yığını ve Bağımlılıklar (`package.json`, `vite.config.ts`)
-- **Mevcut Bağımlılıklar:** `react@^18.3.1`, `react-dom@^18.3.1`, `@supabase/supabase-js@^2.46.1`, `lightweight-charts@^5.3.0`, `lucide-react@^1.82.0`, `canvas-confetti@^1.9.3`, `tailwindcss@^4.3.5`, `vite@^5.4.21`.
-- **Bundle Yapısı (`vite.config.ts`):** `manualChunks` ile 5 temiz parça (`vendor-icons`, `vendor-react`, `vendor-charts`, `vendor-supabase`, ana `index` chunk ~358 kB / 100.6 kB gz).
-- **Eksik Animasyon / Medya Kütüphanesi:** Projede henüz `framer-motion`, `gsap`, `three`, `@react-three/fiber`, `lottie-web` veya `@rive-app/react-canvas` bulunmuyor; tüm hareketler saf CSS keyframes (`src/frontend/index.css`) ve tek bir HTML5 Canvas (`IsometricKahvehaneCanvas.tsx`) ile yürütülüyor.
-- **Backend / Edge Altyapısı:**
-  - `supabase/functions/tefeci-worker/index.ts` (v7 `ACTIVE`, `eu-central-1`): `/health`, `/candles`, canlı Binance/OKX fonlama ve trader motoru. **TTS proxy veya ses önbellek endpoint'i henüz `EKSİK`.**
-  - `src/backend/`: Deterministik Python motorları (`feed.py`, `worker.py`, `scoring.py`, `tur2_engine.py`, `replay.py`, `tur4_street.py`, `quant_analytics.py`) ve `tests/` altında **35/35 geçen pytest paketi** (`TAMAM` — davranışına dokunulmayacak).
+1. **AAA Oyun Atmosferi:** Yağmurlu İstanbul yeraltı kahvehanesi & döviz bürosu atmosferi; yaşayan ışık, derinlik, tepkisel sahne geçişleri ve her bölümde ayırt edilebilir mekân dili.
+2. **Kurumsal Quant Trading Terminali:** Gerçek Binance/OKX piyasa verisi ile simülasyon verisinin görsel olarak keskin ayrımı; yüksek okunabilirlik, sıfır sahte veri, sıfır dikkat dağıtan gürültü.
+3. **Yaşayan Yapay Zekâ Karakterleri:** Yalnızca statik avatar kartları değil; yüz ifadesi, gerçek ağız senkronizasyonu (lip-sync), doğal Türkçe AI ses kimliği ve birbirleriyle etkileşen karakterler.
 
-### 1.2 Ekran, Bileşen ve Görsel Envanter Denetimi
+> **Altın Kural:** Her görsel ve animasyon ya **gerçek bir piyasa/simülasyon olayına** ya da **kullanıcı etkileşimine** bağlı olmalıdır. Sürekli yanıp sönen dekoratif neonlar ve amaçsız döngüsel animasyonlar yasaktır.
 
-| Alan / Bileşen | Dosya Referansı | Durum | Gerçek Kod Tespiti |
+---
+
+## 2. MEVCUT PROJE DERİN DENETİMİ (COMMIT `5f76a04`)
+
+> **Durum Etiketleri:**
+> - `TAMAM`: Kodda mevcut, canlıda çalışıyor ve kalite/kapsam yeterli (yeniden TODO olarak açılmaz).
+> - `GELİŞTİRİLMELİ`: Altyapı/bileşen mevcut ancak AAA oyun atmosferi, gerçek AI ses kapsama alanı veya mobil performans standardı açısından eksik/yarım.
+> - `EKSİK`: Henüz hiç uygulanmamış.
+> - `DOĞRULANMALI`: Kodda/dokümanda mevcut ancak gerçek cihazda, gerçek kulakla dinlemede veya canlı yük altında doğrulanması gerekiyor.
+
+### 2.1 Mimari, Paketler ve Dağıtım Envanteri
+
+| Katman | Dosya Referansı | Durum | Gerçek Kod Tespiti |
 | --- | --- | --- | --- |
-| **Giriş Ekranı** | `src/frontend/components/HeroGate.tsx` | `GELİŞTİRİLMELİ` | Canlı Binance fiyat hapı, 5 adet 28×28 avatar çipi, zorunlu Efe Banner onay kutusu (`L134–169`) ve kırmızı giriş butonu var. Ancak tam ekran kahvehane sahnesi, derinlik/parallax, karakter tanıtım akışı, ses önizlemesi ve kapı açılış geçişi yok. |
-| **Ana Piyasa Grafiği** | `src/frontend/components/LiveCandlestickBoard.tsx` | `TAMAM` (efekt katmanı `GELİŞTİRİLMELİ`) | `lightweight-charts` v5 üzerinde mum, hacim, `VWAP`, `EMA20`, `BB20`, `+140 Mum` sayfalama, OHLCV HUD, `FUND` markerları, açık pozisyon çizgileri ve `!forceOrder@arr` işaretlemesi çalışıyor. Ancak `L855` hardcoded `/avatars/${p.traderId}.webp` kullanıyor (Fear avatarı yansıtmıyor) ve balina/likidasyon olayları için grafik üstü sinematik şok dalgası / görsel hikâye katmanı yok. |
-| **Likidasyon Haritaları** | `MarketLiquidationMap.tsx`, `LiquidationHeatmap.tsx`, `LiquidationRadarVisualizer.tsx`, `LiquidationShow.tsx` | `TAMAM` / `GELİŞTİRİLMELİ` | Gerçek piyasa (`!forceOrder@arr`) vs simülasyon ayrımı, 8 dilimli zaman evrimi ve radar HUD çalışıyor. `LiquidationHeatmap.tsx:96` fear avatarı kullanmıyor; `LiquidationRadarVisualizer.tsx:199` sabit `mehmet.webp` gösteriyor; `$1M+` balina anında sinematik sahne katmanı zayıf (yalnızca kırmızı flash + banner). |
-| **Emir Defteri & Funding/OI** | `OrderbookDepthVisualizer.tsx`, `FundingOIMatrix.tsx` | `TAMAM` | Birleşik `binanceStreamHub.ts` tek WS, 2D/3D depth, OBI sparkline, duvar/spoofing kronolojisi, Fiyat/OI korelasyon & ayrışma grafiği ve crosshair senkronizasyonu çalışıyor. Yeniden yazılmayacak; yalnızca görsel dil/mikro geçişler hizalanacak. |
-| **2.5D Kahvehane Sahnesi** | `src/frontend/components/IsometricKahvehaneCanvas.tsx` | `GELİŞTİRİLMELİ` | `ResizeObserver` + `IntersectionObserver` + `document.hidden` + 30fps optimizasyonu (`L145–190`), 5 koltuk, Çırak sprite'ı, kasa nakit küreleri ve kaldıraç ısı haritası çalışıyor. Ancak zemin/masa tamamen düz Canvas elips ve ızgara çizgilerinden oluşuyor; gerçek mekan sanatı, ışık/duman/çay buharı parçacıkları, karakter idle/ağız/duygu animasyonları ve olaya kamera odaklanması yok. |
-| **Mekân Haritası (HTML)** | `src/frontend/components/YeraltiKahvehaneMap.tsx` | `GELİŞTİRİLMELİ` | `traders` sekmesinde 4 düz CSS degrade kutusu (`likidasyon_cukuru`, `tefeci_masasi`, `kaldirac_masasi`, `cay_ocagi`) olarak duruyor; hiçbir bölge illüstrasyonu veya görsel atmosferi yok, `IsometricKahvehaneCanvas` ile görsel bütünlük kurmuyor. |
-| **Trader Kartları & Analitik** | `TraderRoster.tsx`, `TraderIntelligenceDashboard.tsx`, `TraderRacetrackGauge.tsx`, `TraderRadarChart.tsx` | `GELİŞTİRİLMELİ` | Zengin quant metrikleri, karar matrisi, filtre hapları, swipe-to-collect ve korku şeritleri mevcut. Ancak `TraderRadarChart.tsx:227` fear avatarı göstermiyor; `TraderIntelligenceDashboard` düz monospace kart ızgarası görünümünde (sıralama madalyası, karakter durum portresi ve görsel hikâye hiyerarşisi zayıf). |
-| **Fitil Avı & Mahalle Kupası** | `FitilAvi.tsx`, `MahalleKupasi.tsx` | `GELİŞTİRİLMELİ` | Gerçek 10sn Binance turu, soğuma koruması ve Supabase Realtime kupa tablosu sağlam çalışıyor. Ancak **sıfır özel görsel/avatar** içeriyor; tamamen metin/sayı kutusu ve düz `YUKARI/AŞAĞI` butonları. Canlı fitil/mum mikro-grafiği, kazanma/kaybetme sonuç sahnesi, kupa amblemi ve Mehmet/Selo görsel tepkisi yok. |
-| **Senet, Borç Ağı & Wanted** | `DebtNetworkGraph.tsx`, `EconomicSimulationSuite.tsx`, `WantedLedgerCards.tsx`, `DebtEndurancePanel.tsx`, `DebtLedger.tsx`, `DarkPatternAlerts.tsx` | `GELİŞTİRİLMELİ` | `DebtNetworkGraph` dinamik kalınlık + `<animateMotion>` darbeleri + sermaye/borç barı içeriyor (`L323` fear avatarı kullanmıyor). `WantedLedgerCards` poster teması iyi başlangıç ama özel eskitme/damga/arka plan sanatı yok. `DebtEndurancePanel` ve `DebtLedger` düz metin tabloları; animasyonlu faiz sayacı ve tahsilat sahne geri bildirimi yok. |
-| **Tekrar / Replay** | `src/frontend/components/CandleReplay.tsx` | `GELİŞTİRİLMELİ` | Gerçek Binance/OKX mumları, `96×15m` tam gün (24s) yeniden oluşturma, senkron olay/işlem/likidasyon noktaları, OI/Funding ve Forensics kartı çalışıyor. Ancak sinematik zaman çizelgesi HUD'u, oynatma anında likidasyon patlama görseli ve ilgili trader'ın canlı duygu tepki paneli yok. |
-| **Navigasyon, Header & Modaller** | `TerminalHeader.tsx`, `BottomNav.tsx`, `BottomSheet.tsx`, `LoanModal.tsx`, `NotificationFeed.tsx`, `LiveQuotesTicker.tsx`, `SimulationDisclaimerBanner.tsx` | `GELİŞTİRİLMELİ` | `BottomNav.tsx` sıradan 5'li Lucide bar (`L71, L79` hâlâ `animate-pulse` barındırıyor). `LoanModal.tsx:55` stilize edilmemiş yerel HTML `<select>` kullanıyor, senet görseli/mühür hissi yok. `TerminalHeader` tek satırda çok sıkışık toggle butonları barındırıyor; ses/ayarlar/karakter ses önizleme çekmecesi yok. |
-| **Sayfa Geçişleri & Global Atmosfer** | `src/frontend/App.tsx` (`1930` satır) | `EKSİK` | 5 sekme (`market`, `traders`, `fitil`, `debts`, `replay`) arası geçişler sert unmount/mount ile anında zıplıyor. Sekmeye özgü atmosfer/arka plan katmanı ve canlı piyasa volatilitesine tepki veren ortam ışığı yok. |
-| **Hata / Boş / Yükleme Ekranları** | `ChartPrimitives.tsx`, `App.tsx`, `CandleReplay.tsx`, `WantedLedgerCards.tsx` | `GELİŞTİRİLMELİ` | `ChartStatePanel` yalnızca dashed kutu + küçük Lucide ikonu gösteriyor. Uygulama geneli markalı yükleme sahnesi, bağlantı kopukluğu görseli ve ErrorBoundary kurtarma ekranı `EKSİK`. |
-| **Public Görsel Asset'ler** | `public/avatars/` (12 dosya, 316 KB) | `GELİŞTİRİLMELİ` | Yalnızca 256×256 WebP normal (7) + fear (5) portreler mevcut. **Mekân illüstrasyonları, arka planlar, kâr/zafer/likidasyon/konuşma duygu portreleri, Fitil/Senet/Replay sanatları ve sprite sheet'ler tamamen `EKSİK`.** |
-| **TTS & Ses Sistemi** | `src/frontend/utils/tts.ts`, `streetDialogue.ts`, `sfx.ts` | `EKSİK` (AI Ses) / `TAMAM` (SFX) | `sfx.ts` (Web Audio procedural SFX) sağlam çalışıyor. `tts.ts` yalnızca tarayıcı `SpeechSynthesisUtterance` kullanıyor (detaylı sorun analizi Bölüm 4'te). |
+| **Frontend Bağımlılıkları** | `package.json` | `TAMAM` | `react@^18.3.1`, `framer-motion@^14.14.0`, `lightweight-charts@^5.3.0`, `@supabase/supabase-js@^2.46.1`, `lucide-react@^1.82.0`, `canvas-confetti@^1.9.3`, `tailwindcss@^4.3.5`, `vite@^5.4.21`. |
+| **Bundle & Kod Bölme** | `vite.config.ts`, `src/frontend/App.tsx:45–62` | `GELİŞTİRİLMELİ` | `manualChunks` (`vendor-react`, `vendor-charts`, `vendor-supabase`, `vendor-icons`, `vendor-motion`) ve 5 bileşende `React.lazy` (`MahalleKupasi`, `FitilAvi`, `CandleReplay`, `EconomicSimulationSuite`, `TraderRadarChart`) çalışıyor. Ancak `App.tsx` **2.050 satır** ve `TraderIntelligenceDashboard` (750L), `IsometricKahvehaneCanvas` (923L), `OrderbookDepthVisualizer` (615L), `FundingOIMatrix` (662L), `DebtNetworkGraph` (424L) ve `AudioVisualSettingsSheet` (344L) hâlâ ana `index` paketinde (`335.64 kB` / `97.54 kB gz`) eager yükleniyor. |
+| **CDN Cache Politikası** | `vercel.json` | `EKSİK` | `vercel.json` yalnızca SPA rewrite (`/(.*) -> /index.html`) içeriyor; `public/{avatars,scenes,zones,fitil,ui,audio}` için `Cache-Control: public, max-age=31536000, immutable` başlıkları tanımlı değil. |
+| **Root Hata & Motion Koruma** | `src/frontend/main.tsx:1–19`, `TerminalErrorBoundary.tsx` | `TAMAM` | `<TerminalErrorBoundary>`, `<LazyMotion features={domMax}>` ve `<MotionConfig reducedMotion="user">` kökte kurulu; `5f76a04` ile React #310 boş ekran hatası tamamen giderildi ve canlı Playwright ile doğrulandı. |
+| **Backend & Supabase Edge** | `supabase/functions/tefeci-worker/index.ts`, `src/backend/` | `TAMAM` (Quant/Sim) / `EKSİK` (TTS Proxy) | `tefeci-worker` v7 `ACTIVE` (`eu-central-1`), yalnızca `/health` ve `/candles` route'larına sahip. **Dinamik TTS proxy (`/tts`) ve Supabase Storage ses önbelleği henüz `EKSİK`.** Python deterministik motoru ve 41/41 `pytest` paketi sağlam (`TAMAM`). |
+| **Statik Medya Varlıkları** | `public/{avatars,scenes,zones,fitil,ui,audio}` | `GELİŞTİRİLMELİ` | **46 WebP** (`22` avatar, `10` desktop/mobil sahne, `4` bölge, `4` fitil/kupa, `6` UI amblem) + **20 MP3** canlı CDN'de 66/66 HTTP `200`. Ancak: (1) `tefeci` ve `cirak` için yalnızca **1'er statik portre** var (duygu varyasyonu yok), (2) Hiçbir karakter için gerçek ağız-açık lip-sync kareleri (`*_talk_half.webp`, `*_talk_open.webp`) veya `*_tilt.webp` yok, (3) 75+ replikli `streetDialogue.ts` karşısında yalnızca 20 statik MP3 mevcut. |
 
-### 1.3 Mevcut CSS Animasyon Kullanım Denetimi (`src/frontend/index.css`)
-Kod taraması sonucunda `src/frontend/index.css` içindeki **19 animasyon/efekt sınıfının tamamının** aktif referanslı olduğu doğrulandı, ancak önemli mimari sorunlar tespit edildi:
+### 2.2 Sayfa ve Bileşen Bazlı Detaylı Denetim Tablosu
 
-| Sınıf | Kullanım Sayısı & Dosya | Denetim Notu |
-| --- | --- | --- |
-| `pnl-profit`, `pnl-loss` | 1× (`LivePnL.tsx`) | `pnl-loss` 0.38s sürekli titreme yapıyor (okunabilirliği düşürüyor → veri değişim anlık vurgusuna indirilmeli). |
-| `liq-flash`, `whale-flash`, `liq-micro-shake` | 1–2× (`App.tsx`, `TraderRoster.tsx`) | Olay bazlı, doğru kullanım (`TAMAM`). |
-| `fx-gold-shockwave`, `fx-crimson-overdrive`, `fx-slot-flash`, `fx-cyber-glitch`, `cyber-glitch-overlay` | 1–2× (`App.tsx`, `DebtNetworkGraph.tsx`) | Tek seferlik (`1` iterasyon) aksiyon efektleri (`TAMAM`, merkezi `FxDirector` içine taşınmalı). |
-| `fx-xray-scan`, `fx-bollinger-aura`, `fx-rocket-flame` | 1× (`TraderRoster.tsx`) | Sonsuz döngülü (`infinite`) sürekli parlama/tarama — birden fazla kartta aynı anda çalıştığında görsel gürültü ve GPU maliyeti üretiyor (`GELİŞTİRİLMELİ`). |
-| `whale-panic-btn`, `pulse-ring`, `crt-scanlines-overlay` | 1× (`DarkPatternAlerts.tsx`, `TerminalHeader.tsx`, `App.tsx`) | `pulse-ring` header logosunda sürekli dönüyor; `crt-scanlines-overlay` tam ekran sabit `mix-blend-mode: overlay` katmanı (düşük donanımda composite maliyeti — `DOĞRULANMALI`). |
-| `hazard-tape-banner` | 4× (`WantedLedgerCards`, `IsometricKahvehaneCanvas`, `TraderRoster`) | Statik bant, tema ile çok uyumlu (`TAMAM`). |
-| `sheet-slide-up` | 1× (`BottomSheet.tsx`) | Giriş animasyonu var fakat çıkış (unmount) animasyonu yok (`GELİŞTİRİLMELİ`). |
-
----
-
-## 2. GÖRSEL BULUNMAYAN ALANLAR VE BÖLÜM BAZLI BOŞLUK ANALİZİ
-
-1. **Giriş Ekranı (`HeroGate.tsx`):** İki adet bulanık CSS dairesi dışında mekân görseli yok. Kullanıcı bir oyun dünyasına adım attığını değil, bir form ekranı gördüğünü hissediyor.
-2. **Fitil Avı & Mahalle Kupası (`FitilAvi.tsx`, `MahalleKupasi.tsx`):** Uygulamadaki **en çıplak görsel kimliğe sahip sekme**. Tek bir karakter portresi, fitil/iğne illüstrasyonu, kupa görseli veya kazan/kaybet sahnesi yok.
-3. **Senet Kesme Modalı (`LoanModal.tsx`) & BottomSheet (`BottomSheet.tsx`):** Yerel `<select>` ile borçlu seçiliyor; Tefeci'nin masası, damgalı senet dokusu, borçlu karakter portresi ve mühür vurma animasyonu yok.
-4. **Mekân Haritası (`YeraltiKahvehaneMap.tsx`):** 4 stratejik bölge (`Likidasyon Çukuru`, `Tefeci Masası`, `Kaldıraç Masası`, `Çay Ocağı`) yalnızca düz renkli kutular; her bölgenin kendine özgü özel illüstrasyonu olmalı.
-5. **Canlı Söz Bandı (`LiveQuotesTicker.tsx`) & Bildirim Akışı (`NotificationFeed.tsx`):** Konuşan karakterin portresi, konuşma dalgası veya duygu ikonu olmadan yalnızca satır metni akıyor.
-6. **Mobil Alt Navigasyon (`BottomNav.tsx`):** Standart 5 ikon; aktif sekme kimliği, canlı göstergeli oyun HUD dokusu ve yumuşak geçiş göstergesi eksik.
-7. **Yükleme / Boş / Bağlantı Kopuk / Hata Durumları:** Uygulama genelinde React `ErrorBoundary` kurtarma ekranı ve özel illüstrasyonlu empty/offline durumları yok.
-8. **Fear Avatar Tutarsızlığı (5 bileşen):** `DebtNetworkGraph.tsx:323`, `HeroGate.tsx:122`, `LiquidationHeatmap.tsx:96`, `TraderRadarChart.tsx:227` ve `LiveCandlestickBoard.tsx:855` hâlâ `getTraderAvatarSrc()` yerine sabit `/avatars/${id}.webp` çağırıyor.
-9. **Ses Ayarları & Karakter Ses Önizleme Paneli:** Tamamen `EKSİK`. Kullanıcı karakterlerin seslerini tek tek dinleyemiyor, ses seviyesini (SFX / AI Ses / Ortam) ayrı kontrol edemiyor veya konuşmayı tek tıkla durduramıyor.
-
----
-
-## 3. HAREKETLİ GÖRSELLER VE ANİMASYON MOTORU DEĞERLENDİRMESİ
-
-Ağır 3D motorları her bileşene yığmak yerine **katmanlı ve merkezi bir animasyon mimarisi** seçilmelidir:
-
-| Teknoloji | TAO İçin Uygun Kullanım Alanı | Bundle / Performans Maliyeti | Öneri |
+| Bölüm / Bileşen | Dosya & Satır Referansı | Durum | Gerçek Tespit (Mevcut + Eksik) |
 | --- | --- | --- | --- |
-| **Framer Motion (`motion/react`)** | Sekme geçişleri (`AnimatePresence`), modal/BottomSheet giriş-çıkış, `BottomNav` yaylı `layoutId` göstergesi, Fitil zafer/yenilgi kartları, sıralama yeniden dizilimi, sayısal sayaç geçişleri. | ~32–42 kB gz (tree-shake + `LazyMotion` ile ~16 kB gz); GPU `transform`/`opacity`, düşük CPU. | **EVET — Ana UI & Sahne Geçiş Motoru** (`LazyMotion` + `domAnimation` + `MotionConfig reducedMotion="user"`). |
-| **HTML5 Canvas 2D (Mevcut + Geliştirilmiş)** | `IsometricKahvehaneCanvas` (katmanlı ortam sanatı, ışık konileri, çay buharı/duman/kıvılcım parçacıkları, karakter idle + ağız senkronu + kamera pan/zoom), `HeroGate` atmosferik parçacık/parallax katmanı, `OrderbookDepthVisualizer`. | **0 kB ek bağımlılık**; tek `requestAnimationFrame` havuzu, `ResizeObserver` + `IntersectionObserver` + 30fps tavan ile mobil dostu. | **EVET — Ana Oyun Sahnesi & Parçacık Motoru.** |
-| **SVG + SMIL / CSS Transform** | `DebtNetworkGraph` borç akış darbeleri, `FitilAvi` canlı 10sn fitil sparkline, `AudioWaveformVisualizer` ses dalgası, `TraderRadarChart`, `LiveEquityChart`. | **0 kB ek bağımlılık**; retina keskinlik, düşük bellek. | **EVET — Veri Odaklı Vektör Animasyonları.** |
-| **Sprite Sheet / Çoklu Kare WebP (Canvas/CSS)** | Karakter konuşma ağız hareketleri (3–4 viseme/ağız karesi: kapalı, yarı açık, açık, vurgulu), idle nefes/göz kırpma, tahsilat mühür vurma, likidasyon duman patlaması. | ~40–90 kB/karakter WebP; sıfır JS motor bağımlılığı, 60fps sıfır jank. | **EVET — Yaşayan Karakter & Efekt Katmanı (Ajan üretimi).** |
-| **GSAP** | Yalnızca çok karmaşık çoklu-timeline sinematik sekanslar gerekirse. | ~24–30 kB gz; React declarative state ile çift yönetim maliyeti + ticari eklenti lisansı. | **HAYIR (Gereksiz)** — Framer Motion + Canvas timeline tüm TAO ihtiyaçlarını fazlasıyla karşılıyor. |
-| **Three.js / React Three Fiber / WebGL** | Gerçek 3D serbest kamera sahnesi gerektiğinde. | **~160–240 kB gz** + yüksek mobil GPU/pil tüketimi + iOS Safari WebGL context kaybı riski (`lightweight-charts` + 2D Canvas zaten aktif). | **HAYIR (Mevcut aşamada reddedildi)** — Katmanlı 2.5D illüstrasyon + parallax + Canvas ışık/parçacık sistemi %80 daha hafif maliyetle daha tutarlı sanat kalitesi sunar. |
-| **Lottie / Rive** | Vektör/state-machine karakter rigleri (Rive) veya After Effects mikro-animasyonları (Lottie). | Lottie ~55 kB gz; Rive WASM ~120 kB+ gz ve harici `.riv` editör pipeline'ı gerektirir. | **ERTELENDİ (P3/Opsiyonel)** — Harici `.riv` dosyası üretimi yerine WebP sprite sheet + Canvas + Web Audio analyser lip-sync çok daha hızlı, esnek ve hafif. |
+| **Giriş Ekranı (`HeroGate`)** | `HeroGate.tsx` (306L), `HeroAmbientCanvas.tsx` (64L) | `GELİŞTİRİLMELİ` | `hero-kahvehane-bg.webp` (+ mobil varyant), toz/buhar parçacıkları, canlı BTC/ETH/SOL fiyat bandı, 6 karakterin tıklanabilir AI ses önizleme kartları ve zorunlu Efe Banner onay kilidi çalışıyor (`TAMAM`). **Eksik:** Çok katmanlı fare/jiroskop parallax derinliği (ön/orta/arka plan ayrımı), seçili karakterin büyük sinematik sahne vurgusu, `KAHVEHANEYE GİR` tıklandığında kapı/kamera dalış (dive-in) sahne geçişi ve `HeroAmbientCanvas`'ta `getClampedDpr()` kullanımı. |
+| **Ana Piyasa Grafiği** | `LiveCandlestickBoard.tsx` (934L) | `TAMAM` / `GELİŞTİRİLMELİ` | `lightweight-charts` v5, VWAP/EMA20/BB20, `+140 Mum`, OHLCV HUD, `!forceOrder@arr` ve simülasyon pozisyon çizgileri sağlam (`TAMAM`). **Eksik:** Pozisyon etiketleri `CharacterAvatar` kullanmıyor (korku/kâr/likidasyon yüz ifadesi yansımıyor); canlı mum üstünde büyük likidasyon/balina anında odaklayıcı görsel şok halkası yok. |
+| **Emir Defteri, Funding/OI & Likidasyon Haritaları** | `OrderbookDepthVisualizer.tsx` (615L), `LiquidationRadarVisualizer.tsx` (313L), `FundingOIMatrix.tsx` (662L), `MarketLiquidationMap.tsx` (491L), `LiquidationHeatmap.tsx` (159L), `WhaleCinematicBanner.tsx` (65L) | `TAMAM` (Veri) / `GELİŞTİRİLMELİ` (Performans & Hikâye) | Gerçek veri vs simülasyon ayrımı, 2D/3D emir defteri, OBI, OI/Fiyat ayrışması ve `WhaleCinematicBanner` çalışıyor. **Kritik Performans Açığı:** `OrderbookDepthVisualizer.tsx` ve `LiquidationRadarVisualizer.tsx` ham `window.devicePixelRatio` kullanıyor, `IntersectionObserver` koruması **yok** (ekran dışındayken bile `rAF` döngüsü çalışmaya devam ediyor) ve `QualityTier` ayarını dikkate almıyor! |
+| **2.5D Yaşayan Kahvehane Sahnesi** | `IsometricKahvehaneCanvas.tsx` (923L) | `GELİŞTİRİLMELİ` | Özel yeşil çuha masa (`kahvehane-table-felt.webp`), `IntersectionObserver` + `document.hidden` koruması, `AmbientParticlePool`, Çırak koşusu, tahsilat para küreleri, risk ısı haritası ve `voiceBus` ses halkası çalışıyor. **Kritik Eksikler:** (1) `L168` `img.src = /avatars/${key}.webp` yalnızca temel portreyi yüklüyor — koltuktaki karakterler korku/kâr/likidasyon/konuşma yüz ifadelerine **geçmiyor**, (2) Olay bazlı **kamera pan/zoom odağı** yok (sabit kadraj), (3) Piyasa volatilitesine/likidasyona tepki veren dinamik oda ışığı/lamba titreşimi yok, (4) Karakterler arası görsel etkileşim (bakış hattı, karşı tepki balonu, masaya vurma/sarsıntı) yok, (5) `getClampedDpr()` kullanılmıyor. |
+| **Mekân Haritası (`YeraltiKahvehaneMap`)** | `YeraltiKahvehaneMap.tsx` (471L) | `GELİŞTİRİLMELİ` | 4 bölge özel WebP dioraması (`/zones/*.webp`) ve `CharacterAvatar` eklendi. **Eksik:** `IsometricKahvehaneCanvas` ile iki ayrı kopuk panel gibi duruyor; bölgeye tıklayınca 2.5D masada ilgili noktaya kamera odaklanması veya canlı olay akışının bölge kartını aydınlatması yok. |
+| **Trader Analitik & Kartları** | `TraderIntelligenceDashboard.tsx` (750L), `TraderRoster.tsx` (476L), `TraderRacetrackGauge.tsx` (232L), `TraderRadarChart.tsx` (259L) | `GELİŞTİRİLMELİ` | Quant metrikleri, Drawdown/PF, karar matrisi, filtreler ve `CharacterAvatar` çalışıyor. **Eksikler:** (1) `TraderIntelligenceDashboard` üstünde görsel podyum/düello hiyerarşisi ve `AnimatedNumber` geçişi yok; Risk & İşlem sekmeleri hâlâ yoğun düz tablo/SVG ağırlıklı, (2) `TraderRoster.tsx` içinde 3 adet sonsuz döngülü CSS efekti (`fx-xray-scan`, `fx-bollinger-aura`, `fx-rocket-flame`) birden fazla kartta eşzamanlı görsel gürültü ve GPU maliyeti üretiyor. |
+| **Fitil Avı & Mahalle Kupası** | `FitilAvi.tsx` (717L), `MahalleKupasi.tsx` (540L) | `GELİŞTİRİLMELİ` | `/fitil/arena-backdrop.webp`, kazan/kaybet amblemleri, kupa görseli ve canlı SVG sparkline mevcut. **Eksikler:** İki bileşende de **sıfır `CharacterAvatar`** var! Tur sırasında Fitilci Mehmet / Selo Roket canlı köşe tepkisi göstermiyor; tur sonunda tam odaklanan sinematik `FitilResultOverlay` zafer/yenilgi sahnesi yok; `MahalleKupasi` lider değişiminde podyum animasyonu yok. |
+| **Senet, Borç Ağı & Wanted** | `DebtNetworkGraph.tsx` (424L), `DebtEndurancePanel.tsx` (248L), `WantedLedgerCards.tsx` (254L), `LoanModal.tsx` (213L), `DebtLedger.tsx` (278L), `EconomicSimulationSuite.tsx` (568L) | `GELİŞTİRİLMELİ` | `LoanModal` (avatar seçici + balmumu mühür), `WantedLedgerCards` (`AnimatedNumber` + korku modu), `DebtEndurancePanel` (`AnimatedNumber`) ve `DebtNetworkGraph` çalışıyor. **Eksikler:** `LoanModal` "MÜHÜRLE & İMZALAT" anında gerçek mühür damgalama + kağıt/mürekkep sahne geri bildirimi yok; `DebtLedger` (278L) hâlâ görsel kimliği zayıf düz tablo; `DebtNetworkGraph` üstünde tahsilat/faiz baskısı anında seçili borçlu için canlı baskı hikâye kartı yok. |
+| **Tekrar / Replay** | `CandleReplay.tsx` (1093L) | `GELİŞTİRİLMELİ` | 24s tam gün yeniden oluşturma, Binance/OKX gerçek mumları, OI/Funding, Forensics kartı, `/scenes/replay-archive-bg.webp` ve `CharacterAvatar` mevcut. **Eksikler:** Oynatma imleci bir likidasyon veya büyük işlem mumuna geldiğinde SVG üzerinde şok halkası/patlama işareti yok; olay anında otomatik açılan sinematik `ReplayCharacterReactionCard` (duygu portresi + işlem hikâyesi + isteğe bağlı AI ses anlatımı) ve `AnimatedNumber` canlı PnL sayacı yok. |
+| **Canlı Sözler & Bildirimler** | `LiveQuotesTicker.tsx` (181L), `NotificationFeed.tsx` (168L), `DarkPatternAlerts.tsx` (218L) | `GELİŞTİRİLMELİ` | **En belirgin görsel boşluklardan biri:** `LiveQuotesTicker.tsx` ve `NotificationFeed.tsx` hâlâ **sıfır `CharacterAvatar`**, **sıfır `framer-motion`** kullanıyor ve ikisinde de sürekli `animate-pulse` bulunuyor. Konuşan karakterin portresi/ifadesi ve ses dalgası göstergesi görünmüyor. |
+| **Navigasyon, Header & Modaller** | `TerminalHeader.tsx` (316L), `BottomNav.tsx` (99L), `BottomSheet.tsx` (104L), `AudioVisualSettingsSheet.tsx` (344L) | `GELİŞTİRİLMELİ` | `BottomNav` yaylı `layoutId` göstergesi ve `AudioVisualSettingsSheet` (6 ses önizleme + ses düzeyi + kalite kademesi) çalışıyor. **Eksikler:** `BottomNav` işlevsel ama görsel olarak standart 5'li koyu bar (aktif sekmenin tema rengine bürünen HUD ışık çizgisi, sekme olayında mikro bildirim vurgu animasyonu ve ince dokulu oyun barı kimliği zayıf); `AudioVisualSettingsSheet` içinde duygu seçerek ses karşılaştırma (`Kâr` / `Likidasyon` / `Baskı`) ve aktif TTS sağlayıcı/önbellek durumu göstergesi yok. |
+| **Boş / Hata / Yükleme Durumları** | `ChartPrimitives.tsx` (127L), `TerminalErrorBoundary.tsx` (59L), `App.tsx` | `TAMAM` / `GELİŞTİRİLMELİ` | `empty-tea-glass.webp`, `offline-lantern.webp` ve `error-fuse.webp` bağlı (`TAMAM`). `App.tsx` içindeki `LazyPanelFallback` ise hâlâ sadece dönen spinner + düz metin — markalı iskelet (skeleton) yükleme düzeni `EKSİK`. |
 
-**Merkezi Animasyon Mimarisi (`src/frontend/utils/cinematicDirector.ts`):**
-- Tek bir merkezi olay/sahne bus'ı (`CinematicEvent`: `whale_hit`, `liquidation`, `big_profit`, `debt_collect`, `enforcer_dispatch`, `tab_change`, `speech_start`, `speech_end`).
-- Cihaz kalite kademesi (`QualityTier`: `"high"` | `"balanced"` | `"low"` — `hardwareConcurrency`, `deviceMemory`, `prefers-reduced-motion` ve düşük FPS algılamasına göre otomatik düşürme).
-- Dekoratif sürekli `infinite` neon animasyonlar yasak; tüm hareketler ya bir veri olayına ya da kullanıcı etkileşimine bağlı.
+### 2.3 `src/frontend/index.css` Mevcut Animasyon Kullanım Denetimi (18 `@keyframes`)
+
+Kod taraması sonucunda `src/frontend/index.css` içindeki 18 `@keyframes` ve 9 efekt sınıfının gerçek durumu:
+
+- **Aktif ve Olay-Bazlı (Korunacak — `TAMAM`):** `liq-flash` (`App.tsx`, `TraderRoster.tsx`), `whale-flash` (`App.tsx`), `liq-micro-shake` (`App.tsx`), `fx-cyber-glitch` / `cyber-glitch-overlay` (`App.tsx`), `fx-slot-flash` (`App.tsx`), `trader-liq-flash` (`TraderRoster.tsx`), `sheetSlideUp` (`BottomSheet.tsx`).
+- **Ölü / Kullanılmayan Kod (Temizlenmeli — `GELİŞTİRİLMELİ`):**
+  - `@keyframes bloodLossJitter` (`0` referans)
+  - `@keyframes neonProfitGlow` (`0` referans)
+  - `@keyframes pulseRing` & `.pulse-ring` (`0` TSX referansı)
+- **Görsel Gürültü / Sürekli Döngü Riski (`GELİŞTİRİLMELİ`):**
+  - `TraderRoster.tsx` içindeki sonsuz döngülü `fx-xray-scan`, `fx-bollinger-aura`, `fx-rocket-flame` (birden fazla kartta eşzamanlı çalıştığında GPU yükü ve dikkat dağınıklığı üretir).
+  - `LiveQuotesTicker.tsx` ve `NotificationFeed.tsx` içindeki `animate-pulse` sınıfları.
+  - `crt-scanlines-overlay` tam ekran sabit `mix-blend-mode: overlay` katmanı (düşük donanımlı mobilde composite maliyeti gerçek cihazda `DOĞRULANMALI`).
+
+---
+
+## 3. HAREKETLİ GÖRSELLER VE ANİMASYON MOTORU KARŞILAŞTIRMASI
+
+Tek bir ağır motoru tüm arayüze dayatmak yerine, her katman için performans/kalite dengesi en yüksek teknoloji kombinasyonu seçilmelidir:
+
+| Teknoloji | TAO İçin Uygun Kullanım Alanı | Bundle / Performans Maliyeti | Karar |
+| --- | --- | --- | --- |
+| **HTML5 Canvas 2D** | `IsometricKahvehaneCanvas` (yaşayan kahvehane, dinamik ışık/gölge, kamera pan/zoom, parçacık havuzu), `HeroAmbientCanvas` (parallax parçacıklar), `OrderbookDepthVisualizer`, `LiquidationRadarVisualizer`. | **0 kB ek bağımlılık**; tek `rAF` + `getClampedDpr()` + `IntersectionObserver` + `document.hidden` ile mobil 30fps dostu. | **EVET — Ana Oyun Sahnesi & Parçacık Motoru** (mevcut Canvas'lara kamera rig + IO/DPR koruması eklenecek). |
+| **Framer Motion (`framer-motion` — kurulu)** | Sekme geçişleri (`AnimatePresence`), modal/BottomSheet giriş-çıkış, `BottomNav` yaylı `layoutId` HUD, `FitilResultOverlay`, `WhaleCinematicBanner`, sıralama/podyum geçişleri. | Kurulu (`vendor-motion`: `159.5 kB` / `54.4 kB gz`, `LazyMotion + domMax` + `MotionConfig reducedMotion="user"`). | **EVET — Ana UI & Sahne Geçiş Motoru.** |
+| **SVG Animasyonları** | `DebtNetworkGraph` borç darbeleri, `FitilAvi` canlı 10sn fitil grafiği, `CandleReplay` olay şok halkası, ses dalgası çubukları, `LiveEquityChart`, `TraderRadarChart`. | **0 kB ek bağımlılık**; yüksek DPI keskinlik, düşük bellek. | **EVET — Veri Odaklı Vektör Hareketleri.** |
+| **Sprite Sheet / Çoklu Kare WebP (Lip-Sync & Efekt)** | Karakter konuşma ağız kareleri (`closed` / `half` / `open` — 3 karelik WebP sprite strip veya ayrı kare), göz kırpma/idle, kırmızı mühür damgalama, likidasyon duman halkası. | ~35–65 kB/karakter WebP; sıfır JS motor yükü, 60fps sıfır frame drop. | **EVET — Gerçek Ağız Senkronizasyonu & Karakter Hareketleri.** |
+| **Rive (`@rive-app/react-canvas`)** | State-machine tabanlı vektör karakter rigleri (ileri aşama 2.5D portre animasyonu). | ~120 kB+ WASM runtime + harici `.riv` tasarım aracı/pipeline gereksinimi. | **OPSİYONEL / P3 (Şimdilik Ertelendi)** — Sprite-tabanlı lip-sync + Canvas/Framer Motion çok daha hızlı, esnek ve hafif. |
+| **Lottie (`lottie-web`)** | After Effects kaynaklı küçük ikon/rozet animasyonları (mühür, kupa parıltısı). | ~55 kB gz runtime + JSON vektör parse maliyeti. | **HAYIR** — Framer Motion + WebP/SVG aynı işi sıfır ek runtime ile yapıyor. |
+| **GSAP** | Çok uzun çoklu-timeline sinematik sekanslar. | ~24–30 kB gz + React state ile çift animasyon yönetim karmaşası. | **HAYIR** — Mevcut `framer-motion` + Canvas lerp timeline tüm TAO sahnelerini karşılıyor. |
+| **Three.js / React Three Fiber / WebGL** | Tam 3D serbest kamera oyun sahnesi. | **~160–240 kB gz** + yüksek mobil pil/GPU tüketimi + iOS Safari WebGL context kaybı riski (`lightweight-charts` + 2D Canvas zaten yoğun). | **HAYIR (Reddedildi)** — Katmanlı 2.5D sanat + parallax + dinamik 2D ışıklandırma %80 daha hafif maliyetle daha tutarlı sanat kalitesi sunar. |
+
+**Merkezi Koreografi Motoru (`src/frontend/utils/cinematicDirector.ts`):**
+Mevcut `cinematicDirector.ts` (107L) yalnızca kalite kademesi ve DPR yardımcısı içeriyor; gerçek merkezi olay/sahne bus'ı (`emitCinematicEvent`) ve otomatik FPS düşürme bekçisi (`fpsWatchdog`) eklenerek `App.tsx`'teki dağınık `sfx` + `triggerFx` + `speakAs` + `haptics` çağrıları tek orkestrasyona bağlanmalıdır.
 
 ---
 
 ## 4. YAPAY ZEKÂ SESLENDİRME SİSTEMİ (TTS) REVİZYONU
 
-### 4.1 Mevcut `src/frontend/utils/tts.ts` Sorun Analizi
-1. **Yapay Sistem Sesi Kalitesi:** `src/frontend/utils/tts.ts:116–127` yalnızca tarayıcının `SpeechSynthesisUtterance` API'sini kullanıyor. Ses kalitesi işletim sistemine bağlı (Linux/bazı Android cihazlarda Türkçe ses hiç yok; macOS/Windows'ta çoğu zaman tek bir kadın veya tek bir robotik erkek ses çıkıyor).
-2. **Sahte Karakter Ayrımı:** `VOICE_PROFILES` (`L22–29`) yalnızca `pitch` (`0.72–1.24`) ve `rate` (`0.85–1.16`) oynatarak 5 erkek karakteri ayırmaya çalışıyor; bu yöntem doğal vurgu yerine tiz/kalın bozulma üretiyor.
-3. **Kuyruk & Öncelik Yok (`L126`):** `window.speechSynthesis.cancel()` her yeni olayda mevcut konuşmayı anında kesiyor. Kritik bir `$1M+` Balina veya Likidasyon anonsu, 1 saniye sonra gelen küçük bir fiyat alıntısı tarafından kesilebiliyor.
-4. **Durum & Ses Dalgası Yayını Yok:** `speakAs()` ne zaman başladığını, bittiğini, hangi karakterin konuştuğunu veya anlık ses genliğini (RMS amplitude) dışarı yayınlamıyor — bu yüzden hiçbir UI bileşeni ağız senkronizasyonu veya ses dalgası çizemiyor.
-5. **Önbellek & Spam Koruması Yetersiz:** Yalnızca son konuşulan **tek** metin için 25sn engel var (`L106–109`); `App.tsx:614–645` yoğun Realtime olaylarında arka arkaya 4–5 konuşma tetikleyip ses karmaşası oluşturabiliyor. `App.tsx:1136, 1168, 1196` aynı statik cümleyi 3 yerde tekrar ediyor.
-6. **Kullanıcı Kontrolü Yok:** Yalnızca aç/kapa butonu var; "Konuşmayı Durdur", karakter ses önizleme, SFX/Ses ayrı mikseri ve sağlayıcı seçimi yok.
+### 4.1 Mevcut Ses Sisteminin Gerçek Durumu ve Sorunları (`5f76a04` Denetimi)
 
-### 4.2 2026 Gerçek API Dokümantasyonuna Dayalı TTS Sağlayıcı Karşılaştırması
+Wave 1 + Wave 2 sonrasında sistem eski saf `SpeechSynthesisUtterance` halinden ileri taşındı (**20 statik Türkçe AI MP3 + `voiceOrchestrator.ts` + `voiceBus.ts` + `ActiveSpeakerHud.tsx` + `AudioVisualSettingsSheet.tsx`**), ancak **5 kritik yapısal sorun** hâlâ devam etmektedir:
 
-> Aşağıdaki veriler Kasım 2026 itibarıyla resmi sağlayıcı dokümantasyonlarından doğrulanmıştır (`developers.openai.com`, `docs.cloud.google.com`, `learn.microsoft.com`, `elevenlabs.io` ve açık kaynak lisans kayıtları).
+1. **Kapsama Boşluğu (20 Klip vs 75+ Diyalog Satırı):** `voiceManifest.ts` yalnızca **20 statik MP3** içeriyor (`selo: 4`, `tefeci: 4`, `mehmet/nuri/kemal/sevil: 3'er`). `streetDialogue.ts` içindeki **75+ replik** (`fear`, `debt_pressure`, `market_spike`, `funding_flip`, `tilt`, `wick_catch` vb.) ve canlı fiyat/tutar barındıran dinamik cümleler statik bankada karşılık bulamadığında **`voiceOrchestrator.ts` hâlâ tarayıcı `SpeechSynthesisUtterance` (robotik sistem sesi) yedeğine düşüyor!**
+2. **Dinamik Sunucu-Taraflı TTS Proxy & Önbellek Yok (`Tier 1 EKSİK`):** `supabase/functions/tefeci-worker/index.ts` yalnızca `/health` ve `/candles` sunuyor. Canlı olaylar (örn. *"BTC $59.280'e fitil attı, $2.4M balina patladı, Selo 75x likide oldu!"*) için sağlayıcı-bağımsız `/tts` proxy'si ve SHA-256 içerik hash önbelleği (`supabase.storage` `tts-cache`) henüz yok.
+3. **Gerçek Dudak/Viseme Senkronizasyonu Yok:** `CharacterAvatar.tsx:41–50` yalnızca `AnalyserNode` RMS genliği ile portreyi %4.5 büyütüp (`scale`) altta 3 sarı çubuk oynatıyor; gerçek ağız karesi geçişi (`closed`/`half`/`open`) veya zaman-damgalı viseme/harf hizalaması (`ElevenLabs /with-timestamps` veya `Azure Viseme ID`) yok.
+4. **Tek Sağlayıcıya Kilitlenmeme & A/B Dinleme Raporu Eksik:** ElevenLabs, Google Cloud `Chirp 3: HD` ve OpenAI sesleri gerçek Türkçe TAO karakter diyaloglarıyla yan yana karşılaştırılıp maliyet/kalite kararına bağlanmadı.
+5. **Ses Stüdyosu Sınırlı:** `AudioVisualSettingsSheet.tsx` her karakter için yalnızca tek `intro` klibini çalıyor; farklı duyguları (`Kâr`, `Likidasyon`, `Korku`, `Tahsilat`) kıyaslama ve aktif TTS katmanını (`Statik AI` / `Dinamik AI` / `Tarayıcı Yedek`) görme imkânı yok.
 
-| Sağlayıcı / Model | Türkçe Ses Kalitesi & Doğallık | Duygu & Ton Kontrolü | Erkek / Kadın & Özel Ses | Streaming & Gecikme | Doğrulanmış 2026 Fiyatlandırma | Ticari Lisans & Kritik Riskler |
+### 4.2 2026 Resmi Dokümantasyona Dayalı TTS Sağlayıcı Karşılaştırması
+
+> Aşağıdaki fiyat, model, dil ve lisans verileri Kasım 2026 itibarıyla resmi sağlayıcı dokümantasyonlarından doğrulanmıştır; varsayım/uydurma yoktur.
+
+| Sağlayıcı / Model | Türkçe Ses Kalitesi & Doğallık | Duygu & Ton Kontrolü | Erkek / Kadın & Özel Karakter Sesi | Streaming, Gecikme & Lip-Sync Verisi | Doğrulanmış 2026 Fiyatlandırma | Ticari Lisans & Kritik Riskler |
 | --- | --- | --- | --- | --- | --- | --- |
-| **ElevenLabs**<br>`eleven_flash_v2_5`<br>`eleven_multilingual_v2`<br>`eleven_v3` | Çok yüksek doğal Türkçe akıcılık (32 dil Flash v2.5, 29 dil v2, 70+ dil v3). *(`tr` sokak jargonu canlı dinleme ile `DOĞRULANMALI`)* | Çok yüksek (`v3` duygu etiketleri, `stability`/`similarity`/`style` parametreleri). | Geniş çok dilli erkek/kadın kütüphanesi + **Instant Voice Cloning (IVC)** & **Professional Voice Cloning (PVC)**. | HTTP/WS streaming; `Flash v2.5` ~75–100 ms model gecikmesi; 40K krk/istek. | `Flash v2.5`: **$0.04 / 1K krk ($40 / 1M krk)**.<br>`Multilingual v2` & `v3`: **$0.08 / 1K krk ($80 / 1M krk)**.<br>Planlar: Free `$0` (10K v3 / 20K Flash), Starter `$6/ay` (75K/150K), Creator `$22/ay` (275K/550K). | **Free plan ticari KULLANILAMAZ** (atıf zorunlu, API kütüphane sesleri kapalı). Ticari kullanım **Starter ($6/ay)** ile başlar. |
-| **Google Cloud TTS**<br>`Chirp 3: HD`<br>`Neural2` / `WaveNet` | Yüksek doğallık; resmi dokümanda **`tr-TR` için 30 ayrı yerel Chirp 3 HD sesi** (örn. Erkek: `Fenrir`, `Charon`, `Enceladus`, `Alnilam`, `Iapetus`; Kadın: `Aoede`, `Kore`, `Despina`). *(`DOĞRULANMALI` canlı dinleme)* | İyi (doğal nefes/tonlama; hız, duraklama ve özel telaffuz kontrolü). | **30 hazır `tr-TR` erkek/kadın ses** (6 karakterin tamamına benzersiz ses!) + `Instant Custom Voice` (`$60/1M krk`). | Streaming (`OGG_OPUS`, `PCM`) + Batch (`MP3`, `OGG_OPUS`). | **`Chirp 3: HD`: İlk 1M krk/ay ÜCRETSİZ**, sonra **$30 / 1M krk**.<br>`Neural2`: İlk 1M ücretsiz, sonra `$16 / 1M`.<br>`WaveNet/Standard`: İlk 4M ücretsiz, sonra `$4 / 1M`. | Google Cloud ticari kullanım tam destekli; boşluk ve noktalama karakterleri de sayılır. Maliyet/kalite dengesinde çok güçlü. |
-| **OpenAI TTS**<br>`gpt-4o-mini-tts`<br>`tts-1` / `tts-1-hd`<br>`gpt-realtime-2.1-mini` | Yüksek doğallık (13 ses: `ash`, `ballad`, `coral`, `sage`, `verse`, `marin`, `cedar` vb.). *(`tr` aksan tutarlılığı `DOĞRULANMALI`)* | `gpt-4o-mini-tts` doğal dil `instructions` ile güçlü ton/duygu/fısıltı yönlendirmesi sunar. | 13 yerleşik çok dilli erkek/kadın ses; özel ses klonlama genel API'de yok. | Streaming destekli (~500 ms TTFA `tts-1`). | `tts-1`: `$15 / 1M krk`; `tts-1-hd`: `$30 / 1M krk`; `gpt-4o-mini-tts`: `$0.60/1M` giriş token + `$12/1M` ses çıkış token (~`$0.015/dk`). Ücretsiz katman yok. | **KRİTİK RİSK (Resmi OpenAI Deprecation):** `tts-1`, `tts-1-hd` ve `gpt-4o-mini-tts` **6 Ocak 2027'de kapatılıyor!** Yeni entegrasyonlar `/v1/audio/speech` değil, **Realtime API (`gpt-realtime-2.1-mini`)** gerektiriyor. |
-| **Azure AI Speech**<br>`tr-TR-EmelNeural`<br>`tr-TR-AhmetNeural` | Temiz ve net Türkçe telaffuz fakat dramatik oyunculuk sınırlı. | **KRİTİK EKSİK:** Resmi `tr-TR` seslerinde `Style/Roles` sütunu **boş** ve `Voice conversion ❌`. | **`tr-TR` için yalnızca 1 Kadın (`EmelNeural`) + 1 Erkek (`AhmetNeural`)** standart ses! 5 erkek karaktere benzersiz ses veremez (Custom Neural Voice ~`$2,900/ay` hosting gerektirir). | Streaming destekli (<300 ms). | Free (`F0`): **500K krk/ay kalıcı ücretsiz** (1 eşzamanlı).<br>Standard Neural (`S1`): `$15–$16 / 1M krk`. | Ticari kullanım destekli, ancak `tr-TR` ses çeşitliliği 6 karakterli TAO kadrosu için yetersiz. |
-| **Açık Kaynak (TR)**<br>`Piper (tr_TR)`<br>`Chatterbox-Multi`<br>`XTTS-v2`<br>`Fish Audio S2` | `XTTS-v2` çok doğal; `Piper` mekanik ama temiz (TurkASR QC hata %6.3); `Chatterbox` TR QC hata %19.4 (`DOĞRULANMALI`). | `Chatterbox` emotion exaggeration destekli; `Piper` sabit ton. | `Chatterbox` / `XTTS-v2` zero-shot klonlama destekli; `Piper` tek konuşmacılı modeller (`dfki`, `fahrettin`). | `Piper` CPU'da çok hızlı; `Chatterbox` GPU/ONNX gerektirir. | Kendi sunucu maliyeti (CPU ~$10/ay Piper; GPU ~$150+/ay Chatterbox). | **`XTTS-v2` (CPML 1.0.0) TİCARİ KULLANIMA KAPALI!** `Fish S2` ücretli ticari lisans gerektirir. Yalnızca **`Chatterbox` (MIT)** ticari güvenli (TR kalite doğrulaması şart). |
+| **ElevenLabs**<br>`eleven_flash_v2_5` / `v4 Turbo`<br>`eleven_multilingual_v2` / `v3` / `v4` | Çok yüksek doğal Türkçe akıcılık ve oyunculuk *(sokak jargonu telaffuzu canlı dinleme ile `DOĞRULANMALI`)*. | En güçlü seviye (`stability`, `similarity`, `style`, v3 duygu yönlendirmesi). | Binlerce çok dilli erkek/kadın ses + **Instant Voice Cloning (IVC)** + **Professional Voice Cloning (PVC)**. | HTTP/SSE streaming (`Flash v2.5` ~75–300 ms); **`/with-timestamps` & `streamWithTimestamps`** ile karakter-bazlı zaman damgası (lip-sync için ideal!). | `Flash/Turbo`: **$0.04–$0.05 / 1K krk** (`$40–$50/1M`).<br>`Multilingual v2/v3/v4`: **$0.08–$0.10 / 1K krk** (`$80–$100/1M`).<br>Planlar: Free `$0` (10K krk), Starter `$6/ay` (30K–60K), Creator `$22/ay` (121K–220K), Pro `$99/ay`. | **Free planda TİCARİ LİSANS YOK** (atıf zorunlu). Ticari kullanım **Starter (`$6/ay`)** ile başlar. Eşzamanlı istek sınırı plana göre artar (Free: 2 → Business: 25). |
+| **Google Cloud TTS**<br>`Chirp 3: HD`<br>`Neural2` / `WaveNet` | Yüksek doğallık; `Chirp 3: HD` 30 ses stilini 53 yerel dilde sunuyor *(tüm 30 sesin `tr-TR` yerel kalitesi canlı dinleme ile `DOĞRULANMALI`)*. | İyi (doğal nefes ve tonlama, `0.25x–2x` hız, Gemini-TTS prompt kontrolü). | Çoklu erkek/kadın hazır sesler (`Charon`, `Puck`, `Aoede`, `Kore` vb.) + `Instant Custom Voice` (`$60/1M`, izin listeli). | Çift yönlü `StreamingSynthesize` (`OGG_OPUS`, `PCM`) + batch (`MP3`); `eu` bölgesi GA (Frankfurt/Avrupa yakın). | **`Chirp 3: HD`: İlk 1M krk/ay ÜCRETSİZ**, sonrası **$30 / 1M krk**.<br>`Neural2`: İlk 1M ücretsiz, sonra `$16/1M`.<br>`WaveNet`: İlk 4M ücretsiz, sonra `$4/1M`. | Tam ticari kullanım; en cömert kalıcı aylık ücretsiz kota (yüksek önbellek ile TAO'nun dinamik trafiğinin tamamı ücretsiz katmanda kalabilir). |
+| **OpenAI TTS**<br>`gpt-4o-mini-tts`<br>`tts-1` / `tts-1-hd`<br>*(→ `gpt-realtime-2.1-mini`)* | İyi doğallık (13 ses: `ash`, `coral`, `sage`, `verse`, `cedar` vb.); ancak yerleşik sesler İngilizce ağırlıklı optimize *(TR aksan `DOĞRULANMALI`)*. | `gpt-4o-mini-tts` `instructions` parametresiyle güçlü duygu/ton kontrolü sunar. | 13 sabit ses; özel ses klonlama genel API'de yok. | Chunked streaming (~500 ms TTFA `tts-1`); dahili viseme/harf zaman damgası yok. | `tts-1`: `$15 / 1M krk`; `tts-1-hd`: `$30 / 1M krk`; `gpt-4o-mini-tts`: `$0.60/1M` giriş + `$12/1M` ses çıkış token (~`$0.015/dk`, canlı ölçümlerde değişken). Ücretsiz katman yok. | **KRİTİK RİSK (Resmi Kapanış Takvimi):** OpenAI, `tts-1`, `tts-1-hd` ve `gpt-4o-mini-tts` modellerini **6 Ocak 2027'de `/v1/audio/speech` üzerinden kapatıyor!** Yerine gelen `gpt-realtime-2.1-mini` WebRTC/WebSocket Realtime oturumu gerektiriyor. **Ana uzun vadeli sağlayıcı olarak önerilmez** (yalnızca A/B kıyaslama ve isteğe bağlı Realtime adapter). |
+| **Azure AI Speech**<br>`tr-TR-AhmetNeural`<br>`tr-TR-EmelNeural` | Net ve anlaşılır telaffuz, fakat dramatik oyunculuk/sokak tonu sınırlı. | Standard `tr-TR` seslerde çoklu stil sınırlı; Neural HD otomatik duygu algılar fakat SSML `<prosody>` düşer. | `tr-TR` yerel hazır ses sayısı dar (Custom Neural Voice ~`$52/sa` eğitim + ~`$2,909/ay` endpoint barındırma gerektirir). | Streaming (`<300 ms`); **resmi `tr-TR` için yerel `Viseme ID` olayı destekleniyor!** | Free (`F0`): **500K krk/ay kalıcı ücretsiz** (1 eşzamanlı).<br>Neural (`S1`): **`$15–$16 / 1M krk`**.<br>Neural HD: `$22 / 1M krk`. | Ticari kullanım destekli; `tr-TR` karakter çeşitliliği 5 erkek + 1 kadın TAO kadrosu için hazır seslerde yetersiz. |
+| **Açık Kaynak (TR)**<br>`Chatterbox-Multi` (MIT)<br>`Piper tr_TR` (GPL-3.0)<br>`XTTS-v2` (CPML)<br>`Fish S2 Pro` | `XTTS-v2` çok doğal (TurkASR QC hata `%7.5`); `Piper` mekanik ama temiz (`%6.3`); `Chatterbox` TR'de daha tutarsız (`%19.4`, `DOĞRULANMALI`). | `Chatterbox` ifade abartma kontrolü; `Piper` sabit ton. | `Chatterbox` / `XTTS-v2` zero-shot klonlama; `Piper` tek konuşmacılı. | `Piper` CPU'da çok hızlı; `Chatterbox` / `XTTS-v2` GPU gerektirir. | Kendi barındırma (CPU ~$10/ay Piper; GPU ~$150+/ay). | **`XTTS-v2` (CPML) ve `Fish Audio S2` TİCARİ KULLANIMA KAPALI!** `Chatterbox` MIT lisanslı (ticari serbest, filigranlı, Ağustos 2026 itibarıyla bakımdan çekildi); `Piper` motoru GPL-3.0 (ses başına ayrı lisans kontrolü şart). |
 
-### 4.3 Önerilen Yeni 3-Katmanlı Sağlayıcı-Bağımsız TTS Mimarisi
+### 4.3 Hedef 3-Katmanlı Sağlayıcı-Bağımsız TTS Mimarisi
 
-Kullanıcının hem **tek sağlayıcıya bağımlı olmama** hem de **tüm seslerin ajan tarafından üretilip kullanılması** direktifini birleştiren hibrit mimari:
-
-1. **Katman 0 — Ajan Tarafından Üretilen Statik AI Ses Bankası (`public/audio/voices/{karakter}/{olay_kodu}.mp3`) — `$0` Çalışma Maliyeti, `<40ms` Gecikme:**
-   - `streetDialogue.ts` içindeki 53 sokak repliği + HeroGate açılış monoloğu + karakter tanıtım/tebrik/tahsilat imza cümleleri **önceden 6 benzersiz AI sesiyle üretilip** statik CDN dosyası (`.mp3` / `.opus`, 64–96 kbps mono) olarak paketlenir.
-   - Bu, oyun içi konuşmaların **~%85'ini sıfır API gecikmesi ve sıfır token maliyetiyle** karşılar; ayrıca her ses dosyası Web Audio `AnalyserNode` üzerinden geçirilerek **gerçek zamanlı genlik (RMS) tabanlı ağız senkronizasyonu (lip-sync) ve ses dalgası** üretir!
-2. **Katman 1 — Sağlayıcı-Bağımsız Dinamik AI TTS Adapter (`TtsProviderAdapter` + Supabase Storage SHA-256 Cache):**
-   - Canlı fiyat/miktar içeren dinamik cümleler (örn. `"$2.4M BTC balinası patladı!"`) için `supabase/functions/tefeci-worker` üzerine `/tts` proxy + SHA-256 içerik hash önbelleği (`supabase.storage` bucket `tts-cache`, aynı metin asla 2 kez sentezlenmez).
-   - **A/B Ses Deneme Fazı (FAZ D):** ElevenLabs (`eleven_flash_v2_5` / `v3`) vs Google Cloud `Chirp 3: HD` (`tr-TR` 30 ses + 1M ücretsiz) vs OpenAI (`gpt-realtime-2.1-mini` / mevcut `gpt-4o-mini-tts` yalnızca kıyaslama için — 6 Ocak 2027 kapanışı not düşülerek) gerçek Türkçe TAO replikleriyle test edilip ana dinamik sağlayıcı tek config anahtarıyla (`TTS_PRIMARY_PROVIDER`) seçilir.
-3. **Katman 2 — Çevrimdışı Yedek (`WebSpeechFallbackAdapter`):**
-   - Yalnızca statik ses dosyası ve dinamik API/cache erişilemez olduğunda devreye giren sessiz güvenlik ağı.
-
-### 4.4 Karakter Ses Kimlikleri ve Başlangıç Eşleştirme Matrisi
-
-| Karakter | Kişilik & Ses Profili | Hedef Duygu Modları | ElevenLabs Aday Profili | Google Chirp 3 HD (`tr-TR`) Adayı | OpenAI (`gpt-realtime-2.1-mini` / ref) |
-| --- | --- | --- | --- | --- | --- |
-| **Selo Roket** | Enerjik, hızlı, heyecanlı, dürtüsel erkek | Coşkulu, Tilt/Öfkeli, Panik | Genç dinamik erkek (yüksek tempo, düşük stability) | `tr-TR-Chirp3-HD-Puck` / `Fenrir` (`DOĞRULANMALI`) | `verse` / `ash` (hızlı tempo) |
-| **Fitilci Mehmet** | Keskin, dikkatli, agresif, sokak zekâsı yüksek erkek | Tetikte, Alaycı Zafer, Sert | Keskin orta-kalın erkek | `tr-TR-Chirp3-HD-Alnilam` (`DOĞRULANMALI`) | `ash` (keskin vurgu) |
-| **Fonlama Nuri** | Sakin, hesapçı, analitik, soğuk kanlı erkek | Analitik, Uyarıcı, Kuru Mizah | Net, dengeli orta ton erkek | `tr-TR-Chirp3-HD-Iapetus` (`DOĞRULANMALI`) | `sage` / `cedar` |
-| **Tahta Kemal** | Derin, otoriter, ağır, tecrübeli erkek | Ağırbaşlı, Sert Tehdit, Sabırlı | Derin bariton/bas erkek | `tr-TR-Chirp3-HD-Charon` (`DOĞRULANMALI`) | `onyx` / `cedar` |
-| **Madam Sevil** | Kendinden emin, soğukkanlı, zarif ama keskin kadın | Sakin Hakimiyet, Buz Gibi İkaz, Korku | Olgun, net, kontrollü kadın | `tr-TR-Chirp3-HD-Kore` / `Aoede` (`DOĞRULANMALI`) | `coral` / `marin` |
-| **Tefeci Reis** | Derin, güçlü, tehditkâr, mahalle patronu erkek | Otoriter, Tahsilat Keyfi, Balina Alarmı | Kalın, ağır, tok patron sesi | `tr-TR-Chirp3-HD-Enceladus` (`DOĞRULANMALI`) | `onyx` (ağır otoriter) |
+```text
+[Olay: Balina / Likidasyon / Tahsilat / Fitil / Diyalog]
+                         │
+                         ▼
+       VoiceOrchestrator (Öncelik: P0 > P1 > P2)
+       ├── Anti-Spam / Cooldown / Verbosity Filtresi
+       ├── LRU AudioBuffer Cache (max 30 klip)
+       └── TtsProviderAdapter Zinciri:
+            ├── [Katman 0] StaticBankAdapter (public/audio/voices/*.mp3 — $0, <40ms)
+            ├── [Katman 1] DynamicEdgeTtsAdapter (POST /tefeci-worker/tts)
+            │     ├── SHA-256(speaker + emotion + normalizedText) → Supabase Storage `tts-cache`
+            │     ├── Cache HIT → İmzasız/CDN Audio + Opsiyonel Alignment JSON ($0 API)
+            │     └── Cache MISS → ProviderRouter (ENV: TTS_PRIMARY_PROVIDER)
+            │           ├── ElevenLabsAdapter (`eleven_flash_v2_5` + `/with-timestamps`)
+            │           ├── GoogleChirp3Adapter (`tr-TR-Chirp3-HD-*`, 1M/ay ücretsiz)
+            │           └── OpenAIRealtimeAdapter (opsiyonel A/B / 2027 uyumlu)
+            └── [Katman 2] WebSpeechFallbackAdapter (yalnızca çevrimdışı / bütçe aşımı)
+                         │
+                         ▼
+       Web Audio Pipeline (AudioContext → GainNode → AnalyserNode)
+                         │
+                         ▼
+       voiceBus (speaker, text, emotion, amplitude 0..1, visemeState: closed|half|open)
+            ├── ActiveSpeakerHud (altyazı + 7-çubuk dalga + Sustur)
+            ├── CharacterAvatar (gerçek ağız karesi geçişi + ifade çerçevesi)
+            └── IsometricKahvehaneCanvas (koltuk spot ışığı + konuşma balonu + kamera odağı)
+```
 
 ---
 
-## 5. GÖRSEL ASSET VE KARAKTER ÜRETİM SİSTEMİ (HER DETAY İÇİN ÖZEL TASARIM)
+## 5. GÖRSEL BULUNMAYAN / ZAYIF ALANLAR ÖZETİ (`5f76a04` SONRASI)
 
-Tüm görseller **tek bir tutarlı sanat yönetmenliği stili** ile (*"Istanbul Neo-Noir Underground Kahvehane × Kurumsal Quant Terminal: sıcak kehribar çay ocağı ışığı, yağmurlu İstanbul cam yansımaları, koyu grafit/obsidyen zemin, keskin zümrüt/kızıl/amber veri ışıkları"*) doğrudan ajan tarafından üretilecektir.
-
-### 5.1 Karakter Kimliği Tutarlılık Kuralı
-- Mevcut `public/avatars/{selo,mehmet,nuri,kemal,sevil,tefeci,cirak}.webp` portreleri **referans kimlik (`images: [...]`)** olarak kullanılarak üretilen her yeni duygu/konuşma karesinde aynı yüz hattı, saç, aksesuar ve kıyafet korunacaktır.
-
-### 5.2 Detaylı Özel Asset Envanteri ve Teknik Bütçe
-
-| Kategori | Üretilecek Özel Assetler | Format & Çözünürlük | Hedef Boyut | Yükleme & Cache Stratejisi |
-| --- | --- | --- | --- | --- |
-| **1. Karakter Duygu Setleri (6 karakter × 4 yeni ifade)** | Her karakter için: `*_profit.webp` (zafer/gülümseme), `*_tilt.webp` (öfke/kriz), `*_liquidated.webp` (şok/duman), `*_talk.webp` (konuşma ağzı açık — normal + talk geçişli 2-4 kare lip-sync!). Toplam **24 yeni portre** (`cirak` & `tefeci` tahsilat/öfke dahil). | WebP (q82), `256×256` (mobilde `128×128` CSS scale) | ≤ 28 KB / dosya (~650 KB toplam) | Aktif sekmedeki portreler `preload`, diğerleri `loading="lazy"`; `Cache-Control: public, max-age=31536000, immutable`. |
-| **2. Sinematik Mekân & Sahne Arka Planları** | `scenes/hero-kahvehane-bg.webp` (tam ekran yağmurlu İstanbul yeraltı kahvehanesi + döviz panosu), `scenes/kahvehane-table-felt.webp` (2.5D izometrik oyma ahşap & yeşil çuha masa + çevre ışık), `scenes/market-desk-ambient.webp`, `scenes/senet-desk-texture.webp` (eskitilmiş senet/mühür masası), `scenes/replay-archive-bg.webp`. | WebP (q80), `1600×900` (desktop) + `800×450` (mobil `srcSet`) | ≤ 140 KB (desktop), ≤ 55 KB (mobil) | Hero BG `fetchpriority="high"`, sekme sahneleri sekme açılışında lazy-load + CSS fallback gradient. |
-| **3. Kahvehane 4 Bölge İllüstrasyonları (`YeraltiKahvehaneMap`)** | `zones/likidasyon-cukuru.webp`, `zones/tefeci-masasi.webp`, `zones/kaldirac-masasi.webp`, `zones/cay-ocagi.webp`. | WebP, `640×360` | ≤ 45 KB / bölge | `loading="lazy"`, kart arka planında düşük opaklık + okunabilirlik perdesi. |
-| **4. Fitil Avı & Mahalle Kupası Özel Görselleri** | `fitil/arena-backdrop.webp`, `fitil/wick-win-emblem.webp`, `fitil/wick-loss-emblem.webp`, `fitil/mahalle-kupasi-trophy.webp`, `fitil/candle-flame-badge.webp`. | WebP, `512×512` / `800×400` | ≤ 45 KB / dosya | Fitil sekmesi açıldığında preload. |
-| **5. Senet, Wanted & Durum İllüstrasyonları** | `ui/senet-wax-seal.webp` (kırmızı mühür), `ui/wanted-stamp.webp`, `ui/whale-alert-emblem.webp`, `ui/offline-lantern.webp` (bağlantı kopuk durumu), `ui/empty-tea-glass.webp` (boş veri durumu), `ui/error-fuse.webp` (hata kurtarma). | WebP (şeffaf/koyu arka plan), `384×384` | ≤ 30 KB / dosya | `loading="lazy"`, ilk boyama bütçesine sıfır etki. |
-| **6. AI Ses Bankası (6 Karakter)** | `public/audio/voices/{selo,mehmet,nuri,kemal,sevil,tefeci}/*.mp3` — tüm `STREET_BANKS` replikleri + HeroGate karşılama + karakter tanıtım önizleme klipleri (~65–80 kısa 2–4sn klip). | MP3 64 kbps mono (veya OGG/Opus + MP3 fallback) | ~20–32 KB / klip (~1.8–2.2 MB toplam, **talep anında lazy fetch**) | Yalnızca `enter_neighborhood` girişte preload; diğer klipler ilk oynatıldığında fetch + tarayıcı `Cache API` + in-memory `AudioBuffer` önbelleği. |
+1. **Konuşma Anı Gerçek Ağız Hareketi (Lip-Sync):** Karakterler konuşurken ağız açılıp kapanmıyor (`*_talk_half.webp` / `*_talk_open.webp` yok; sadece portre hafifçe büyüyüp kenar ışığı yanıyor).
+2. **`IsometricKahvehaneCanvas.tsx:168` Duygu Kopukluğu:** 2.5D masadaki karakterler yalnızca temel portreyi çiziyor; `_fear`, `_profit`, `_liquidated` portreleri masaya yansımıyor ve olay anında kamera odaklanması yok.
+3. **`LiveQuotesTicker.tsx` & `NotificationFeed.tsx`:** Hiç karakter portresi ve ses dalgası yok; düz metin + `animate-pulse` olarak akıyor.
+4. **`FitilAvi.tsx` & `MahalleKupasi.tsx` Karakter Eksikliği:** Fitilci Mehmet ve Selo Roket'in canlı köşe tepkisi ve tam ekran sinematik zafer/yenilgi sonuç katmanı (`FitilResultOverlay`) yok.
+5. **`tefeci` ve `cirak` Tek Portre Sınırı:** 5 trader'ın 4'er duygu portresi varken Tefeci Reis (patron) ve Çırak yalnızca 1'er statik portreye sahip.
+6. **`HeroGate.tsx` Parallax & Sahne Girişi:** Tek düz arka plan resmi yerine ön/orta/arka katman parallax derinliği ve kapı açılışı/kamera dalışı geçişi yok.
+7. **`CandleReplay.tsx` Olay Anı Sinematiği:** Likidasyon mumuna gelindiğinde grafik üstü şok halkası ve otomatik karakter tepki paneli yok.
+8. **`OrderbookDepthVisualizer` & `LiquidationRadarVisualizer` Mobil Koruması:** Ekran dışındayken duraklatma (`IntersectionObserver`) ve `getClampedDpr()` / `QualityTier` bağlantısı yok.
+9. **`vercel.json` CDN Cache & `App.tsx` Eager Bundle:** 66 medya dosyası `immutable` önbellekleme başlığı olmadan servis ediliyor; ana JS chunk hâlâ `97.54 kB gz`.
 
 ---
 
 ## 6. MOBİL VE PERFORMANS BÜTÇESİ
 
-| Metrik | Hedef Bütçe | Uygulama Kuralı |
-| --- | --- | --- |
-| **İlk Yükleme JS (Gzip)** | ≤ 280 kB toplam (mevcut ~274 kB gz + `LazyMotion` ~16 kB gz; sayfa bileşenleri `React.lazy` ile bölünerek başlangıç yükü ≤ 210 kB gz'ye düşürülecek) | `CandleReplay`, `FitilAvi`, `MahalleKupasi`, `EconomicSimulationSuite`, `TraderIntelligenceDashboard` sekme bazlı `React.lazy` + `Suspense`. |
-| **Canvas FPS & DPR** | Desktop 30–60 fps (DPR ≤ 2), Mobil 30 fps (DPR ≤ 1.5), Düşük Donanım / `prefers-reduced-motion` 10 fps / statik | `IntersectionObserver` + `document.hidden` ile görünmeyen Canvas sıfır kare çizer (`IsometricKahvehaneCanvas` kalıbı tüm Canvas'lara yayılacak). |
-| **Bellek & Ses Sızıntısı** | `AudioBuffer` LRU önbelleği max **30 klip** (~15 MB decode RAM tavanı); `Image` nesneleri tek paylaşımlı cache | Bileşen unmount olduğunda tüm `requestAnimationFrame`, `AudioBufferSourceNode`, timer ve WS aboneliği temizlenir. |
-| **Mobil Ses Politikası** | iOS Safari / Chrome Android `AudioContext` + `<audio>` kilidi tek kullanıcı dokunuşunda (`HeroGate` "KAHVEHANEYE GİR" butonu) açılır | Kilit açılamazsa sessiz metin altyazı + ses dalgası çubuğu bozulmadan çalışır; hiçbir zaman uncaught promise fırlatılmaz. |
-| **Düşük Donanım Modu** | Kullanıcı toggle'ı + otomatik algılama (`navigator.hardwareConcurrency <= 4` veya `prefers-reduced-motion`) | Parçacık sayısını %75 azaltır, `backdrop-blur` ve `crt-scanlines-overlay` katmanlarını kapatır, statik yüksek kaliteli görsellere geçer. |
+| Metrik | Mevcut Durum (`5f76a04`) | Hedef Bütçe | Uygulama Kuralı |
+| --- | --- | --- | --- |
+| **Ana `index` JS Chunk (Gzip)** | `97.54 kB gz` (`335.64 kB` raw) | **≤ 68 kB gz** | `TraderIntelligenceDashboard`, `DebtNetworkGraph`, `AudioVisualSettingsSheet`, `IsometricKahvehaneCanvas` ve sekme görünümleri `React.lazy` ile ayrılacak. |
+| **Canvas DPR & Offscreen Pause** | 2/4 Canvas `IO` korumalı, 0/4 `getClampedDpr` | **4/4 Canvas `IO` + `document.hidden` + `getClampedDpr` (mobil ≤ 1.5, desktop ≤ 2)** | Görünmeyen her Canvas 0 fps; arka plan sekmesinde tüm `rAF` ve ses kuyruğu durur. |
+| **Dinamik FPS Koruması** | Yalnızca başlangıç çekirdek sayısı tahmini | **Otomatik FPS bekçisi** | 10sn boyunca ortalama `<22 fps` ölçülürse `high → balanced → low` otomatik düşüş. |
+| **Medya & Ses Bellek Tavanı** | 46 WebP (`1.41 MB`), 20 MP3 (`1.13 MB`) | **≤ 2.2 MB toplam WebP (lazy), ≤ 3.5 MB toplam statik MP3 (talep anında), `AudioBuffer` LRU ≤ 30 klip** | `vercel.json` üzerinde 1 yıllık `immutable` CDN cache; yalnızca aktif sekme görselleri indirilir. |
+| **Erişilebilirlik & Ses Politikası** | `MotionConfig reducedMotion="user"` kurulu | **%100 `reduced-motion` + tek dokunuş mobil ses kilidi** | `reduced-motion` altında kamera zoom/parallax/parçacık kapalı; iOS Safari kilidi `KAHVEHANEYE GİR` tıklamasında açılır, açılamazsa altyazı + sessiz dalga bozulmaz. |
 
 ---
 
 ## 7. FAZ BAZLI KAPSAMLI TODO PLANI (FAZ A — FAZ H)
 
+> **Not:** Aşağıdaki görevler **yalnızca `5f76a04` sonrasında gerçekten eksik veya geliştirilmesi gereken** işleri kapsar. Tamamlanmış Wave 1/Wave 2/Quant çekirdek özellikleri tekrar listelenmemiştir.
+
 ---
 
 ### FAZ A — Global Visual Identity (Global Tasarım Sistemi, Giriş & Ortak Altyapı)
 
-- [ ] **A1 — Merkezi Sinematik Olay & Atmosfer Yöneticisi (`CinematicDirector` & `AtmosphereLayer`)**
-  - **Mevcut durum:** `App.tsx` içinde `whalePanicActive`, `crtOn`, `liqFlash`, `cyberGlitch` birbirinden kopuk yerel state'lerle yönetiliyor; 5 sekmenin arka planı aynı statik `body` ızgarası (`src/frontend/index.css:10–21`).
-  - **Tespit edilen eksiklik:** Sekmeye özgü görsel kimlik (Piyasa/Trader/Fitil/Senet/Tekrar) ve canlı piyasa volatilitesine tepki veren derinlikli katmanlı atmosfer yok.
-  - **İstenen sonuç:** Her sekmede kendine özgü yumuşak ortam ışığı/derinlik katmanı, gerçek piyasa olaylarına (balina, likidasyon, kâr serisi) kontrollü tepki veren ve düşük donanımda otomatik sadeleşen tek bir atmosfer altyapısı.
-  - **Önerilen görsel/teknik çözüm:** `CinematicDirector` pub-sub event bus + `QualityTier` yöneticisi + `AtmosphereBackdrop` bileşeni (sekme bazlı düşük opaklıklı özel arka plan + hafif hareketli ortam ışık katmanı, sürekli neon yanıp sönme yok).
-  - **İlgili mevcut dosyalar:** `src/frontend/App.tsx`, `src/frontend/index.css`, `src/frontend/utils/motion.ts`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/utils/cinematicDirector.ts`, `src/frontend/components/AtmosphereBackdrop.tsx`; Güncelle: `src/frontend/App.tsx`, `src/frontend/index.css`.
-  - **Bağımlılıklar:** `F1` (mekân arka plan görselleri).
-  - **Performans etkisi:** Düşük — tek GPU-composited sabit katman, `low` modda statik renk/görsel.
-  - **Kabul kriterleri:** 5 sekmenin her birinde farklı ve okunabilirliği bozmayan atmosfer kimliği görünür; `prefers-reduced-motion` aktifken tüm ortam hareketleri durur; gerçek veri kartlarının kontrast oranı ≥ 4.5:1 korunur.
-  - **Test yöntemi:** Sekmeler arası geçiş görsel kontrolü + `prefers-reduced-motion: reduce` emülasyonu + `tsc` & build doğrulaması.
-  - **Öncelik:** `P0`
+- [ ] **A1 — `HeroGate` Çok Katmanlı Parallax Derinliği ve Sinematik Kapı Dalış (Dive-In) Geçişi**
+  - **Mevcut durum:** `HeroGate.tsx` (306L) tek bir statik arka plan (`hero-kahvehane-bg.webp`), `HeroAmbientCanvas` parçacıkları, 6 ses önizleme kartı ve Efe Banner risk onayını içeriyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Fare/jiroskop hareketine tepki veren çok katmanlı derinlik (ön masa / orta sahne / arka yağmurlu İstanbul camı), seçilen karakter için büyük canlı vitrin spotlight'ı ve `KAHVEHANEYE GİR` tıklandığında sahne içine dalan sinematik geçiş yok.
+  - **İstenen sonuç:** Kullanıcı giriş ekranında fareyi hareket ettirdiğinde (veya mobilde cihazı hafif eğdiğinde) 2.5D derinlik hissi alır; bir karaktere tıkladığında büyük portresi + AI sesi + kişilik etiketi sahnede öne çıkar; girişe bastığında 450ms'lik yumuşak kamera zoom-in + kararma geçişiyle terminale girer.
+  - **Önerilen görsel/teknik çözüm:** `HeroGate.tsx` içine 3 katmanlı GPU `translate3d` parallax (sadece `quality !== "low"` ve `!reducedMotion`), seçili karakter spotlight kartı ve `onEnter` öncesi 420ms `framer-motion` ölçek/opaklık kapı geçişi ekle; zorunlu Efe Banner onay kilidine dokunma.
+  - **İlgili mevcut dosyalar:** `src/frontend/components/HeroGate.tsx`, `src/frontend/components/HeroAmbientCanvas.tsx`, `src/frontend/App.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `HeroGate.tsx`, `HeroAmbientCanvas.tsx`, `App.tsx`.
+  - **Bağımlılıklar:** `F1` (parallax ön/orta katman görseli opsiyonel — mevcut sahne + lamba ışık katmanıyla aşamalı başlayabilir).
+  - **Performans etkisi:** Düşük — yalnızca `transform: translate3d` GPU kompozisyonu; giriş sonrası `HeroGate` tamamen unmount edilir.
+  - **Kabul kriterleri:** Efe Banner onayı olmadan giriş yapılamaz; 390px mobilde taşma (`overflowX = false`) olmaz; `prefers-reduced-motion` aktifken parallax ve zoom-in devre dışı kalır; `LCP ≤ 2.5s`.
+  - **Test yöntemi:** Desktop (1440×900) ve Mobile (390×844) Playwright E2E + reduced-motion emülasyonu.
+  - **Öncelik:** `P1`
 
-- [ ] **A2 — Sinematik `HeroGate` Yeraltı Kahvehanesi Giriş Sahnesi**
-  - **Mevcut durum:** `src/frontend/components/HeroGate.tsx` iki CSS bulanık daire, 5 adet 28×28 avatar çipi, zorunlu Efe Banner onay kartı (`L134–169`) ve kırmızı giriş butonu içeriyor.
-  - **Tespit edilen eksiklik:** Tam ekran kahvehane sahnesi, derinlik/parallax, karakterlerin canlı tanıtım vitrini, girişte ses önizleme ve kapı açılış geçiş animasyonu yok.
-  - **İstenen sonuç:** Kullanıcıyı daha ilk saniyede yaşayan bir yeraltı kahvehanesi & döviz bürosu dünyasına sokan sinematik açılış; zorunlu Efe Banner risk onayını koruyarak yüksek etkili giriş deneyimi.
-  - **Önerilen görsel/teknik çözüm:** Mevcut `HeroGate.tsx` korunup katmanlı yapıya yükseltilir: (1) Özel üretilen `hero-kahvehane-bg.webp` + fare/jiroskop hafif parallax, (2) Canvas ortam toz/yağmur/sıcak lamba ışığı parçacıkları, (3) Tıklanabilir 5 karakter tanıtım vitrini (seçilen karakterin büyük portresi + kısa AI ses önizlemesi), (4) Onay kutusu işaretlenince mühürlü/enerjik kapı açılış geçişi (`AnimatePresence`) + Tefeci Reis'in AI sesli karşılaması.
-  - **İlgili mevcut dosyalar:** `src/frontend/components/HeroGate.tsx`, `src/frontend/App.tsx:800–825`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `src/frontend/components/HeroGate.tsx`, `src/frontend/App.tsx`; Oluştur: `src/frontend/components/HeroAmbientCanvas.tsx`.
-  - **Bağımlılıklar:** `F1` (`hero-kahvehane-bg.webp`), `D2` (AI ses motoru).
-  - **Performans etkisi:** Düşük-Orta — giriş sonrası `HeroAmbientCanvas` tamamen unmount edilir, ana terminale sıfır kalıcı yük bırakır.
-  - **Kabul kriterleri:** Efe Banner zorunlu onay kilidi çalışmaya devam eder; canlı BTC/ETH/SOL fiyatları sahne döviz panosuna entegre görünür; giriş butonu mobilde 360px genişlikte kırılmadan çalışır; `LCP ≤ 2.5s`.
-  - **Test yöntemi:** Masaüstü + mobil görünüm kontrolü, onay kutusu kilidi testi, ses kilidi açılış testi.
-  - **Öncelik:** `P0`
+- [ ] **A2 — `BottomNav` Oyun HUD Yükseltmesi, `LazyPanelFallback` İskelet Ekranı ve CSS Ölü Kod Temizliği**
+  - **Mevcut durum:** `BottomNav.tsx` (99L) yaylı `layoutId` hapına sahip ancak sade koyu şerit görünümünde; `App.tsx` içindeki `LazyPanelFallback` düz spinner + metin; `index.css` içinde 3 ölü `@keyframes` (`bloodLossJitter`, `neonProfitGlow`, `pulseRing`) ve 1 kullanılmayan `.pulse-ring` sınıfı var (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Mobil alt navigasyon her sekmenin görsel kimliğini (Piyasa/Trader/Fitil/Senet/Tekrar renk ışığı) yeterince yansıtmıyor; lazy sekme yüklenirken markalı iskelet düzeni yok; CSS dosyasında ölü animasyon tanımları birikmiş.
+  - **İstenen sonuç:** Sekmeye özgü vurgu rengiyle ışıldayan ince üst HUD barlı premium mobil `BottomNav`, `ChartPrimitives` ile uyumlu markalı `TerminalSkeleton` yükleme bileşeni ve sıfır ölü CSS kuralı.
+  - **Önerilen görsel/teknik çözüm:** `BottomNav.tsx` içine sekme-bazlı vurgu hattı ve olay rozeti mikro-zıplaması (`spring`), `App.tsx` için `TerminalSkeleton` bileşeni, `index.css` içinden 0 referanslı 3 keyframe + `.pulse-ring` temizliği.
+  - **İlgili mevcut dosyalar:** `src/frontend/components/BottomNav.tsx`, `src/frontend/App.tsx`, `src/frontend/index.css`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `BottomNav.tsx`, `App.tsx`, `index.css`; Oluştur: `src/frontend/components/TerminalSkeleton.tsx`.
+  - **Bağımlılıklar:** Yok.
+  - **Performans etkisi:** Pozitif — CSS boyutu küçülür, `CLS = 0` korunur.
+  - **Kabul kriterleri:** 5 mobil sekme dokunma hedefi ≥ 48×48px; `index.css`'te 0 referanslı `@keyframes` kalmaz; lazy sekme geçişinde layout sıçraması olmaz.
+  - **Test yöntemi:** CSS ölü referans tarama scripti + 390px Playwright mobil sekme testi.
+  - **Öncelik:** `P1`
 
-- [ ] **A3 — Global Sayfa Geçişleri, Premium `BottomNav` & `TerminalHeader` Ses/Kalite Kontrol Merkezi**
-  - **Mevcut durum:** `App.tsx` sekmeleri animasyonsuz değiştiriyor; `BottomNav.tsx` sıradan 5'li Lucide çubuk (`L71, L79` sürekli `animate-pulse`); `TerminalHeader.tsx` 7+ küçük butonu üst üste sıkıştırıyor ve ses/kalite ayarları çekmecesi yok.
-  - **Tespit edilen eksiklik:** Sekme geçişlerinde akıcılık yok, mobil navigasyon oyun HUD kalitesinden uzak, kullanıcı ses mikserini / görsel kalite modunu / karakter seslerini yönetemiyor.
-  - **İlgili mevcut dosyalar:** `src/frontend/components/BottomNav.tsx`, `src/frontend/components/TerminalHeader.tsx`, `src/frontend/components/BottomSheet.tsx`, `src/frontend/App.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `BottomNav.tsx`, `TerminalHeader.tsx`, `BottomSheet.tsx`, `App.tsx`; Oluştur: `src/frontend/components/AudioVisualSettingsSheet.tsx`.
-  - **İstenen sonuç:** Framer Motion `LazyMotion` ile yumuşak 180ms sekme geçişleri, `layoutId` aktif göstergeli oyun-HUD mobil alt bar (`animate-pulse` temizlenmiş), sadeleştirilmiş `TerminalHeader` ve tek tıkla açılan **Ses, Karakter Sesi Önizleme & Grafik Kalite Ayarları** çekmecesi.
-  - **Önerilen görsel/teknik çözüm:** `framer-motion` (`LazyMotion` + `domAnimation`) entegrasyonu; `BottomSheet` çıkış animasyonu (`AnimatePresence`); header'daki ikincil toggle'ların düzenli ayarlar çekmecesine taşınması.
-  - **Bağımlılıklar:** `D2` (ses motoru ayarları), `A1` (`QualityTier`).
-  - **Performans etkisi:** Düşük (~16 kB gz `LazyMotion`).
-  - **Kabul kriterleri:** 5 sekme arası geçişte layout kayması (`CLS = 0`) yok; `BottomNav`'da gereksiz sürekli `animate-pulse` yok; ses/SFX/kalite tercihleri `localStorage`'a kaydedilir.
-  - **Test yöntemi:** Tüm 5 sekme geçiş testi + mobil 390px dokunma hedefi (≥48px) doğrulaması + `tsc` & build.
-  - **Öncelik:** `P0`
-
-- [ ] **A4 — Fear Avatar Tutarlılığı & Markalı Boş / Yükleme / Bağlantı Kopuk / Hata Kurtarma Ekranları**
-  - **Mevcut durum:** 5 bileşen (`DebtNetworkGraph.tsx:323`, `HeroGate.tsx:122`, `LiquidationHeatmap.tsx:96`, `TraderRadarChart.tsx:227`, `LiveCandlestickBoard.tsx:855`) hardcoded normal avatar kullanıyor; `ChartStatePanel` yalnızca dashed kutu; React `ErrorBoundary` yok.
-  - **Tespit edilen eksiklik:** Korku/panik/kâr modundaki karakterler uygulama genelinde tutarlı görünmüyor; boş/offline/hata durumları görsel kimlikten yoksun.
-  - **İstenen sonuç:** Tek merkezi `getTraderVisualPortrait(traderId, visualState)` yardımcısı ile tüm bileşenlerde senkron duygu portresi + özel illüstrasyonlu `Loading`, `Empty`, `Offline` ve `ErrorBoundary` bileşenleri.
-  - **Önerilen görsel/teknik çözüm:** `avatars.ts` dosyasını 6 duygu durumunu (`idle`, `fear`, `profit`, `tilt`, `liquidated`, `talking`) destekleyecek şekilde genişlet; 5 hardcoded bileşeni buraya bağla; `ChartPrimitives.tsx` içine özel illüstrasyon desteği ve `TerminalErrorBoundary.tsx` ekle.
-  - **İlgili mevcut dosyalar:** `src/frontend/utils/avatars.ts`, `src/frontend/components/ChartPrimitives.tsx`, `DebtNetworkGraph.tsx`, `LiquidationHeatmap.tsx`, `TraderRadarChart.tsx`, `LiveCandlestickBoard.tsx`, `src/frontend/main.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `avatars.ts`, `ChartPrimitives.tsx`, ilgili 5 bileşen, `main.tsx`; Oluştur: `src/frontend/components/TerminalErrorBoundary.tsx`.
-  - **Bağımlılıklar:** `F2` (duygu portreleri), `F5` (durum illüstrasyonları).
-  - **Performans etkisi:** İhmal edilebilir.
-  - **Kabul kriterleri:** Uygulamada hardcoded `/avatars/` yolu kalmaz (yardımcı dışında); Çırak gönderildiğinde tüm grafik/kart/grafik rozetleri anında fear/panik portresine döner; hata simülasyonunda `TerminalErrorBoundary` temiz kurtarma sunar.
-  - **Test yöntemi:** `grep -rn "/avatars/" src/frontend/components/` denetimi + birim test + manuel fear tetikleme kontrolü.
+- [ ] **A3 — Canlı Söz Bandı (`LiveQuotesTicker`) ve Bildirim Akışı (`NotificationFeed`) Karakter & Ses Görselleştirmesi**
+  - **Mevcut durum:** `LiveQuotesTicker.tsx` (181L) ve `NotificationFeed.tsx` (168L) hâlâ sıfır `CharacterAvatar`, sıfır `framer-motion` kullanıyor ve ikisinde de sürekli `animate-pulse` bulunuyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Platformdaki en görünür canlı hikâye akışları düz metin satırları gibi duruyor; hangi karakterin hangi ruh haliyle konuştuğu veya bildirimin hangi trader'a ait olduğu bakışta anlaşılmıyor.
+  - **İstenen sonuç:** Her canlı sözde ve trader bildiriminde ilgili karakterin `CharacterAvatar` duygu portresi, aktif konuşma anında mini ses dalgası, tıklayınca o satırı AI sesle tekrar dinleme butonu ve `animate-pulse` yerine yalnızca yeni olay geldiğinde yumuşak `framer-motion` giriş geçişi.
+  - **Önerilen görsel/teknik çözüm:** `LiveQuotesTicker.tsx` ve `NotificationFeed.tsx` içine `CharacterAvatar` (`sizeClass="h-8 w-8"`) + `AnimatePresence` giriş geçişi + `animate-pulse` temizliği.
+  - **İlgili mevcut dosyalar:** `src/frontend/components/LiveQuotesTicker.tsx`, `src/frontend/components/NotificationFeed.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `LiveQuotesTicker.tsx`, `NotificationFeed.tsx`.
+  - **Bağımlılıklar:** `C1` (karakter ifade tutarlılığı).
+  - **Performans etkisi:** İhmal edilebilir — mevcut önbellekli `256×256` WebP portreler yeniden kullanılır.
+  - **Kabul kriterleri:** İki bileşende 0 `animate-pulse` kalır; her trader alıntısında doğru duygu portresi görünür; tıklanan alıntı ses kuyruğuna düşer.
+  - **Test yöntemi:** Playwright DOM + görsel kontrol (`0` kırık görsel, `0` taşma).
   - **Öncelik:** `P1`
 
 ---
 
 ### FAZ B — Scene & Page Transformation (Bölüm Bazlı Görsel Dönüşüm)
 
-- [ ] **B1 — Piyasa (Market) Sekmesi: Sinematik Olay Hikâyesi, Balina Sahnesi & Veri Bağlantı Vurguları**
-  - **Mevcut durum:** `LiveCandlestickBoard`, `MarketLiquidationMap`, `OrderbookDepthVisualizer`, `FundingOIMatrix` ve `LiquidationRadarVisualizer` quant olarak çok güçlü ancak büyük piyasa olayları (balina patlaması `$1M+`, büyük duvar kırılımı, likidasyon zinciri) yalnızca küçük banner ve düz kırmızı flash üretiyor.
-  - **Tespit edilen eksiklik:** Gerçek piyasa verisi ile dekorasyonu karıştırmadan kritik piyasa anlarını görsel hikâyeye dönüştüren kurumsal oyun HUD katmanı yok.
-  - **İstenen sonuç:** Mevcut `lightweight-charts` ve quant grafikleri korunarak: (1) `$1M+` gerçek balina likidasyonunda özel `whale-alert-emblem.webp` ile 3sn'lik sinematik HUD banner & radar şok halkası, (2) Grafikte seçilen olay/likidasyon kümesinden ilgili yan panele net görsel vurgu halkası, (3) `LivePnL.tsx`'teki sürekli titreyen `pnl-loss` yerine yalnızca PnL yön değiştirdiğinde parlayan veri-tetikli geçiş.
-  - **Önerilen görsel/teknik çözüm:** `WhaleCinematicBanner.tsx` (gerçek `forceOrder` verisi + sembol/tutar/fiyat) + `LivePnL.tsx` & `LiquidationRadarVisualizer.tsx` görsel parlatma (gerçek veri sayılarını asla örtmeden).
-  - **İlgili mevcut dosyalar:** `src/frontend/App.tsx`, `src/frontend/components/LivePnL.tsx`, `src/frontend/components/LiquidationRadarVisualizer.tsx`, `src/frontend/components/LiveCandlestickBoard.tsx`, `src/frontend/index.css`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/components/WhaleCinematicBanner.tsx`; Güncelle: `App.tsx`, `LivePnL.tsx`, `LiquidationRadarVisualizer.tsx`, `index.css`.
-  - **Bağımlılıklar:** `A1`, `F5` (`whale-alert-emblem.webp`).
-  - **Performans etkisi:** Düşük — yalnızca gerçek olay geldiğinde kısa süreli animasyon çalışır.
-  - **Kabul kriterleri:** Gerçek piyasa verisi ve simülasyon verisi rozetleri bozulmaz; sürekli `pnl-loss` titremesi kaldırılır; balina olayında banner mobilde ekranı kilitlemez ve 4sn sonra otomatik çekilir.
-  - **Test yöntemi:** `tsc`, build, mevcut `test_faz3_whale.py` & `test_visual_intelligence.py` 35/35 geçiş + canlı smoke testi.
+- [ ] **B1 — Piyasa (`Market`) Sekmesi: Grafik Pozisyon Portreleri & Canlı Olay Şok Vurguları**
+  - **Mevcut durum:** `LiveCandlestickBoard.tsx` (934L), `MarketLiquidationMap.tsx`, `OrderbookDepthVisualizer.tsx` ve `FundingOIMatrix.tsx` quant verisi olarak sağlam (`TAMAM`), ancak `LiveCandlestickBoard` üstündeki SIM pozisyon hapları `CharacterAvatar` kullanmıyor ve balina/likidasyon anında grafik-yan panel arası görsel bağlantı vurgusu zayıf (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Grafikteki simülasyon pozisyonları trader'ın canlı duygu durumunu (`fear`/`profit`/`liquidated`) yansıtmıyor; büyük likidasyon kümesine tıklandığında odaklanan mum üzerinde görsel hikâye halkası çıkmıyor.
+  - **İstenen sonuç:** Gerçek piyasa verisi ile simülasyon verisi arasındaki görsel ayrım %100 korunarak: (1) `LiveCandlestickBoard` pozisyon rozetlerine `CharacterAvatar` entegrasyonu, (2) Likidasyon kümesine veya ekonomik olaya tıklandığında grafik odak anında 1.5sn'lik sade amber/kızıl vurgu ışığı, (3) `LiquidationHeatmap.tsx` & `MarketLiquidationMap.tsx` arasında görsel tutarlılık hizalaması.
+  - **Önerilen görsel/teknik çözüm:** `LiveCandlestickBoard.tsx` pozisyon rozetlerini `CharacterAvatar`'a bağla; `focusTimestampSec` değiştiğinde grafik üstünde tek seferlik CSS/Framer odak şeridi göster (mevcut `lightweight-charts` serilerine dokunmadan).
+  - **İlgili mevcut dosyalar:** `src/frontend/components/LiveCandlestickBoard.tsx`, `src/frontend/components/MarketLiquidationMap.tsx`, `src/frontend/components/LiquidationHeatmap.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `LiveCandlestickBoard.tsx`, `MarketLiquidationMap.tsx`.
+  - **Bağımlılıklar:** `C1`.
+  - **Performans etkisi:** İhmal edilebilir — yalnızca olay/tıklama anında 1.5sn GPU opacity animasyonu.
+  - **Kabul kriterleri:** `GERÇEK PİYASA` ve `SİMÜLASYON` rozetleri net ayrı kalır; pozisyon rozetleri fear/profit/liquidated ifadelerini anlık gösterir; `test_visual_intelligence.py` %100 geçer.
+  - **Test yöntemi:** `pytest tests/test_visual_intelligence.py` + Playwright Piyasa sekmesi küme tıklama testi.
   - **Öncelik:** `P1`
 
-- [ ] **B2 — Trader Dünyası: 2.5D Kahvehane Sahnesi Derinleştirme + Bölge Sanatı + Zenginleştirilmiş Analitik Hiyerarşisi**
-  - **Mevcut durum:** `IsometricKahvehaneCanvas.tsx` düz geometrik elips/ızgara çiziyor; `YeraltiKahvehaneMap.tsx` 4 boş HTML kutusu; `TraderIntelligenceDashboard.tsx` düz monospace kart ızgarası; `TraderRoster.tsx`'te 3 adet sonsuz döngülü parlama (`fx-xray-scan`, `fx-bollinger-aura`, `fx-rocket-flame`).
-  - **Tespit edilen eksiklik:** Kahvehane gerçek bir oyun mekânı gibi hissettirmiyor; `YeraltiKahvehaneMap` ile 2.5D sahne görsel olarak kopuk; analitik liderlik tablosunda görsel hiyerarşi ve karakter kimliği zayıf.
-  - **İstenen sonuç:** (1) `IsometricKahvehaneCanvas`'ın zemin ve masa katmanının özel üretilmiş `kahvehane-table-felt.webp` + dinamik sıcak lamba ışığı + çay buharı/duman parçacıkları + olaya kamera odaklanma (zoom/pan) ile gerçek oyun ortamına yükseltilmesi, (2) `YeraltiKahvehaneMap` 4 bölgesinin özel bölge illüstrasyonlarıyla (`zones/*.webp`) zenginleştirilmesi, (3) `TraderIntelligenceDashboard` üstüne görsel podyum/sıralama kartları (1./2./3. madalya + canlı duygu portresi), (4) `TraderRoster`'daki sonsuz parlama sınıflarının yalnızca aktif açık pozisyon/olay değişimine bağlanması.
-  - **Önerilen görsel/teknik çözüm:** Mevcut `IsometricKahvehaneCanvas.tsx` korunarak arka plan doku çizimi (`ctx.drawImage`), hafif parçacık havuzu (max 24 parçacık, düşük modda 0) ve kamera lerp hedefi (`targetZoom`, `targetFocusSeat`) eklenir; `YeraltiKahvehaneMap` ve `TraderIntelligenceDashboard` üst katmanları görsel olarak yenilenir.
-  - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`, `src/frontend/components/YeraltiKahvehaneMap.tsx`, `src/frontend/components/TraderIntelligenceDashboard.tsx`, `src/frontend/components/TraderRoster.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: bu 4 bileşen (yeniden yazmadan evrimsel geliştirme).
-  - **Bağımlılıklar:** `F1` (`kahvehane-table-felt.webp`), `F3` (`zones/*.webp`), `C1` (karakter animasyonları).
-  - **Performans etkisi:** Orta — Canvas 30fps tavanı, `IntersectionObserver` + `document.hidden` duraklatma ve max 24 parçacık ile mobil 30fps korunur.
-  - **Kabul kriterleri:** Mevcut tıklama, Çırak koşusu, tahsilat para küreleri ve risk ısı haritası eksiksiz çalışır; 4 bölgede özel görseller kırılmadan yüklenir; mobil FPS ≥ 28.
-  - **Test yöntemi:** Masaüstü/mobil sahne etkileşim testi, `tsc` & build, mevcut backend/frontend testleri.
+- [ ] **B2 — 2.5D Kahvehane Sahnesi: Piyasa-Tepkili Oda Işıklandırması & Bölge Haritası Etkileşim Köprüsü**
+  - **Mevcut durum:** `IsometricKahvehaneCanvas.tsx` (923L) yeşil çuha masa + sabit lamba ışığı çiziyor; `YeraltiKahvehaneMap.tsx` (471L) ayrı bir sekmede 4 statik bölge kartı olarak duruyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Kahvehane ortamının ışığı, duman yoğunluğu ve sıcaklığı gerçek piyasa volatilitesi/likidasyon dalgasıyla değişmiyor; masa ile 4 bölge haritası arasında görsel veya etkileşimli bağ yok.
+  - **İstenen sonuç:** Kahvehane tek başına yaşayan bir oyun mekânı hissi verir: (1) Yüksek 30dk volatilitede sıcak lamba ışığı hafif titreşir ve çay buharı/duman yoğunluğu artar; gerçek `$1M+` balina veya likidasyonda masada 2.5sn kızıl acil ortam ışığı yayılır, (2) `YeraltiKahvehaneMap` kartlarında o bölgede aktif bulunan trader sayısı ve son olay parlaması canlı görünür; bölgeye tıklayınca ilgili trader'ın detayı veya masadaki konumu odaklanır.
+  - **Önerilen görsel/teknik çözüm:** `IsometricKahvehaneCanvas.tsx` içine `marketRegime` (`calm` | `volatile` | `liquidation_alert` | `profit_boom`) prop'u ve 2D radial gradient ortam ışık katmanı ekle; `YeraltiKahvehaneMap.tsx` kartlarına canlı olay parıltısı ve odak geri çağırımı bağla.
+  - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`, `src/frontend/components/YeraltiKahvehaneMap.tsx`, `src/frontend/App.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `IsometricKahvehaneCanvas.tsx`, `YeraltiKahvehaneMap.tsx`, `App.tsx`.
+  - **Bağımlılıklar:** `C2`, `E2`.
+  - **Performans etkisi:** Düşük — tek Canvas içinde 1 ek radial gradient (`low` kalite modunda sabit).
+  - **Kabul kriterleri:** Mevcut tıklama, Çırak koşusu ve ısı haritası bozulmaz; volatilite/likidasyon durumlarında oda ışığı veri okunabilirliğini bozmadan tepki verir; mobil ≥ 28fps.
+  - **Test yöntemi:** Canlı Playwright masaüstü/mobil sahne kontrolü + düşük güç modu doğrulaması.
   - **Öncelik:** `P0`
 
-- [ ] **B3 — Fitil Avı & Mahalle Kupası: Oyunlaştırılmış Aksiyon Arenası ve Sonuç Sahneleri**
-  - **Mevcut durum:** `FitilAvi.tsx` ve `MahalleKupasi.tsx` tamamen metin/buton kartlarından oluşuyor; hiç görsel, mikro-grafik veya karakter tepkisi yok.
-  - **Tespit edilen eksiklik:** Rekabet ve gerilim atmosferi görsel olarak yansıtılmıyor; tur kazanıldığında/kaybedildiğinde heyecan verici bir sonuç sahnesi ve karakter tepkisi yok.
-  - **İstenen sonuç:** (1) Özel `arena-backdrop.webp` arka planlı canlı 10sn fiyat fitil sparkline + giriş fiyatı eşik çizgisi + son 3 saniye kalp atışı gerilim çubuğu, (2) Tur bitiminde 2.5sn'lik animasyonlu Zafer/Yenilgi sonuç sahnesi (`wick-win-emblem.webp` / `wick-loss-emblem.webp` + Fitilci Mehmet zafer portresi veya Selo Roket kayıp tepkisi + AI ses senkronu), (3) `MahalleKupasi` başlığında özel `mahalle-kupasi-trophy.webp` kupa amblemi ve liderlik podyumu vurgusu.
-  - **Önerilen görsel/teknik çözüm:** `FitilAvi.tsx` içinde gerçek `ticks` geçmişini tutan 25 noktalı canlı SVG Fitil Sparkline + `FitilResultOverlay` bileşeni (tüm mevcut gerçek veri / kopukluk / soğuma kurallarına dokunmadan).
+- [ ] **B3 — `TraderIntelligenceDashboard` & `TraderRoster`: Görsel Podyum Hiyerarşisi ve Sonsuz Neon Temizliği**
+  - **Mevcut durum:** `TraderIntelligenceDashboard.tsx` (750L) güçlü quant analitiği sunuyor ancak görsel hiyerarşisi düz kart/tablo ağırlıklı; `TraderRoster.tsx` (476L) içinde `fx-xray-scan`, `fx-bollinger-aura` ve `fx-rocket-flame` sonsuz döngülü çalışıyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** 1./2./3. sıradaki trader'lar ile son sıradaki batık trader arasındaki dramatik rekabet görsel hiyerarşiye yeterince yansımıyor; `TraderRoster`'daki 3 sonsuz animasyon dikkat dağıtıyor ve GPU tüketiyor.
+  - **İstenen sonuç:** (1) `TraderIntelligenceDashboard` üstünde 1./2./3. Mahalle Podyumu (altın/gümüş/bronz vurgu + büyük `CharacterAvatar` + `AnimatedNumber` net değer/PF sayacı + strateji özeti), (2) `TraderRoster`'daki sonsuz `fx-*` sınıflarının yalnızca pozisyon açılışı/PnL yön değişiminde 1.2sn tetiklenen veri-odaklı vurguya dönüştürülmesi ve canlı bakiyelerde `AnimatedNumber` kullanımı.
+  - **Önerilen görsel/teknik çözüm:** `TraderIntelligenceDashboard.tsx` üstüne kompakt `LeaderboardPodium` bileşeni ekle; `TraderRoster.tsx` sonsuz sınıflarını tek seferlik `transition` / olay-tetikli sınıflara çevir.
+  - **İlgili mevcut dosyalar:** `src/frontend/components/TraderIntelligenceDashboard.tsx`, `src/frontend/components/TraderRoster.tsx`, `src/frontend/index.css`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `TraderIntelligenceDashboard.tsx`, `TraderRoster.tsx`, `index.css`.
+  - **Bağımlılıklar:** `C1`.
+  - **Performans etkisi:** Pozitif — sürekli çalışan 3+ GPU katman animasyonu kaldırılır.
+  - **Kabul kriterleri:** Tüm mevcut filtreler, Drawdown/PF/Karar Matrisi verileri eksiksiz korunur; `TraderRoster`'da sürekli sonsuz parlama kalmaz; 390px mobilde podyum kırılmadan dizilir.
+  - **Test yöntemi:** `tsc`, build + Playwright Masaüstü & Mobil Traderlar sekmesi görsel kontrolü.
+  - **Öncelik:** `P1`
+
+- [ ] **B4 — Fitil Avı & Mahalle Kupası: Canlı Karakter Tepkileri & Sinematik Zafer/Yenilgi Sonuç Sahnesi**
+  - **Mevcut durum:** `FitilAvi.tsx` (717L) ve `MahalleKupasi.tsx` (540L) arena arka planı, sparkline ve kupa görseline sahip ancak **sıfır `CharacterAvatar`** içeriyor ve tur sonu dramatik sonuç katmanı yok (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** 10 saniyelik gerilim anında Fitilci Mehmet veya Selo Roket'in canlı yüz ifadesi/yorum tepkisi yok; kazanma/kaybetme sonucu sıradan küçük bir kutu içinde geçip gidiyor.
+  - **İstenen sonuç:** (1) Aktif turda Fitilci Mehmet'in köşe `CharacterAvatar` canlı gerilim/zafer/yenilgi tepkisi, (2) Tur bitiminde 2.5sn'lik kapatılabilir `FitilResultOverlay` (kazanınca `wick-win-emblem.webp` + `mehmet_profit.webp` + seri rozeti + AI ses; kaybedince `wick-loss-emblem.webp` + `selo_liquidated.webp` + AI ses), (3) `MahalleKupasi` #1 lider satırında `mahalle-kupasi-trophy.webp` + yumuşak sıralama animasyonu (`layout`).
+  - **Önerilen görsel/teknik çözüm:** `FitilResultOverlay.tsx` bileşeni (`AnimatePresence`) oluştur; `FitilAvi.tsx` ve `MahalleKupasi.tsx` içine mevcut gerçek veri / kopukluk / soğuma kurallarını bozmadan bağla.
   - **İlgili mevcut dosyalar:** `src/frontend/components/FitilAvi.tsx`, `src/frontend/components/MahalleKupasi.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `FitilAvi.tsx`, `MahalleKupasi.tsx`; Oluştur: `src/frontend/components/FitilResultOverlay.tsx`.
-  - **Bağımlılıklar:** `F4` (Fitil/Kupa görselleri), `F2` (duygu portreleri), `D2` (AI ses).
-  - **Performans etkisi:** Düşük — saf SVG sparkline + Framer Motion sonuç kartı.
-  - **Kabul kriterleri:** Mevcut `test_tur1_rules.py` ve `test_tur2_rules.py` kuralları %100 korunur; kopuk bağlantı/eski fiyat kilidi çalışır; her 10sn turda canlı fiyat çizgisi akar ve sonuç sahnesi net görünür.
-  - **Test yöntemi:** Canlı 10sn tur oynama testi + soğuma testi + `pytest tests/test_tur1_rules.py tests/test_tur2_rules.py`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/components/FitilResultOverlay.tsx`; Güncelle: `FitilAvi.tsx`, `MahalleKupasi.tsx`.
+  - **Bağımlılıklar:** `C1`, `D1`.
+  - **Performans etkisi:** Düşük — yalnızca tur bitiminde 2.5sn render edilir.
+  - **Kabul kriterleri:** `test_tur1_rules.py` ve `test_tur2_rules.py` kuralları %100 korunur; kopuk bağlantı/bayat fiyat iptali bozulmaz; sonuç katmanı mobilde ekranı kilitlemez.
+  - **Test yöntemi:** `pytest tests/test_tur1_rules.py tests/test_tur2_rules.py` + Playwright Fitil sekmesi testi.
   - **Öncelik:** `P1`
 
-- [ ] **B4 — Senet Bölümü: Canlı Sayaçlar, Fiziksel Senet Kesme Modalı & Tahsilat Sahnesi**
-  - **Mevcut durum:** `DebtNetworkGraph.tsx`, `EconomicSimulationSuite.tsx`, `WantedLedgerCards.tsx`, `DebtEndurancePanel.tsx`, `LoanModal.tsx` ve `DebtLedger.tsx` fonksiyonel ama `LoanModal` düz `<select>` formundan ibaret; `DebtEndurancePanel` düz metin; tahsilat/faiz artışı anında tatmin edici görsel mühür/sayaç tepkisi yok.
-  - **Tespit edilen eksiklik:** Borç baskısı ve tahsilat atmosferi yeterince hissedilmiyor.
-  - **İstenen sonuç:** (1) `LoanModal.tsx`'in görsel borçlu portre seçicisi + eskitilmiş dijital senet önizlemesi + `"SENEDİ İMZALAT"` tıklandığında kırmızı balmumu mühür (`senet-wax-seal.webp`) basma animasyonu ile yenilenmesi, (2) `DebtEndurancePanel.tsx` & `WantedLedgerCards.tsx` içinde animasyonlu bileşik faiz/borç dijital sayaç (`AnimatedNumber`) ve vade baskısına göre renk/portre geçişi, (3) `DebtNetworkGraph.tsx` içine seçili borçlu için duygu portreli ekonomik baskı kartı ve tahsilat anında kasaya altın akışı vurgusu.
-  - **Önerilen görsel/teknik çözüm:** `AnimatedNumber.tsx` (tabular-nums yumuşak sayısal geçiş) + `LoanModal.tsx` görsel yenileme + `DebtNetworkGraph.tsx` & `WantedLedgerCards.tsx` mühür/doku katmanı.
-  - **İlgili mevcut dosyalar:** `LoanModal.tsx`, `DebtEndurancePanel.tsx`, `WantedLedgerCards.tsx`, `DebtNetworkGraph.tsx`, `DebtLedger.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/components/AnimatedNumber.tsx`; Güncelle: `LoanModal.tsx`, `DebtEndurancePanel.tsx`, `WantedLedgerCards.tsx`, `DebtNetworkGraph.tsx`.
-  - **Bağımlılıklar:** `F5` (`senet-wax-seal.webp`, `wanted-stamp.webp`), `F1` (`senet-desk-texture.webp`).
+- [ ] **B5 — Senet Bölümü: Canlı Mühür Damgalama Sahnesi, `DebtLedger` Görsel Yenilemesi & Borç Ağı Baskı Kartı**
+  - **Mevcut durum:** `LoanModal.tsx` (213L), `WantedLedgerCards.tsx` (254L), `DebtEndurancePanel.tsx` (248L) ve `DebtNetworkGraph.tsx` (424L) güncellendi ancak `LoanModal` onayında mühür basma sahne animasyonu yok ve `DebtLedger.tsx` (278L) hâlâ görsel kimliği zayıf düz tablo (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Senet imzalatma ve tahsilat anlarının taktiksel/dramatik tatmini eksik; `DebtLedger` satırlarında borçlu portresi ve vade baskısı görsel dili yok.
+  - **İstenen sonuç:** (1) `LoanModal` "MÜHÜRLE & İMZALAT" tıklandığında `senet-wax-seal.webp` 350ms damga darbesi + ses/titreşim + yumuşak kapanış, (2) `DebtLedger.tsx` satırlarında `CharacterAvatar`, vade baskı çubuğu ve `AnimatedNumber` kalan borç tutarı, (3) `DebtNetworkGraph.tsx` üzerinde seçili borçlu düğümü için canlı ekonomik baskı + faiz yakım hızı mini kartı.
+  - **Önerilen görsel/teknik çözüm:** `LoanModal.tsx` içine `stamping` mikro-durumu (`framer-motion` scale `2.2 → 1.0` + rotation), `DebtLedger.tsx` içine `CharacterAvatar` & `AnimatedNumber`, `DebtNetworkGraph.tsx` yan/alt baskı kartı.
+  - **İlgili mevcut dosyalar:** `LoanModal.tsx`, `DebtLedger.tsx`, `DebtNetworkGraph.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `LoanModal.tsx`, `DebtLedger.tsx`, `DebtNetworkGraph.tsx`.
+  - **Bağımlılıklar:** `C1`, `E3`.
   - **Performans etkisi:** Düşük.
-  - **Kabul kriterleri:** Mevcut tüm borç/faiz/çırak/tahsilat komutları Supabase kuyruğuna eksiksiz düşer; `LoanModal` mobilde BottomSheet içinde kaydırmasız/temiz kullanılır.
-  - **Test yöntemi:** `LoanModal` üzerinden gerçek komut gönderim kontrolü + `pytest tests/test_faz1.py tests/test_faz2.py`.
-  - **Öncelik:** `P1`
+  - **Kabul kriterleri:** Tüm Supabase borç/tahsilat/çırak komutları eksiksiz çalışır; `pytest tests/test_faz1.py tests/test_faz2.py` geçer; mobilde tablo yatay taşma yapmaz.
+  - **Test yöntemi:** `pytest` + Playwright Senetler sekmesi & LoanModal E2E testi.
+  - **Öncelik:** `P2`
 
-- [ ] **B5 — Tekrar / Replay Bölümü: Sinematik Forensics HUD & Olay Anı Karakter Tepkileri**
-  - **Mevcut durum:** `CandleReplay.tsx` 24 saatlik tam gün oluşturma, senkron olay/işlem/likidasyon noktaları, OI/Funding ve `-5/+5` Forensics kartını çalıştırıyor ancak görsel olarak ham bir SVG oynatıcı.
-  - **Tespit edilen eksiklik:** Oynatma sırasında likidasyon veya büyük işlem anına gelindiğinde görsel darbe/vurgusu ve etkilenen karakterin canlı tepki portresi/sözü görünmüyor.
-  - **İstenen sonuç:** Özel arşiv/forensics atmosferi (`replay-archive-bg.webp`), zaman çizelgesi üzerinde görsel olay önizleme etiketleri, imleç bir trader işlemine veya likidasyon anına geldiğinde yan kartta ilgili trader'ın duygu portresi + işlem hikayesi + opsiyonel sesli anlatımı ve likidasyon anında kontrollü kırmızı şok halkası.
-  - **Önerilen görsel/teknik çözüm:** `CandleReplay.tsx` içine `ReplayCharacterReactionCard` yan/alt modülü + SVG üzerinde aktif olay halkası animasyonu eklenir (mevcut `evaluateReplayCandle` motoru değişmez).
-  - **İlgili mevcut dosyalar:** `src/frontend/components/CandleReplay.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `src/frontend/components/CandleReplay.tsx`.
-  - **Bağımlılıklar:** `F1` (`replay-archive-bg.webp`), `F2` (duygu portreleri).
+- [ ] **B6 — Tekrar (`CandleReplay`): Sinematik Likidasyon Darbe Halkası & Olay Anı Karakter Tepki Paneli**
+  - **Mevcut durum:** `CandleReplay.tsx` (1093L) gerçek 24s mum oynatma, OI/Funding, Forensics kartı, `replay-archive-bg.webp` ve `CharacterAvatar` barındırıyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Oynatma imleci geçmiş bir likidasyondan veya kritik işlem mumundan geçerken grafikte sinematik görsel darbe oluşmuyor; etkilenen karakterin canlı duygu portresi + kısa hikâye/sesli tepkisi senkron gösterilmiyor.
+  - **İstenen sonuç:** Oynatma sırasında likidasyon/giriş/çıkış noktasına gelindiğinde: (1) SVG üzerinde 600ms genişleyen şok halkası, (2) `ReplayCharacterReactionCard` içinde ilgili trader'ın duygu portresi (`profit`/`liquidated`/`fear`), işlem sonucu (`AnimatedNumber`) ve opsiyonel AI ses yorumu, (3) Zaman çizelgesi üzerinde görsel olay işaretçileri.
+  - **Önerilen görsel/teknik çözüm:** `CandleReplay.tsx` içine `ReplayCharacterReactionCard` alt bileşeni + aktif olay SVG `<circle>` darbe animasyonu (mevcut `evaluateReplayCandle` hesaplamasına dokunmadan).
+  - **İlgili mevcut dosyalar:** `src/frontend/components/CandleReplay.tsx`, `src/frontend/utils/candleReplay.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `CandleReplay.tsx`.
+  - **Bağımlılıklar:** `C1`, `D1`.
   - **Performans etkisi:** Düşük.
-  - **Kabul kriterleri:** 1x/2x/4x/8x hız kontrolü, `< Olay`/`Olay >` atlama, 24s gün oluşturma ve sanal pozisyon simülatörü eksiksiz çalışmaya devam eder; olay anında doğru trader portresi & özeti görünür.
-  - **Test yöntemi:** Replay oynatma & olay atlama kontrolü + `pytest tests/test_tur3_replay.py`.
+  - **Kabul kriterleri:** `1x/2x/4x/8x`, `< Olay` / `Olay >`, 24s gün oluşturma ve sanal pozisyon testi bozulmaz; `test_tur3_replay.py` %100 geçer.
+  - **Test yöntemi:** `pytest tests/test_tur3_replay.py` + Playwright Tekrar sekmesi oynatma testi.
   - **Öncelik:** `P2`
 
 ---
 
-### FAZ C — Living Characters (Yaşayan Karakterler, Duygular ve Lip-Sync)
+### FAZ C — Living Characters (Yaşayan Karakterler, Gerçek Lip-Sync ve Etkileşim)
 
-- [ ] **C1 — Karakter Durum Makinesi & Çoklu Duygu Portre Sistemi (`idle` / `profit` / `fear` / `tilt` / `liquidated` / `talking`)**
-  - **Mevcut durum:** `avatars.ts` yalnızca 2 durum biliyor (`normal` ve `fear`). Kârda zafer, tilt/öfke, likidasyon şoku veya konuşma hali görsel olarak ayırt edilemiyor.
-  - **Tespit edilen eksiklik:** Karakterler finansal olaylara zengin yüz ifadeleriyle tepki veremiyor.
-  - **İstenen sonuç:** Canlı PnL, mood, fear sayacı, son likidasyon ve aktif konuşma durumundan deterministik olarak 6 görsel durumu hesaplayan `resolveTraderExpression()` motoru ve bütün ekranlarda anında yansıyan portre geçişleri.
-  - **Önerilen görsel/teknik çözüm:** `avatars.ts` içine deterministik öncelik sırası (`talking` > `liquidated` > `fear` > `tilt` > `profit` > `idle`) + `CharacterAvatar.tsx` yeniden kullanılabilir bileşeni (yumuşak crossfade + duygu çerçevesi + opsiyonel konuşma göstergesi).
-  - **İlgili mevcut dosyalar:** `src/frontend/utils/avatars.ts`, `TraderRoster.tsx`, `IsometricKahvehaneCanvas.tsx`, `WantedLedgerCards.tsx`, `LiveQuotesTicker.tsx`, `NotificationFeed.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/components/CharacterAvatar.tsx`; Güncelle: `src/frontend/utils/avatars.ts` ve portre gösteren bileşenler.
-  - **Bağımlılıklar:** `F2` (24 yeni duygu/konuşma portresi).
-  - **Performans etkisi:** Düşük — 256×256 WebP önbellekli görseller.
-  - **Kabul kriterleri:** Kâr/zarar/tilt/korku/likidasyon durumlarında ilgili karakterin yüz ifadesi otomatik değişir; görsel yüklenemezse normal portreye sorunsuz düşer (`onError` fallback).
-  - **Test yöntemi:** `resolveTraderExpression` için birim test + canlı state geçiş kontrolü.
+- [ ] **C1 — `IsometricKahvehaneCanvas` Duygu Portresi Senkronu + Tefeci/Çırak Duygu Varyasyonları**
+  - **Mevcut durum:** `IsometricKahvehaneCanvas.tsx:168` hâlâ `img.src = /avatars/${key}.webp` ile yalnızca temel yüz ifadesini yüklüyor; `public/avatars/` içinde 5 trader'ın 4'er ifadesi varken `tefeci.webp` ve `cirak.webp` tek statik portreye sahip (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** 2.5D Kahvehane masasında likide olan, korkuya giren veya büyük kâr yazan trader'lar yüz ifadesini değiştirmiyor; Tefeci Reis balina/tahsilat anında hep aynı yüzle duruyor.
+  - **İstenen sonuç:** 2.5D masadaki tüm 5 trader + Tefeci Reis + Çırak'ın canlı duygu durumuna (`idle`/`fear`/`profit`/`liquidated`/`tilt`/`angry`) göre Canvas üzerinde anında portre değiştirmesi ve `avatars.ts` tek kaynağı üzerinden yönetilmesi.
+  - **Önerilen görsel/teknik çözüm:** `IsometricKahvehaneCanvas.tsx` içindeki görsel önbelleğini `avatars.ts` (`getTraderAvatarSrc`) tabanlı çok-ifadeli haritaya (`avatarCache[traderId][expression]`) yükselt; `tefeci` ve `cirak` yeni duygu portrelerini `avatars.ts` içine bağla.
+  - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`, `src/frontend/utils/avatars.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `IsometricKahvehaneCanvas.tsx`, `avatars.ts`.
+  - **Bağımlılıklar:** `F2` (Tefeci, Çırak ve `*_tilt.webp` portreleri).
+  - **Performans etkisi:** Düşük — `256×256` WebP önbellekli görseller, eksik ifade anında temel portreye düşer.
+  - **Kabul kriterleri:** Uygulamada `avatars.ts` dışında hardcoded `/avatars/` yolu kalmaz (`CharacterAvatar` onError fallback hariç); fear/profit/liquidated anında 2.5D masadaki yüz anında değişir.
+  - **Test yöntemi:** `grep -rn "/avatars/" src/frontend/` denetimi + Playwright 2.5D masa testi.
   - **Öncelik:** `P0`
 
-- [ ] **C2 — Gerçek Zamanlı Ses-Ağız Senkronizasyonu (Lip-Sync) & Konuşan Karakter Sahne Vurgusu**
-  - **Mevcut durum:** Konuşma başladığında ekranda hiçbir karakterin ağzı hareket etmiyor, ses dalgası çıkmıyor ve kimin konuştuğu görsel olarak vurgulanmıyor (yalnızca `IsometricKahvehaneCanvas` tıklamada alt kutu açıyor).
-  - **Tespit edilen eksiklik:** Kullanıcının özellikle vurguladığı **doğal ağız senkronizasyonu** ve konuşan karakterin canlı vurgusu tamamen `EKSİK`.
-  - **İstenen sonuç:** Bir karakter konuştuğunda: (1) Web Audio `AnalyserNode` (AI ses dosyaları için) veya kelime-sınır tahmini (`onboundary` yedek) üzerinden anlık ses genliği (`0..1`) üretilir, (2) `CharacterAvatar` ve `IsometricKahvehaneCanvas` üzerinde kapalı/yarı-açık/açık ağız karesi + canlı mini ses dalgası çubukları gerçek zamanlı senkronize edilir, (3) Ekran köşesinde tıklanabilir/susturulabilir **Canlı Konuşan Karakter HUD'u** (`ActiveSpeakerHud`) belirir.
-  - **Önerilen görsel/teknik çözüm:** `voiceBus.ts` (aktif konuşmacı, metin, duygu, `amplitude` `0..1` akışı) + `ActiveSpeakerHud.tsx` (portre, lip-sync katmanı, canlı 7-çubuklu ses dalgası, tek tıkla "Sustur / Atla" butonu) + `IsometricKahvehaneCanvas` içinde konuşan koltuğa spot ışığı & konuşma balonu.
-  - **İlgili mevcut dosyalar:** `src/frontend/utils/tts.ts`, `src/frontend/components/IsometricKahvehaneCanvas.tsx`, `src/frontend/components/LiveQuotesTicker.tsx`, `src/frontend/App.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/utils/voiceBus.ts`, `src/frontend/components/ActiveSpeakerHud.tsx`; Güncelle: `CharacterAvatar.tsx`, `IsometricKahvehaneCanvas.tsx`, `App.tsx`.
-  - **Bağımlılıklar:** `D2` (Web Audio tabanlı yeni ses motoru), `C1`, `F2` (`*_talk.webp` kareleri).
-  - **Performans etkisi:** Düşük — `AnalyserNode` FFT size 128 yalnızca ses oynarken okunur, sessizken 0 CPU.
-  - **Kabul kriterleri:** Ses genliği arttığında ağız karesi ve ses dalgası anlık tepki verir; ses bittiğinde 150ms içinde ağzı kapanır; "Sustur" tıklandığında hem ses hem animasyon anında durur.
-  - **Test yöntemi:** Her 6 karakter için ses testi + `prefers-reduced-motion` altında sadeleştirilmiş dalga kontrolü.
+- [ ] **C2 — Gerçek Ağız Hareketli Lip-Sync Motoru (3-Kare Viseme/Ağız Geçişi + Zaman-Damgası Desteği)**
+  - **Mevcut durum:** `CharacterAvatar.tsx:41–50` konuşma sırasında yalnızca portreyi `scale(1..1.045)` büyütüp altta 3 sarı çubuk gösteriyor; gerçek ağız karesi geçişi yok (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Kullanıcının özellikle vurguladığı **gerçekçi ağız senkronizasyonu (lip-sync)** şu an görsel olarak yalnızca ses çubuğu/halkası düzeyinde.
+  - **İstenen sonuç:** Bir karakter konuştuğunda: (1) Web Audio `AnalyserNode` konuşma frekans bandı (300Hz–3400Hz insan sesi formant enerjisi) veya ElevenLabs `/with-timestamps` / Azure Viseme zaman damgaları `voiceBus` üzerinden 3 keskin ağız karesine (`closed` < 0.08, `half` 0.08–0.32, `open` > 0.32, 65ms debounce + doğal kapanma) dönüştürülür, (2) `CharacterAvatar`, `ActiveSpeakerHud` ve `IsometricKahvehaneCanvas` aynı karakterin `*_talk_half.webp` / `*_talk_open.webp` yüz karelerini milisaniye gecikmesiz geçişle çizer!
+  - **Önerilen görsel/teknik çözüm:** `voiceBus.ts` içine `mouthState: "closed" | "half" | "open"` yayını ekle; `voiceOrchestrator.ts` `AnalyserNode` frekans kutularından 300–3400Hz konuşma bandı ağırlıklı enerji + opsiyonel alignment timestamp okuyucu ekle; `CharacterAvatar.tsx` ve `IsometricKahvehaneCanvas.tsx` konuşma anında 3 kareyi sıfır titremeyle (`preload` + aynı yüz hizalaması) değiştir.
+  - **İlgili mevcut dosyalar:** `src/frontend/utils/voiceBus.ts`, `src/frontend/utils/voiceOrchestrator.ts`, `src/frontend/components/CharacterAvatar.tsx`, `src/frontend/components/ActiveSpeakerHud.tsx`, `src/frontend/components/IsometricKahvehaneCanvas.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: bu 5 dosya.
+  - **Bağımlılıklar:** `F2` (6 karakter için yüz-hizalı `*_talk_half.webp` & `*_talk_open.webp` kareleri).
+  - **Performans etkisi:** Düşük — sessizken 0 CPU; konuşma anında önceden decode edilmiş `HTMLImageElement` değişimi (~0.1ms).
+  - **Kabul kriterleri:** Konuşma boyunca ağız kareleri ses ritmiyle doğal açılıp kapanır; sessizlikte 120ms içinde tam kapanır; kare geçişinde yüz pozisyonu kaymaz (`0px` jitter); `reduced-motion` modunda statik konuşma rozeti + dalga görünür.
+  - **Test yöntemi:** 6 karakter ses önizlemesinde kare geçiş gözlemi + `voiceBus` ağız eşik birim testi.
   - **Öncelik:** `P0`
 
-- [ ] **C3 — Kahvehane İçi Canlı Karakter Idle Davranışları & Karakterler Arası Etkileşimler**
-  - **Mevcut durum:** `IsometricKahvehaneCanvas.tsx` portreleri koltuklarda sabit daireler olarak çiziyor; yalnızca Çırak yürüyüşü ve tahsilat para küreleri hareketli.
-  - **Tespit edilen eksiklik:** Idle nefes alma, kâr/zarar tepkisi (masaya yumruk / koltuktan zıplama / baş sallama), likidasyon anında duman/sandalye sarsıntısı ve karakterler arası görsel etkileşim (örn. Selo likide olunca Madam Sevil'in soğukkanlı yorum balonu veya Tefeci'nin bakış hattı) yok.
-  - **İstenen sonuç:** Kahvehane sahnesindeki 5 karakterin ve Tefeci Reis'in canlı piyasa verisine göre organik hareketler, tepki baloncukları ve etkileşim çizgileri sergilemesi.
-  - **Önerilen görsel/teknik çözüm:** `IsometricKahvehaneCanvas.tsx` koltuk nesnelerine hafif faz-kaymalı idle nefes (`scaleY` ±2% + hafif dikey bob), olay tetikli reaksiyon animasyonu (0.8s zıplama / sarsıntı / duman halkası) ve iki koltuk arası kısa etkileşim yayı eklenir.
-  - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `src/frontend/components/IsometricKahvehaneCanvas.tsx`.
-  - **Bağımlılıklar:** `B2`, `C1`, `C2`.
-  - **Performans etkisi:** Düşük — mevcut tek Canvas `render()` döngüsü içinde hesaplanır, ekstra DOM düğümü oluşturmaz.
-  - **Kabul kriterleri:** Hiçbir olay yokken bile karakterler hafif nefes/yaşam belirtisi gösterir; likidasyon/büyük kâr anında yalnızca ilgili karakter belirgin reaksiyon verir; düşük donanım modunda idle hareketi durdurulur.
-  - **Test yöntemi:** Canlı sahne gözlemi + Chrome DevTools Performance CPU/FPS kaydı (`DOĞRULANMALI` canlı cihazda).
-  - **Öncelik:** `P1`
-
----
-
-### FAZ D — AI Voice Revolution (Yapay Zekâ Seslendirme Sistemi)
-
-- [ ] **D1 — 6 Karakter Türkçe AI Ses Seçimi, Karşılaştırma & Ajan Tarafından Statik Ses Bankası Üretimi**
-  - **Mevcut durum:** `src/frontend/utils/streetDialogue.ts` 53 kaliteli Türkçe sokak repliği içeriyor ancak bunların hiçbiri gerçek AI ses dosyası olarak üretilmemiş; tümü tarayıcı `SpeechSynthesis` ile okunuyor.
-  - **Tespit edilen eksiklik:** Doğal, karakterine özgü, duygulu Türkçe AI seslendirme yok; ElevenLabs / Google Chirp 3 HD / OpenAI gerçek Türkçe karakter kıyaslaması yapılmamış.
-  - **İstenen sonuç:** 6 karakter (Selo, Mehmet, Nuri, Kemal, Sevil, Tefeci) için birbirinden kesinlikle ayırt edilen, doğal Türkçe konuşan AI ses kimliklerinin belirlenmesi ve tüm `STREET_BANKS` + açılış/tanıtım repliklerinin statik AI ses bankası (`public/audio/voices/`) + manifest (`voiceManifest.json`) olarak üretilmesi.
-  - **Önerilen görsel/teknik çözüm:** (1) Ajanın yerleşik ses üretim araçları (`add_voice` ile 6 benzersiz `tr` sesi audition + `generate_speech` ile replik seti üretimi, MP3 64kbps mono sıkıştırma) ile sıfır çalışma maliyetli Katman 0 AI ses bankasını oluştur, (2) Paralel olarak ElevenLabs (`eleven_flash_v2_5`/`v3`) ve Google Cloud `Chirp 3: HD` (`tr-TR`) üzerinde aynı 6 replikle A/B dinleme raporu hazırla (OpenAI `gpt-4o-mini-tts` 6 Ocak 2027 kapanış riski nedeniyle dinamik ana sağlayıcı olarak seçilmez).
-  - **İlgili mevcut dosyalar:** `src/frontend/utils/streetDialogue.ts`, `src/frontend/utils/tts.ts`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/audio/voices/{selo,mehmet,nuri,kemal,sevil,tefeci}/*.mp3`, `src/frontend/utils/voiceManifest.ts`.
-  - **Bağımlılıklar:** Kullanıcı ses seçimi onayı (`add_voice` audition).
-  - **Performans etkisi:** Çok olumlu — talep anında (lazy) yüklenen ~25 KB MP3 dosyaları; ilk sayfa yüküne **0 KB** ekler.
-  - **Kabul kriterleri:** 6 karakterin her biri farklı gerçek AI sesine sahip; tüm 8 `StreetEventKind` bankası + HeroGate açılışı AI sesle çalar; tek bir dosya 45 KB'ı geçmez.
-  - **Test yöntemi:** Her karakterden en az 2 olay repliği dinleme testi + manifest bütünlük doğrulama scripti.
-  - **Öncelik:** `P0`
-
-- [ ] **D2 — Sağlayıcı-Bağımsız `VoiceOrchestrator`, Öncelikli Kuyruk & Web Audio Oynatma Motoru**
-  - **Mevcut durum:** `src/frontend/utils/tts.ts` doğrudan `window.speechSynthesis.cancel()` / `speak()` çağırıyor; kuyruk, öncelik, spam kısıtlama, önbellek ve yaşam döngüsü olayı yok.
-  - **Tespit edilen eksiklik:** Dinamik/statik AI ses oynatma, sağlayıcı değiştirilebilirliği, öncelikli kesme politikası ve lip-sync genlik yayını yok.
-  - **İstenen sonuç:** `TtsProviderAdapter` arayüzü etrafında çalışan merkezi `VoiceOrchestrator`:
-    - **Adaptör Zinciri:** `StaticBankAdapter` (Katman 0) → `DynamicEdgeTtsAdapter` (Katman 1, SHA-256 cache'li) → `WebSpeechFallbackAdapter` (Katman 2, yalnızca çevrimdışı/hata yedeği).
-    - **Öncelik Seviyeleri:** `P0_CRITICAL` (Balina `$1M+`, Likidasyon — mevcut düşük öncelikli konuşmayı yumuşak fade-out ile keser) > `P1_ACTION` (Kullanıcı komutu: Çırak, Tahsilat, Fitil sonucu) > `P2_AMBIENT` (Periyodik piyasa/momentum sözü — mevcut konuşmayı asla kesmez, kuyruk doluysa düşer).
-    - **Anti-Spam & Cooldown:** Global min 4sn bekleme (`P0` hariç), aynı olay türü için 15sn, aynı metin için 60sn tekrar engeli.
-    - **Web Audio Pipeline:** `AudioContext` + `GainNode` (ayrı AI ses düzeyi) + `AnalyserNode` (lip-sync RMS genlik yayını) + tek tıkla `stopCurrent()` / `clearQueue()`.
-  - **Önerilen görsel/teknik çözüm:** Mevcut `speakAs` ve `speakStreetEvent` dış API imzaları geriye dönük uyumlu tutulup iç motor `VoiceOrchestrator` üzerine geçirilir (`App.tsx` ve diğer 5 bileşende kırılma sıfır olur).
-  - **İlgili mevcut dosyalar:** `src/frontend/utils/tts.ts`, `src/frontend/utils/sfx.ts`, `src/frontend/App.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/utils/voiceOrchestrator.ts`, `src/frontend/utils/ttsAdapters.ts`; Güncelle: `src/frontend/utils/tts.ts`, `src/frontend/App.tsx` (tekrarlanan 3 Çırak cümlesi + olay öncelik etiketleri).
-  - **Bağımlılıklar:** `D1`, `C2` (`voiceBus.ts`).
-  - **Performans etkisi:** Düşük — `AudioBuffer` LRU max 30 klip, kullanılmayan buffer'lar serbest bırakılır.
-  - **Kabul kriterleri:** Balina olayı piyasa fısıltısını yumuşak keser; piyasa fısıltısı balina anonsunu kesemez; çevrimdışı simülasyonda Web Speech fallback hatasız devreye girer; iOS/Android ses kilidi ilk dokunuşta açılır.
-  - **Test yöntemi:** Kuyruk/öncelik/cooldown deterministik birim testleri + manuel ses kesme & offline fallback testi.
-  - **Öncelik:** `P0`
-
-- [ ] **D3 — Dinamik Metinler İçin Backend TTS Proxy & SHA-256 Önbellek Katmanı (`tefeci-worker/tts`)**
-  - **Mevcut durum:** `supabase/functions/tefeci-worker/index.ts` yalnızca `/health`, `/candles` ve simülasyon tick'i sunuyor; dinamik AI TTS proxy yok (API anahtarları asla frontend'e konulamaz).
-  - **Tespit edilen eksiklik:** Canlı fiyat/tutar içeren dinamik cümleler için güvenli sunucu-taraflı TTS sentezi ve kalıcı önbellekleme yok.
-  - **İstenen sonuç:** `POST /tts` (`{ speaker, text, emotion }`) endpoint'i: metin+karakter+duygu SHA-256 hash'i ile önce Supabase Storage `tts-cache` kovasına bakar; varsa doğrudan önbellekli ses URL'sini döner (`0` API çağrısı), yoksa konfigüre edilmiş sağlayıcıyı (`elevenlabs` veya `google_chirp3`) çağırıp kovaya kaydeder. Günlük karakter bütçe koruması (rate limit + cap) içerir.
-  - **Önerilen görsel/teknik çözüm:** `tefeci-worker` içine modüler sağlayıcı adapter fonksiyonları + Supabase Storage cache + günlük harcama/karakter tavanı koruyucusu (API anahtarı yalnızca Supabase Edge Secret olarak, kullanıcı sağladığında etkinleşir; secret yoksa otomatik Katman 0/2'ye düşer).
-  - **İlgili mevcut dosyalar:** `supabase/functions/tefeci-worker/index.ts`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `supabase/functions/tefeci-worker/index.ts`; Oluştur: `supabase/functions/tefeci-worker/ttsProvider.ts`.
-  - **Bağımlılıklar:** `D2`, kullanıcının seçeceği dinamik sağlayıcı API anahtarı (opsiyonel — anahtarsız Katman 0 statik AI ses bankası tam çalışır).
-  - **Performans etkisi:** Önbellek hit'inde `<120ms`; miss'te streaming/ilk byte `<500ms`.
-  - **Kabul kriterleri:** Aynı dinamik metin ikinci kez istendiğinde harici TTS API'ye 0 istek gider; secret tanımlı değilse 503 yerine temiz fallback sinyali döner; API anahtarı hiçbir zaman client bundle'a sızmaz.
-  - **Test yöntemi:** Cache hit/miss & rate-limit testi + secret sızıntı taraması.
-  - **Öncelik:** `P1`
-
-- [ ] **D4 — Karakter Ses Önizleme & Karşılaştırma Paneli (`VoiceStudioDrawer`)**
-  - **Mevcut durum:** Kullanıcı karakter seslerini dinleyip karşılaştıramıyor; ses/SFX ayrı seviye ayarı yok.
-  - **Tespit edilen eksiklik:** Seslendirme deneyiminin keşfedilebilirliği ve kullanıcı kontrolü eksik.
-  - **İstenen sonuç:** `AudioVisualSettingsSheet` içinde 6 karakterin portresi, kişilik etiketi, canlı duygu seçicisi (`Kâr` / `Likidasyon` / `Baskı`), "Dinle" önizleme butonu, canlı ses dalgası ve ayrı **AI Ses / SFX / Otomatik Anons Yoğunluğu** (Sadece Kritik · Dengeli · Tam Sohbet) kontrolleri.
-  - **Önerilen görsel/teknik çözüm:** `AudioVisualSettingsSheet.tsx` içinde `VoiceStudioSection` sekmesi — doğrudan `VoiceOrchestrator` ve `voiceBus` ile senkronize.
-  - **İlgili mevcut dosyalar:** `src/frontend/components/TerminalHeader.tsx`, `src/frontend/components/BottomSheet.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/components/VoiceStudioSection.tsx`; Güncelle: `AudioVisualSettingsSheet.tsx`.
-  - **Bağımlılıklar:** `D1`, `D2`, `C2`, `A3`.
-  - **Performans etkisi:** İhmal edilebilir (yalnızca çekmece açıldığında render edilir).
-  - **Kabul kriterleri:** 6 karakterin her biri tek tıkla dinlenebilir; "Sadece Kritik" seçildiğinde yalnızca Balina/Likidasyon/Kullanıcı komutu seslendirilir; mobilde tam erişilebilir.
-  - **Test yöntemi:** Manuel 6-karakter ses önizleme + ses yoğunluk filtresi kontrolü.
-  - **Öncelik:** `P1`
-
----
-
-### FAZ E — Cinematic Animations (Gelişmiş Sahne, Kamera, Parçacık & Olay Animasyonları)
-
-- [ ] **E1 — Paylaşımlı Parçacık & Işık Motoru (`AmbientParticleEngine`)**
-  - **Mevcut durum:** Yalnızca `canvas-confetti` tek seferlik patlama için kullanılıyor; kahvehane dumanı/çay buharı, sıcak lamba ışık konisi, tahsilat altın kıvılcımları ve balina şok dalgası parçacık sistemi yok.
-  - **Tespit edilen eksiklik:** Sahne derinliği ve canlı ortam hissi eksik.
-  - **İstenen sonuç:** Sıfır GC baskılı (object-pool tabanlı) hafif 2D parçacık motoru; `HeroGate` yağmur/toz ışığı ve `IsometricKahvehaneCanvas` çay buharı + likidasyon kıvılcımı + tahsilat altın tozu efektlerini tek motorla yönetir.
-  - **Önerilen görsel/teknik çözüm:** `src/frontend/utils/particlePool.ts` (önceden ayrılmış sabit dizi, `QualityTier`'a göre 0 / 16 / 40 parçacık tavanı).
-  - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/utils/particlePool.ts`; Güncelle: `IsometricKahvehaneCanvas.tsx`, `HeroAmbientCanvas.tsx`.
-  - **Bağımlılıklar:** `A1`, `B2`.
-  - **Performans etkisi:** Çok düşük — sabit dizi allocation, `low` modda tamamen kapalı.
-  - **Kabul kriterleri:** 5 dakikalık kesintisiz çalışmada bellek artışı yok (heap sabit); `prefers-reduced-motion` altında 0 parçacık çizilir.
-  - **Test yöntemi:** Chrome DevTools Memory snapshot & FPS ölçümü (`DOĞRULANMALI`).
+- [ ] **C3 — Karakterler Arası Kahvehane Etkileşimleri & Olay Reaksiyon Animasyonları**
+  - **Mevcut durum:** `IsometricKahvehaneCanvas.tsx` koltuklarda yalnızca hafif dikey nefes (`Math.sin`) ve tahsilat para küreleri çiziyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Likidasyon anında sandalye sarsıntısı + duman halkası, büyük kârda sevinç sıçraması ve bir karakterin olayına başka bir karakterin görsel tepki vermesi (örn. Selo patlayınca Madam Sevil'in soğukkanlı yorum balonu veya Tefeci'nin kırmızı hedef çizgisi) yok.
+  - **İstenen sonuç:** 2.5D kahvehane masası yaşayan sosyal bir ortama dönüşür: likidasyonda hedef koltuk 700ms sarsılıp duman çıkarır, kârda 500ms altın parıltı/zıplama yapar ve 1 komşu karakter 3sn'lik kısa tepki balonuyla olaya karşılık verir.
+  - **Önerilen görsel/teknik çözüm:** `IsometricKahvehaneCanvas.tsx` içine `SeatReactionState` (`shake` | `celebrate` | `glance` | `banterBubble`) ve deterministik komşu tepki haritası (`streetDialogue.ts` veri tabanlı, `Math.random()` yok).
+  - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`, `src/frontend/utils/streetDialogue.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `IsometricKahvehaneCanvas.tsx`.
+  - **Bağımlılıklar:** `C1`, `B2`.
+  - **Performans etkisi:** Çok düşük — mevcut tek Canvas döngüsü içinde hesaplanır, ekstra DOM düğümü yok.
+  - **Kabul kriterleri:** `Math.random()` kullanılmaz; düşük güç modunda sarsıntı/reaksiyon kapalıdır; konuşma balonları asla masa sınırından veya diğer portrelerden taşmaz.
+  - **Test yöntemi:** Deterministik tepki birim testi + Playwright Canvas görsel kontrolü.
   - **Öncelik:** `P2`
 
-- [ ] **E2 — Olay Bazlı Kamera Odaklanması & Sinematik Olay Yönetmeni (`CameraRig` on 2.5D Canvas)**
-  - **Mevcut durum:** `IsometricKahvehaneCanvas` her zaman sabit tek bir kadrajda duruyor; bir trader likide olduğunda veya Çırak kapısına dayandığında kamera tepki vermiyor.
-  - **Tespit edilen eksiklik:** Olay anlarında sinematik odak ve dramatik yönlendirme eksik.
-  - **İstenen sonuç:** Çırak baskını, büyük tahsilat veya likidasyon anında Canvas kamerasının 1.12x–1.18x yumuşak ease-out ile ilgili koltuğa kayması (1.8sn odaklanıp ardından yumuşakça genel masa kadrajına dönmesi) + kullanıcının tek tıkla herhangi bir karaktere odaklanabilmesi.
-  - **Önerilen görsel/teknik çözüm:** `IsometricKahvehaneCanvas` içine lerp tabanlı `cameraState = { x, y, zoom, targetX, targetY, targetZoom }` dönüşümü (`ctx.translate` + `ctx.scale`); `prefers-reduced-motion` modunda anında devre dışı.
+---
+
+### FAZ D — AI Voice Revolution (Sağlayıcı-Bağımsız Dinamik TTS & Tam Ses Kapsamı)
+
+- [ ] **D1 — Sağlayıcı A/B Türkçe Karakter Ses Karşılaştırması & Seçim Raporu (ElevenLabs vs Google Chirp 3 HD vs OpenAI)**
+  - **Mevcut durum:** Şu anki 20 statik MP3 üretim aracıyla oluşturuldu; ancak canlı dinamik cümleler için ElevenLabs, Google Cloud `Chirp 3: HD` ve OpenAI (2027 kapanış notuyla) gerçek Türkçe TAO replikleriyle karşılaştırılıp ana dinamik sağlayıcı seçilmedi (`EKSİK`).
+  - **Tespit edilen eksiklik:** Kullanıcının talep ettiği *"önce ElevenLabs ve diğer adayları gerçek Türkçe karakter diyaloglarıyla karşılaştırıp kalite/maliyet dengesine göre ana sağlayıcıyı seçme"* adımı henüz tamamlanmadı.
+  - **İstenen sonuç:** 6 karakter × 2 örnek replik (12 cümle: sokak jargonu, rakam/fiyat, kızgınlık, soğukkanlılık) üzerinde ElevenLabs (`eleven_flash_v2_5` / `v3`) ve Google Cloud `Chirp 3: HD` (`tr-TR`) ses profillerinin canlı dinleme testi, gecikme/maliyet ölçümü ve kesin ses ID eşleştirme tablosu.
+  - **Önerilen görsel/teknik çözüm:** Tekrarlanabilir kıyaslama scripti + kullanıcı dinleme değerlendirme tablosu (`docs/VOICE_PROVIDER_BENCHMARK.md`); OpenAI `tts-1`/`gpt-4o-mini-tts` 6 Ocak 2027 kapanışı nedeniyle ana aday değil, referans notu olarak raporlanır.
+  - **İlgili mevcut dosyalar:** `src/frontend/utils/voiceManifest.ts`, `src/frontend/utils/streetDialogue.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `docs/VOICE_PROVIDER_BENCHMARK.md`.
+  - **Bağımlılıklar:** Kullanıcının ilgili sağlayıcı deneme erişimi / ses dinleme onayı (`DOĞRULANMALI`).
+  - **Performans etkisi:** Yok (araştırma/seçim görevi).
+  - **Kabul kriterleri:** Her 6 karakter için 1incil + 1 yedek sağlayıcı ses ID'si, ölçülen TTFA gecikmesi (ms), 100K karakter aylık maliyet hesabı ve Türkçe sokak jargonu telaffuz puanı belgelenir.
+  - **Test yöntemi:** Gerçek ses dosyaları üzerinden canlı dinleme onayı.
+  - **Öncelik:** `P0`
+
+- [ ] **D2 — Sağlayıcı-Bağımsız Sunucu TTS Proxy & SHA-256 Önbellek (`supabase/functions/tefeci-worker/tts`)**
+  - **Mevcut durum:** `supabase/functions/tefeci-worker/index.ts` yalnızca `/health` ve `/candles` route'larına sahip; `voiceOrchestrator.ts` içinde dinamik TTS çağrısı (`Tier 1`) henüz uygulanmamış, eksik replikler tarayıcı `SpeechSynthesis`'e düşüyor (`EKSİK`).
+  - **Tespit edilen eksiklik:** Canlı fiyat/tutar barındıran olaylar (`"$2.1M BTC balinası!"`, `"Selo $12.400 senet imzaladı!"`) gerçek AI sesle sentezlenemiyor ve önbelleklenemiyor.
+  - **İstenen sonuç:** `POST /tefeci-worker/tts` (`{ speaker, text, emotion, wantTimestamps }`) uç noktası:
+    1. Sağlayıcı-bağımsız `TtsProviderAdapter` arayüzü (`ElevenLabsAdapter`, `GoogleChirp3Adapter`, opsiyonel `AzureSpeechAdapter`) — `TTS_PRIMARY_PROVIDER` env değişkeni ile kod değiştirmeden sağlayıcı geçişi.
+    2. `SHA-256(provider + voiceId + emotion + normalizedText)` anahtarı ile önce Supabase Storage `tts-cache` kovasına bakar; **aynı metin asla 2 kez sentezlenmez (`0` API maliyeti)**.
+    3. Günlük karakter bütçe koruması (`TTS_DAILY_CHAR_CAP`), IP/oturum hız limiti ve API anahtarı yoksa temiz `{ fallback: "static_or_browser" }` yanıtı (istemciye asla API anahtarı sızmaz).
+  - **Önerilen görsel/teknik çözüm:** `supabase/functions/tefeci-worker/ttsProvider.ts` (adapter arayüzü + 2 sağlayıcı + SHA-256 cache + günlük kota sayacı) ve frontend `src/frontend/utils/ttsAdapters.ts` entegrasyonu (`voiceOrchestrator.ts` Katman 1 bağlantısı).
+  - **İlgili mevcut dosyalar:** `supabase/functions/tefeci-worker/index.ts`, `src/frontend/utils/voiceOrchestrator.ts`, `src/frontend/utils/tts.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `supabase/functions/tefeci-worker/ttsProvider.ts`, `src/frontend/utils/ttsAdapters.ts`; Güncelle: `supabase/functions/tefeci-worker/index.ts`, `src/frontend/utils/voiceOrchestrator.ts`.
+  - **Bağımlılıklar:** `D1`, Supabase Storage `tts-cache` bucket + kullanıcı tarafından eklenecek Edge Secret (`ELEVENLABS_API_KEY` veya `GOOGLE_TTS_API_KEY`).
+  - **Performans etkisi:** Cache HIT `<120ms`, MISS `<450ms` (streaming); istemci JS paketine `<2 kB` ekler.
+  - **Kabul kriterleri:** Aynı metin ikinci çağrıda harici API'ye `0` istek gönderir; günlük bütçe aşımında sistem sessizce Katman 0/2'ye düşer; secret client bundle'da 0 kez geçer.
+  - **Test yöntemi:** Cache HIT/MISS + rate-limit + fallback birim testleri ve canlı Edge Function smoke testi.
+  - **Öncelik:** `P0`
+
+- [ ] **D3 — Statik AI Ses Bankası Kapsam Genişletme (20 → 48+ Klip) & `VoiceStudio` Duygu Karşılaştırma Paneli**
+  - **Mevcut durum:** `public/audio/voices/` 20 MP3 içeriyor; 4 karakterde (`mehmet`, `nuri`, `kemal`, `sevil`) `fear`, `debt_pressure`, `market_spike` ve `funding_flip` klipleri yok; `AudioVisualSettingsSheet.tsx` yalnızca tek intro sesini çalıyor (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Statik banka çoğu olay türünde eksik kaldığı için tarayıcı TTS'ine gereksiz düşüş oluyor; kullanıcı karakterlerin farklı duygu tonlarını stüdyoda karşılaştıramıyor.
+  - **İstenen sonuç:** Tüm 6 karakter için temel olay türlerini (`intro`, `big_profit`, `liquidation`, `fear`, `debt_pressure`, `market_spike`, `wick_catch`, `whale_alert`) kapsayan **48+ statik AI MP3** (tarayıcı TTS'ine düşüş oranı `<%5`), + `AudioVisualSettingsSheet` içinde karakter başına duygu seçici (`Normal` / `Kâr` / `Likidasyon` / `Baskı`) ve aktif ses motoru katman göstergesi (`Statik AI` / `Canlı AI` / `Yedek`).
+  - **Önerilen görsel/teknik çözüm:** Mevcut 6 seçili ses kimliği (`voice-00`..`voice-05`) ile eksik olay kliplerini üretip 64kbps mono MP3 olarak paketle; `voiceManifest.ts` ve `AudioVisualSettingsSheet.tsx` güncelle.
+  - **İlgili mevcut dosyalar:** `src/frontend/utils/voiceManifest.ts`, `src/frontend/components/AudioVisualSettingsSheet.tsx`, `public/audio/voices/`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: 28+ yeni MP3 (`public/audio/voices/**/*.mp3`); Güncelle: `voiceManifest.ts`, `AudioVisualSettingsSheet.tsx`, `tests/test_immersive_wave1.py`.
+  - **Bağımlılıklar:** Yok (mevcut 6 ses kimliği hazır).
+  - **Performans etkisi:** İlk sayfa yüküne **0 KB** (talep anında lazy fetch + LRU 30 klip RAM tavanı).
+  - **Kabul kriterleri:** 6 karakter × tüm ana olay türleri gerçek AI sesle çalar; her MP3 ≤ 45 KB; `AudioVisualSettingsSheet` içinden her karakterin 3+ duygusu dinlenip karşılaştırılabilir.
+  - **Test yöntemi:** `pytest tests/test_immersive_wave1.py` + tüm MP3'ler için CDN HTTP 200 kontrolü + Playwright Stüdyo testi.
+  - **Öncelik:** `P1`
+
+---
+
+### FAZ E — Cinematic Animations (Gelişmiş Sahne, Kamera & Merkezi Koreografi)
+
+- [ ] **E1 — 2.5D Kahvehane Dinamik Kamera Rig'i (Olay Bazlı Pan/Zoom Odağı)**
+  - **Mevcut durum:** `IsometricKahvehaneCanvas.tsx` (923L) her zaman sabit genel kadrajda duruyor; likidasyon, Çırak baskını veya konuşma anında kamera odaklanmıyor (`EKSİK`).
+  - **Tespit edilen eksiklik:** Önemli olaylarda sinematik odaklanma ve dramatik yönlendirme eksik.
+  - **İstenen sonuç:** Çırak baskını, likidasyon, büyük tahsilat veya tıklanan karakter anında Canvas kamerası yumuşak lerp ile `1.14x–1.20x` ilgili koltuğa kayar (1.8sn odaklanıp yumuşakça genel masa kadrajına döner); tıklama koordinatları aktif kamera matrisinin tersiyle %100 isabetli çalışır.
+  - **Önerilen görsel/teknik çözüm:** `IsometricKahvehaneCanvas.tsx` içine `cameraRef = { x, y, zoom, targetX, targetY, targetZoom, holdUntil }` + dünya↔ekran ters koordinat dönüşümü (`screenToWorld`); `quality === "low"` veya `prefers-reduced-motion` altında otomatik devre dışı.
   - **İlgili mevcut dosyalar:** `src/frontend/components/IsometricKahvehaneCanvas.tsx`.
   - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `IsometricKahvehaneCanvas.tsx`.
-  - **Bağımlılıklar:** `B2`, `C3`, `A1`.
-  - **Performans etkisi:** İhmal edilebilir (yalnızca 1 adet 2D matris dönüşümü).
-  - **Kabul kriterleri:** Tıklama koordinat hesabı (`handleCanvasClick`) aktif kamera zoom/pan matrisinin tersiyle doğru eşleşir; kamera asla sahne sınırları dışına taşmaz.
-  - **Test yöntemi:** Zoom sırasında koltuk tıklama isabet testi + reduced-motion testi.
+  - **Bağımlılıklar:** `B2`, `C1`.
+  - **Performans etkisi:** İhmal edilebilir (kare başına 1 adet 2D `ctx.translate`/`ctx.scale`).
+  - **Kabul kriterleri:** Zoom sırasında koltuğa tıklama doğru trader'ı açar; kamera masa sınırları dışına asla taşmaz; `reduced-motion` altında `zoom === 1` sabit kalır.
+  - **Test yöntemi:** Ters matris koordinat birim testi + Playwright Canvas odak/tıklama testi.
   - **Öncelik:** `P2`
 
-- [ ] **E3 — Ses-Görsel Mikro Etkileşim Senkronizasyonu (Grafik & UI Tepkileri)**
-  - **Mevcut durum:** `sfx.ts` (nakit sesi, siren, çırak kapı vurma, tıklama) ile UI/Canvas animasyonları ayrı ayrı manuel çağrılıyor; bazı yerlerde ses çalıyor ama görsel karşılığı yok (veya tersi).
-  - **Tespit edilen eksiklik:** Bütünleşik görsel-işitsel geri bildirim koreografisi yok.
-  - **İstenen sonuç:** `CinematicDirector.emit("debt_collect", { traderId, amount })` gibi tek bir çağrının hem SFX + AI sesi + Canvas nakit akışı + sayaç parlaması + hafif haptic titreşimi milisaniye uyumlu tetiklemesi.
-  - **Önerilen görsel/teknik çözüm:** `App.tsx` içindeki dağınık `playCashRegister` + `triggerVisualFx` + `speakAs` + `hapticMedium` bloklarını `CinematicDirector` olay profillerinde birleştir.
-  - **İlgili mevcut dosyalar:** `src/frontend/App.tsx`, `src/frontend/utils/sfx.ts`, `src/frontend/utils/haptics.ts`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `src/frontend/utils/cinematicDirector.ts`, `src/frontend/App.tsx`.
-  - **Bağımlılıklar:** `A1`, `D2`, `B4`.
-  - **Performans etkisi:** Pozitif — `App.tsx` karmaşıklığını ve mükerrer state güncellemelerini azaltır.
-  - **Kabul kriterleri:** 6 ana aksiyonda (Tahsilat, Çırak, Faiz Katla, Balina, Likidasyon, Fitil Zaferi) görsel + ses + haptic tek kaynaklı ve senkron çalışır.
-  - **Test yöntemi:** Her 6 aksiyonun uçtan uca tetikleme kontrolü.
-  - **Öncelik:** `P2`
+- [ ] **E2 — Merkezi `CinematicDirector` Olay Bus'ı & Ses-Görsel-Titreşim Koreografisi**
+  - **Mevcut durum:** `cinematicDirector.ts` (107L) yalnızca kalite kademesi ve DPR yardımcısı sunuyor; `App.tsx` (2050L) içinde `playCashRegister`, `triggerVisualFx`, `speakAs` ve `hapticMedium` çağrıları onlarca farklı handler'a dağınık durumda (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Tek bir finansal olayın tüm görsel (ekran/Canvas/kamera), işitsel (SFX + AI ses) ve dokunsal (haptic) tepkilerini milisaniye uyumlu yöneten merkezi olay yönetmeni yok.
+  - **İstenen sonuç:** `cinematicDirector.emit({ type: "liquidation" | "whale_hit" | "debt_collect" | "enforcer_dispatch" | "big_profit" | "fitil_win", traderId, symbol, usdValue })` tek çağrısıyla tüm aboneler (Canvas kamera, parçacık patlaması, SFX, AI ses önceliği, haptic) eşzamanlı ve çakışmasız çalışır.
+  - **Önerilen görsel/teknik çözüm:** `cinematicDirector.ts` içine tipli pub-sub event bus + olay soğuma koruyucusu ekle; `App.tsx` içindeki 6 ana aksiyon bloğunu bu yönetmene geçir.
+  - **İlgili mevcut dosyalar:** `src/frontend/utils/cinematicDirector.ts`, `src/frontend/App.tsx`, `src/frontend/utils/sfx.ts`, `src/frontend/utils/haptics.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `cinematicDirector.ts`, `App.tsx`, `IsometricKahvehaneCanvas.tsx`.
+  - **Bağımlılıklar:** `A2`, `D2`.
+  - **Performans etkisi:** Pozitif — `App.tsx`'te mükerrer state tetiklemeleri ve render sayısı azalır.
+  - **Kabul kriterleri:** 6 ana olayda görsel+SFX+AI ses+haptic tek kaynaktan çakışmasız tetiklenir; aynı 500ms penceresinde iki çakışan ekran sarsıntısı üst üste binmez.
+  - **Test yöntemi:** `cinematicDirector` birim testi + `tsc` & Playwright E2E.
+  - **Öncelik:** `P1`
 
 ---
 
-### FAZ F — Asset Production (Ajan Tarafından Özel Görsel & Ses Varlık Üretimi)
+### FAZ F — Asset Production (Eksik Görsel & Lip-Sync Varlık Üretimi)
 
-- [ ] **F1 — Özel Mekân & Sekme Sahne İllüstrasyonları Üretimi (5 Sahne × Desktop/Mobil WebP)**
-  - **Mevcut durum:** `public/` altında yalnızca `avatars/` klasörü var; sıfır mekân/arka plan görseli mevcut.
-  - **Tespit edilen eksiklik:** Giriş ekranı, 2.5D kahvehane masası, senet masası ve replay arşivi için özel sanat eseri yok.
-  - **İstenen sonuç:** TAO'nun İstanbul Yeraltı Kahvehanesi & Quant Terminal sanat yönetmenliğiyle birebir uyumlu 5 özgün sahne görseli (`hero-kahvehane-bg`, `kahvehane-table-felt`, `market-desk-ambient`, `senet-desk-texture`, `replay-archive-bg`) — her biri desktop + mobil optimize WebP.
-  - **Önerilen görsel/teknik çözüm:** `generate_image` ile tek tutarlı stil kılavuzunda üretim + Python PIL ile `1600×900` (desktop) & `800×450` (mobil) WebP optimizasyonu.
-  - **İlgili mevcut dosyalar:** `public/` dizini.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/scenes/*.webp`.
-  - **Bağımlılıklar:** Yok (ilk üretim adımı).
-  - **Performans etkisi:** Kontrollü — her dosya ≤ 140 KB (mobil ≤ 55 KB), lazy loading.
-  - **Kabul kriterleri:** Tüm sahnelerde aynı renk sıcaklığı ve sanat dili tutarlı; Vercel prod'da tamamı HTTP 200; metin okunabilirliğini bozacak yüksek kontrast karmaşası yok.
-  - **Test yöntemi:** Görsel inceleme (`read_file`) + dosya boyutu bütçe kontrolü + HTTP 200 smoke testi.
-  - **Öncelik:** `P0`
-
-- [ ] **F2 — Karakter Duygu & Konuşma (Lip-Sync) Portre Seti Üretimi (24+ Yeni WebP)**
-  - **Mevcut durum:** `public/avatars/` altında 12 dosya var (7 normal + 5 fear).
-  - **Tespit edilen eksiklik:** `profit`, `tilt`, `liquidated` ve konuşma ağzı açık (`talk`) kareleri yok; Tefeci Reis'in öfke/tahsilat ve Çırak'ın baskın varyasyonu yok.
-  - **İstenen sonuç:** Mevcut portreler referans (`images: [...]`) alınarak her karakterin kimliği %100 korunmuş 24+ yeni duygu/konuşma WebP karesi (`256×256`, ≤ 28 KB).
-  - **Önerilen görsel/teknik çözüm:** `generate_image` image-to-image referans modu ile karakter yüz tutarlılığını koruyarak üretim + PIL ile `256×256` WebP dönüştürme.
-  - **İlgili mevcut dosyalar:** `public/avatars/*.webp`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/avatars/{selo,mehmet,nuri,kemal,sevil,tefeci}_{profit,tilt,liquidated,talk}.webp`.
+- [ ] **F1 — `HeroGate` Çok Katmanlı Parallax Ön/Orta Sahne Katmanları**
+  - **Mevcut durum:** `public/scenes/hero-kahvehane-bg.webp` (+ mobil) tek düzleştirilmiş arka plan görseli (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Gerçek 2.5D derinlik parallax'ı için arka plan camından ayrılmış şeffaf/kenar-yumuşatmalı ön plan unsurları (sıcak kehribar çay bardağı / tavla masası kenarı / sarkan lamba silueti) yok.
+  - **İstenen sonuç:** Mevcut `hero-kahvehane-bg.webp` sanat diliyle %100 tutarlı 2 hafif WebP ön/orta derinlik katmanı (`hero-fg-lantern.webp`, `hero-mid-smoke-glow.webp`; her biri ≤ 45 KB, alfa destekli WebP).
+  - **Önerilen görsel/teknik çözüm:** Mevcut `hero-kahvehane-bg.webp` referans alınarak tutarlı renk sıcaklığında üretim + WebP alfa sıkıştırma.
+  - **İlgili mevcut dosyalar:** `public/scenes/hero-kahvehane-bg.webp`, `src/frontend/components/HeroGate.tsx`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/scenes/hero-fg-lantern.webp`, `public/scenes/hero-mid-smoke-glow.webp`.
   - **Bağımlılıklar:** Yok.
-  - **Performans etkisi:** Düşük (~650 KB toplam, yalnızca aktif kullanılanlar tarayıcıya iner).
-  - **Kabul kriterleri:** Her karakterin tüm duygu karelerinde aynı yüz/kıyafet/renk kimliği korunur; normal↔talk geçişinde yüz kayması (jitter) olmaz.
-  - **Test yöntemi:** Yan yana görsel inceleme (`read_file`) + boyut & HTTP 200 kontrolü.
-  - **Öncelik:** `P0`
+  - **Performans etkisi:** Çok düşük (≤ 90 KB toplam; giriş sonrası unmount edilir).
+  - **Kabul kriterleri:** Metin/onay kutusu okunabilirliğini bozmaz; mobilde gizlenir veya sadeleşir; HTTP 200.
+  - **Test yöntemi:** Görsel inceleme + boyut bütçesi kontrolü.
+  - **Öncelik:** `P2`
 
-- [ ] **F3 — Kahvehane 4 Bölge Özel İllüstrasyonu (`public/zones/*.webp`)**
-  - **Mevcut durum:** `YeraltiKahvehaneMap.tsx` yalnızca CSS degrade kutuları gösteriyor.
-  - **Tespit edilen eksiklik:** 4 mekân bölgesinin görsel kimliği yok.
-  - **İstenen sonuç:** `likidasyon-cukuru.webp`, `tefeci-masasi.webp`, `kaldirac-masasi.webp` ve `cay-ocagi.webp` (her biri `640×360`, ≤ 45 KB WebP).
-  - **Önerilen görsel/teknik çözüm:** `generate_image` ile aynı kahvehane evreninden 4 ayrı perspektif oda/köşe sahnesi + WebP optimizasyonu.
-  - **İlgili mevcut dosyalar:** `src/frontend/components/YeraltiKahvehaneMap.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/zones/*.webp`.
-  - **Bağımlılıklar:** `F1` stil uyumu.
-  - **Performans etkisi:** Çok düşük (~160 KB toplam, `traders` sekmesinde lazy-load).
-  - **Kabul kriterleri:** 4 bölge kartı üstündeki metinler rahat okunur; görseller mobilde kırpılmadan oturur.
-  - **Test yöntemi:** Görsel inceleme + boyut/HTTP 200 kontrolü.
-  - **Öncelik:** `P1`
-
-- [ ] **F4 — Fitil Avı & Mahalle Kupası Özel Görsel Paketi (`public/fitil/*.webp`)**
-  - **Mevcut durum:** `FitilAvi.tsx` ve `MahalleKupasi.tsx` sıfır görsel içeriyor.
-  - **Tespit edilen eksiklik:** Aksiyon arenası, kupa ödülü ve zafer/yenilgi sahneleri için özel sanat eseri yok.
-  - **İstenen sonuç:** `arena-backdrop.webp`, `wick-win-emblem.webp`, `wick-loss-emblem.webp`, `mahalle-kupasi-trophy.webp` (her biri ≤ 45 KB WebP).
-  - **Önerilen görsel/teknik çözüm:** `generate_image` + PIL WebP optimizasyonu.
-  - **İlgili mevcut dosyalar:** `FitilAvi.tsx`, `MahalleKupasi.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/fitil/*.webp`.
-  - **Bağımlılıklar:** `F1` stil uyumu.
-  - **Performans etkisi:** Çok düşük (yalnızca `fitil` sekmesinde yüklenir).
-  - **Kabul kriterleri:** Kupa amblemi ve sonuç rozetleri karanlık arka planla temiz kaynaşır; her dosya ≤ 45 KB.
-  - **Test yöntemi:** Görsel inceleme + boyut kontrolü.
-  - **Öncelik:** `P1`
-
-- [ ] **F5 — Senet, Balina, Mühür & Boş/Kopuk/Hata UI İllüstrasyon Paketi (`public/ui/*.webp`)**
-  - **Mevcut durum:** Tüm uyarı, boş, kopuk ve hata durumları yalnızca Lucide ikonlarıyla gösteriliyor.
-  - **Tespit edilen eksiklik:** Marka kimliğine sahip özel UI amblem ve durum görselleri yok.
-  - **İstenen sonuç:** `senet-wax-seal.webp`, `wanted-stamp.webp`, `whale-alert-emblem.webp`, `offline-lantern.webp`, `empty-tea-glass.webp`, `error-fuse.webp` (6 adet `384×384` WebP, her biri ≤ 30 KB).
-  - **Önerilen görsel/teknik çözüm:** `generate_image` + PIL WebP sıkıştırma.
-  - **İlgili mevcut dosyalar:** `ChartPrimitives.tsx`, `LoanModal.tsx`, `WantedLedgerCards.tsx`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `public/ui/*.webp`.
+- [ ] **F2 — Gerçek Lip-Sync Ağız Kareleri (`*_talk_half`, `*_talk_open`) + Eksik Karakter İfadeleri (`*_tilt`, `tefeci_*`, `cirak_*`)**
+  - **Mevcut durum:** `public/avatars/` 22 WebP içeriyor (5 trader × `base`/`fear`/`profit`/`liquidated` + `tefeci.webp` + `cirak.webp`) (`GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** (1) 6 konuşan karakterin hiçbirinde yüz-hizalı ağız-yarı-açık / ağız-açık kareleri yok, (2) 5 trader için `*_tilt.webp` (öfkeli intikam modu) yok, (3) `tefeci` (`angry`, `collect`) ve `cirak` (`raid`) için duygu varyasyonları yok.
+  - **İstenen sonuç:** Mevcut portreler birebir referans (`images: [...]`) alınarak aynı kadraj, göz konumu ve ışıkla üretilmiş **20 yeni kimlik-tutarlı `256×256` WebP** (her biri ≤ 28 KB):
+    - 6 karakter × 2 konuşma karesi (`*_talk_half.webp`, `*_talk_open.webp` = 12 dosya)
+    - 5 trader × `*_tilt.webp` (= 5 dosya)
+    - `tefeci_angry.webp`, `tefeci_collect.webp`, `cirak_raid.webp` (= 3 dosya)
+  - **Önerilen görsel/teknik çözüm:** Mevcut `public/avatars/{id}.webp` dosyasını img2img referansı vererek yalnızca ağız/ifade değişimiyle üretim + PIL ile piksel hizalama doğrulaması (yüz/göz kayması ≤ 2px) ve `256×256` WebP q82 dönüşümü.
+  - **İlgili mevcut dosyalar:** `public/avatars/*.webp`, `src/frontend/utils/avatars.ts`, `tests/test_immersive_wave1.py`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: 20 yeni WebP (`public/avatars/`); Güncelle: `avatars.ts`, `tests/test_immersive_wave1.py`.
   - **Bağımlılıklar:** Yok.
-  - **Performans etkisi:** İhmal edilebilir (lazy-loaded).
-  - **Kabul kriterleri:** 6 özel UI görseli karanlık arayüzde temiz kenarlı görünür ve boyut bütçesini aşmaz.
-  - **Test yöntemi:** Görsel inceleme + boyut & HTTP 200 kontrolü.
-  - **Öncelik:** `P1`
+  - **Performans etkisi:** Düşük (~500 KB toplam disk; tarayıcı yalnızca konuşan/aktif karakter karelerini lazy indirir).
+  - **Kabul kriterleri:** Normal ↔ Talk geçişinde yüz/baş zıplaması olmaz; tüm 42 avatar Pillow doğrulamasından ve CDN HTTP 200'den geçer; her dosya ≤ 35 KB.
+  - **Test yöntemi:** Yan yana görsel inceleme + piksel merkez hizalama kontrolü + `pytest tests/test_immersive_wave1.py`.
+  - **Öncelik:** `P0`
 
 ---
 
 ### FAZ G — Mobile & Performance (Mobil Optimizasyon, Kod Bölme & Kaynak Yönetimi)
 
-- [ ] **G1 — Sekme Bazlı `React.lazy` Kod Bölme & `App.tsx` Modülerleştirme**
-  - **Mevcut durum:** `src/frontend/App.tsx` **1.930 satır** ve 5 sekmedeki bütün bileşenleri (`CandleReplay`, `FitilAvi`, `MahalleKupasi`, `EconomicSimulationSuite`, `TraderIntelligenceDashboard`) ilk açılışta eager import ediyor (`index` chunk ~358 kB / 100.6 kB gz).
-  - **Tespit edilen eksiklik:** İlk açılışta kullanılmayan sekmelerin kodu da parse edilip indiriliyor; yeni animasyon ve ses özellikleri eklendikçe başlangıç yükü büyür.
-  - **İstenen sonuç:** `traders`, `fitil`, `debts`, `replay` sekmelerinin ve ayarlar çekmecesinin `React.lazy` + markalı `Suspense` fallback ile bölünmesi; başlangıç `index` chunk'ının ≤ 70 kB gz altına inmesi.
-  - **Önerilen görsel/teknik çözüm:** Sekme panellerini `src/frontend/views/{MarketView,TradersView,FitilView,DebtsView,ReplayView}.tsx` altında toplayıp `React.lazy` ile yükle (hiçbir iş mantığı veya Supabase akışı değişmez).
-  - **İlgili mevcut dosyalar:** `src/frontend/App.tsx`, `vite.config.ts`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/views/*.tsx`; Güncelle: `src/frontend/App.tsx`.
-  - **Bağımlılıklar:** `A3`, `A4`.
-  - **Performans etkisi:** Çok yüksek pozitif — mobil TTI (Time to Interactive) belirgin biçimde kısalır.
-  - **Kabul kriterleri:** `npm run build` 0 uyarı verir; ana `index` chunk gzip boyutu mevcut 100.6 kB'den ≤ 70 kB'ye düşer; tüm 5 sekme sorunsuz açılır.
-  - **Test yöntemi:** `npm run build` chunk boyut raporu + 5 sekme geçiş smoke testi.
-  - **Öncelik:** `P1`
+- [ ] **G1 — Tüm 4 Canvas Bileşeninde Uniform `IntersectionObserver`, `getClampedDpr()` ve `QualityTier` Koruması + Otomatik FPS Bekçisi**
+  - **Mevcut durum:** Kod denetiminde **kritik tutarsızlık** bulundu: `OrderbookDepthVisualizer.tsx` (615L) ve `LiquidationRadarVisualizer.tsx` (313L) ham `window.devicePixelRatio` kullanıyor, `IntersectionObserver` korumasına **sahip değil** (ekran dışındayken sürekli çiziyor) ve `QualityTier`'ı yoksayıyor; `HeroAmbientCanvas.tsx` ve `IsometricKahvehaneCanvas.tsx` ise `getClampedDpr()` kullanmıyor (`EKSİK` / `GELİŞTİRİLMELİ`).
+  - **Tespit edilen eksiklik:** Piyasa sekmesinde aşağı kaydırıldığında üstteki 2 Canvas hâlâ GPU/CPU tüketmeye devam ediyor; 3x DPR'lı mobil cihazlarda gereksiz 9× piksel çizimi yapılıyor; canlı FPS düşüşünü algılayıp kaliteyi otomatik indiren bekçi yok.
+  - **İstenen sonuç:** Tüm 4 Canvas bileşeni paylaşımlı `useCanvasLifecycle()` hook'u üzerinden (1) `getClampedDpr()` (mobil ≤ 1.5, desktop ≤ 2), (2) `IntersectionObserver` (görünmüyorken 0fps), (3) `document.hidden` (sekme arka planda 0fps), (4) `QualityTier` FPS tavanı (60/30/15fps) ile yönetilir; `cinematicDirector.ts` 10sn `<22fps` ölçerse kademeyi otomatik 1 derece düşürür.
+  - **Önerilen görsel/teknik çözüm:** `src/frontend/utils/useCanvasLifecycle.ts` ortak hook'unu yaz ve 4 Canvas bileşenine uygula; `cinematicDirector.ts` içine hafif FPS bekçisi ekle.
+  - **İlgili mevcut dosyalar:** `OrderbookDepthVisualizer.tsx`, `LiquidationRadarVisualizer.tsx`, `IsometricKahvehaneCanvas.tsx`, `HeroAmbientCanvas.tsx`, `src/frontend/utils/cinematicDirector.ts`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `src/frontend/utils/useCanvasLifecycle.ts`; Güncelle: 4 Canvas bileşeni + `cinematicDirector.ts`.
+  - **Bağımlılıklar:** `E2`.
+  - **Performans etkisi:** Çok yüksek pozitif — mobil GPU/pil tüketimini ve ısınmayı belirgin biçimde düşürür.
+  - **Kabul kriterleri:** Ekran dışına kaydırılan hiçbir Canvas `rAF` çalıştırmaz; 3x DPR mobilde canvas buffer boyutu `1.5x` tavanını aşmaz; sekme arka plandayken CPU kullanımı durur.
+  - **Test yöntemi:** `useCanvasLifecycle` birim testi + mobil 3x DPR Playwright & Chrome Performance ölçümü (`DOĞRULANMALI` gerçek cihazda).
+  - **Öncelik:** `P0`
 
-- [ ] **G2 — Mobil DPR, Düşük Donanım Modu, Arka Plan Duraklatma & Bellek/Ses Kilit Denetimi**
-  - **Mevcut durum:** `IsometricKahvehaneCanvas` visibility/hidden/30fps korumasına sahip, ancak yeni eklenecek `HeroAmbientCanvas`, `ActiveSpeakerHud`, `AudioBuffer` önbelleği ve `crt-scanlines-overlay` için merkezi donanım/pil bütçesi ve iOS/Android ses kilit testi yok.
-  - **Tespit edilen eksiklik:** Düşük donanımlı telefonlarda GPU aşırı yükü ve uzun oturumlarda ses buffer birikimi riski.
-  - **İstenen sonuç:** Merkezi `QualityTier` (`high`/`balanced`/`low`) algılaması, mobilde Canvas DPR ≤ 1.5 tavanı, `document.hidden` olduğunda tüm Canvas + ses kuyruğu duraklatma, `AudioBuffer` LRU 30 klip tavanı ve iOS Safari/Chrome Android tek dokunuşta ses kilidi açma doğrulaması.
-  - **Önerilen görsel/teknik çözüm:** `cinematicDirector.ts` içine otomatik FPS izleyici (10 saniye boyunca ortalama <20fps ölçerse kullanıcıya sessizce `balanced` → `low` kademesine inme) + `voiceOrchestrator.ts` LRU bellek temizleyici.
-  - **İlgili mevcut dosyalar:** `IsometricKahvehaneCanvas.tsx`, `src/frontend/utils/motion.ts`, `src/frontend/index.css`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `cinematicDirector.ts`, `voiceOrchestrator.ts`, `IsometricKahvehaneCanvas.tsx`, `HeroAmbientCanvas.tsx`.
-  - **Bağımlılıklar:** `A1`, `D2`, `E1`.
-  - **Performans etkisi:** Yüksek pozitif — mobil ısınma ve pil tüketimini kontrol altına alır.
-  - **Kabul kriterleri:** Sekme arka plana alınınca CPU kullanımı sıfıra yakın; `low` modda tüm parçacık/blur/CRT efektleri kapalı; 100 ardışık ses oynatmada LRU cache boyutu ≤ 30 klip.
-  - **Test yöntemi:** LRU cache birim testi + gerçek mobil cihaz/tarayıcı doğrulaması (`DOĞRULANMALI`).
+- [ ] **G2 — `App.tsx` Sekme Modülerleştirme (`React.lazy` Genişletme) & `vercel.json` Immutable CDN Cache Politikası**
+  - **Mevcut durum:** `App.tsx` **2.050 satır**; `TraderIntelligenceDashboard`, `IsometricKahvehaneCanvas`, `DebtNetworkGraph` ve `AudioVisualSettingsSheet` ana chunk'a eager giriyor (`index-DuJAOtYR.js`: `97.54 kB gz`); `vercel.json` içinde medya dosyaları için `Cache-Control` başlığı yok (`GELİŞTİRİLMELİ` / `EKSİK`).
+  - **Tespit edilen eksiklik:** İlk açılışta (HeroGate'deyken bile) ikincil sekmelerin ağır görselleştirme kodu indiriliyor; statik 46 WebP ve 20 MP3 için uzun süreli immutable tarayıcı önbelleği tanımlı değil.
+  - **İstenen sonuç:** Ana `index` chunk boyutunun `97.54 kB gz` → **`≤ 68 kB gz`** seviyesine indirilmesi; `vercel.json` üzerinde `/avatars/*`, `/scenes/*`, `/zones/*`, `/fitil/*`, `/ui/*`, `/audio/*` için `Cache-Control: public, max-age=31536000, immutable` başlıklarının tanımlanması.
+  - **Önerilen görsel/teknik çözüm:** `TraderIntelligenceDashboard`, `YeraltiKahvehaneMap`, `DebtNetworkGraph`, `WantedLedgerCards`, `AudioVisualSettingsSheet` ve `LoanModal` bileşenlerini `React.lazy` + `TerminalSkeleton` ile böl; `vercel.json` içine `headers` dizisi ekle.
+  - **İlgili mevcut dosyalar:** `src/frontend/App.tsx`, `vite.config.ts`, `vercel.json`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: `App.tsx`, `vercel.json`.
+  - **Bağımlılıklar:** `A2` (`TerminalSkeleton`).
+  - **Performans etkisi:** Yüksek pozitif — ilk yükleme hızı ve tekrar ziyaret sıfır-ağ medya yükü.
+  - **Kabul kriterleri:** `npm run build` sonrası ana `index-*.js` ≤ `68 kB gz`; canlı Vercel'de `curl -I /avatars/selo.webp` yanıtında `cache-control: public, max-age=31536000, immutable` görünür; 0 kırılan sekme/modal.
+  - **Test yöntemi:** `npm run build` bundle raporu + canlı `curl -I` başlık kontrolü + tam Playwright E2E.
   - **Öncelik:** `P1`
 
 ---
 
-### FAZ H — Final Polish (Bütün Ekranların Son Görsel Kalite Kontrolü & Canlı Doğrulama)
+### FAZ H — Final Polish (Son Görsel Kalite Kontrolü & Canlı Doğrulama)
 
-- [ ] **H1 — Uçtan Uca Görsel Tutarlılık, Okunabilirlik, Neon/Gürültü Temizliği & Regresyon Denetimi**
-  - **Mevcut durum:** Önceki fazlarda kısmi neon temizliği yapıldı ancak `BottomNav.tsx:71,79`, `TraderRoster.tsx:47` (`animate-pulse`), `TraderRoster.tsx` sonsuz `fx-*` sınıfları ve `LiveQuotesTicker.tsx:66` hâlâ sürekli yanıp sönen sınıflar barındırıyor.
-  - **Tespit edilen eksiklik:** Tüm ekranları tek standartta (Bölüm 9'daki 10 kalite kriteri) doğrulayan son görsel denetim ve regresyon geçişi gerekiyor.
-  - **İstenen sonuç:** 5 sekme + HeroGate + tüm modallerin masaüstü (`1440px`), tablet (`768px`) ve mobil (`390px`) kırılımlarında kusursuz görünmesi; 0 kırık görsel/ses; 0 gereksiz sürekli animasyon; tüm veri doğruluğu ve simülasyon testlerinin eksiksiz geçmesi.
-  - **Önerilen görsel/teknik çözüm:** Kalan tüm dekoratif `animate-pulse` / sonsuz `fx-*` sınıflarının veri-tetikli hale getirilmesi, tüm yeni asset/ses dosyalarının HTTP 200 smoke scriptine eklenmesi, `npx tsc --noEmit` + `npm run build` + `pytest -v` + sıfır `Math.random()` / `SIMULATE_WHALE` denetimi.
-  - **İlgili mevcut dosyalar:** Tüm `src/frontend/components/*.tsx`, `tests/*.py`, `scripts/pipeline_smoke_test.py`.
-  - **Değişmesi veya oluşturulması gereken dosyalar:** Güncelle: kalan küçük stil temizlikleri + `scripts/pipeline_smoke_test.py` (yeni `/scenes`, `/avatars`, `/zones`, `/fitil`, `/ui`, `/audio/voices` kontrolleri).
+- [ ] **H1 — 10-Kriterlik Görsel Kalite Denetimi, Gerçek Cihaz Ses/FPS Testi & Otomatik Playwright Regresyon Kapısı**
+  - **Mevcut durum:** `5f76a04` üzerinde masaüstü/mobil headless Chromium Playwright testi başarıyla geçti ve 41/41 `pytest` yeşil; ancak (1) Playwright E2E scripti repo içinde CI'ya bağlı kalıcı bir test dosyası değil, (2) gerçek fiziksel iOS Safari / Android Chrome ses kilidi & FPS ölçümü henüz yapılmadı (`DOĞRULANMALI`).
+  - **Tespit edilen eksiklik:** Her yeni görsel/ses geliştirmesinde boş ekran, kırık görsel, yatay taşma, %0 ses veya ölü animasyon regresyonunu otomatik engelleyen kalıcı E2E kapısı yok.
+  - **İstenen sonuç:** `scripts/e2e_visual_audit.py` kalıcı Playwright E2E betiği (HeroGate + 5 sekme + Stüdyo + Senet Modalı + Lip-Sync + Desktop 1440px & Mobile 390px + 0 pageerror + 0 kırık medya + 0 yatay taşma + 10 kalite kriteri kontrol listesi) ve gerçek cihaz doğrulama raporu.
+  - **Önerilen görsel/teknik çözüm:** Kalıcı Playwright görsel/fonksiyonel denetim betiğini `scripts/` altına ekle; tüm 66+ medya ve 48+ ses dosyasının HTTP 200 ve `Cache-Control` denetimini otomasyona bağla.
+  - **İlgili mevcut dosyalar:** `tests/test_immersive_wave1.py`, `scripts/pipeline_smoke_test.py`.
+  - **Değişmesi veya oluşturulması gereken dosyalar:** Oluştur: `scripts/e2e_visual_audit.py`; Güncelle: `tests/test_immersive_wave1.py`.
   - **Bağımlılıklar:** FAZ A–G'nin tamamlanması.
-  - **Performans etkisi:** Pozitif.
-  - **Kabul kriterleri:** Bölüm 9'daki 10/10 kalite standardı sağlanır; `tsc` 0 hata, Vite build 0 uyarı, tüm `pytest` testleri (`≥35/35`) yeşil, tüm prod görsel/ses URL'leri HTTP 200.
-  - **Test yöntemi:** Otomatik build + pytest + prod HTTP 200 smoke scripti + masaüstü/mobil canlı tarayıcı denetimi (`DOĞRULANMALI`).
+  - **Performans etkisi:** Yok (test altyapısı).
+  - **Kabul kriterleri:** 10/10 tasarım kalite standardı doğrulanır; `npx tsc --noEmit --noUnusedLocals --noUnusedParameters` 0 hata, `npm run build` temiz, `pytest` %100 yeşil, canlı Playwright Desktop+Mobile %100 yeşil.
+  - **Test yöntemi:** Otomatik CI/Playwright koşumu + fiziksel iOS/Android tarayıcı doğrulaması.
   - **Öncelik:** `P0`
 
 ---
 
-## 8. HENÜZ DOĞRULANAMAYAN KONULAR (`DOĞRULANMALI`)
+## 8. ÖNCELİKLİ İLK 10 GELİŞTİRME SIRASI
 
-Gerçek donanım, canlı dinleme veya harici tarayıcı ortamı gerektirdiği için bu aşamada kesinleştirilemeyen ve uygulama/test sırasında mutlaka doğrulanması gereken başlıklar:
+| Sıra | Görev | Öncelik | Neden İlk 10'da? |
+|---:|---|---|---|
+| **1** | **F2** — Gerçek Lip-Sync Ağız Kareleri (`*_talk_half`/`_open`) + `*_tilt` + `tefeci`/`cirak` İfadeleri | `P0` | Gerçek ağız senkronizasyonu ve Tefeci/Çırak kişiliği için zorunlu görsel temel. |
+| **2** | **C2** — Gerçek Ağız Hareketli Lip-Sync Motoru (`voiceBus` formant/alignment → 3 kare) | `P0` | Kullanıcının özellikle vurguladığı doğal konuşma ağız senkronunu hayata geçirir. |
+| **3** | **C1** — `IsometricKahvehaneCanvas` Duygu Portresi Senkronu (`L168` fix) | `P0` | 2.5D masadaki karakterlerin korku/kâr/likidasyon/konuşma ifadelerini anında yansıtır. |
+| **4** | **D1** — ElevenLabs vs Google Chirp 3 HD Türkçe Karakter Ses A/B Kıyaslaması | `P0` | Tek sağlayıcıya kilitlenmeden gerçek Türkçe telaffuz ve maliyet kararını netleştirir. |
+| **5** | **D2** — Sağlayıcı-Bağımsız Sunucu TTS Proxy (`/tts`) & Supabase SHA-256 Önbellek | `P0` | Canlı fiyat/balina cümlelerinde tarayıcı TTS'ine düşüşü bitirir, maliyeti cache ile korur. |
+| **6** | **B2** — 2.5D Kahvehane Piyasa-Tepkili Oda Işığı & Bölge Haritası Köprüsü | `P0` | Kahvehaneyi statik masadan yaşayan, piyasa gerilimine tepki veren oyun mekânına taşır. |
+| **7** | **G1** — Tüm 4 Canvas'ta `IntersectionObserver` + `getClampedDpr()` + FPS Bekçisi | `P0` | Mobil ısınma ve görünmeyen Canvas GPU sızıntısını (2 Canvas'ta hâlâ açık!) tamamen kapatır. |
+| **8** | **D3** — Statik AI Ses Bankası Genişletme (20 → 48+ Klip) & Duygu Karşılaştırma Stüdyosu | `P1` | `$0` gecikmesiz AI ses kapsamını ~%95'e çıkarır, karakter keşfini güçlendirir. |
+| **9** | **G2** — `App.tsx` `React.lazy` Genişletme (`≤ 68 kB gz`) & `vercel.json` Immutable CDN Cache | `P1` | Mobil açılış hızını belirgin artırır, 66+ medya dosyasını sıfır tekrar indirmeyle önbellekler. |
+| **10** | **A1 / B4** — `HeroGate` Parallax + Kapı Geçişi & `FitilAvi` Karakter Tepkili Sonuç Sahnesi | `P1` | İlk izlenimi AAA seviyesine taşır ve en zayıf karakter etkileşimli sekmeyi (Fitil) canlandırır. |
 
-1. **Gerçek Türkçe Ses Kalitesi & Sokak Jargonu Telaffuzu (`DOĞRULANMALI`):** ElevenLabs (`eleven_flash_v2_5` / `v3`), Google Cloud `Chirp 3: HD` (`tr-TR-Chirp3-HD-*`), OpenAI `gpt-realtime-2.1-mini` ve açık kaynak `Chatterbox Multilingual` modellerinin *"fitil avı, tefeci, likide, fonlama, kaldıraç, reis"* gibi Türkçe sokak/finans terimlerindeki vurgu ve doğallığı canlı ses çıktıları dinlenerek kesinleştirilmelidir.
-2. **Gerçek Mobil Cihaz FPS & Safari Ses Politikası (`DOĞRULANMALI`):** Bu çalışma ortamında Playwright/Chromium ve fiziksel iOS/Android cihaz bulunmadığından; (a) iOS Safari'de Web Audio `AnalyserNode` + `AudioContext` kilidinin tek dokunuşta açılması, (b) orta/alt segment telefonda `IsometricKahvehaneCanvas` + `crt-scanlines-overlay` + `lightweight-charts` eşzamanlı FPS/ısınma ölçümü canlı cihazda test edilmelidir.
-3. **Kullanıcının Dinamik TTS Sağlayıcı Tercihi ve API Bütçesi (`DOĞRULANMALI`):** Katman 0 (ajanın üreteceği statik AI ses bankası) sıfır API anahtarı ve sıfır çalışma maliyetiyle hemen çalışır; ancak canlı fiyat/tutar içeren dinamik cümleler (Katman 1 / `D3`) için ElevenLabs Starter (`$6/ay`) mı yoksa Google Cloud `Chirp 3: HD` (`1M krk/ay ücretsiz`) mı tercih edileceği ve Supabase Edge Secret sağlanıp sağlanmayacağı kullanıcı onayıyla netleşecektir.
-4. **Görsel Tarayıcı Screenshot & Layout Regresyonu (`DOĞRULANMALI`):** 390px mobil ve 1440px masaüstü ekranlarda yeni sahne illüstrasyonlarının metin okunabilirliği ve z-index katmanlaşması gerçek tarayıcıda görsel olarak teyit edilmelidir.
+---
+
+## 9. HENÜZ DOĞRULANAMAYAN KONULAR (`DOĞRULANMALI`)
+
+1. **Canlı Dinleme — Türkçe Sokak Jargonu Telaffuzu (`DOĞRULANMALI`):** ElevenLabs (`eleven_flash_v2_5` / `v3`), Google Cloud `Chirp 3: HD` (`tr-TR-Chirp3-HD-*`) ve `Chatterbox Multilingual` modellerinin *"fitil avı, likide, fonlama, tefeci, kaldıraç, reis"* gibi Türkçe sokak/finans jargonundaki doğallığı ve vurgu tutarlılığı gerçek ses çıktıları yan yana dinlenerek doğrulanmalıdır (`D1`).
+2. **Fiziksel iOS Safari & Orta Segment Android Performans/Ses Testi (`DOĞRULANMALI`):** Headless Chromium Playwright testleri 0 hata ile geçse de; (a) iOS Safari'de `AudioContext` + `AnalyserNode` + `<audio>` kilidinin tek dokunuşla açılıp arka plandan dönüşte (`visibilitychange`) takılmadan devam etmesi, (b) gerçek orta segment telefonda `IsometricKahvehaneCanvas` + `lightweight-charts` + `crt-scanlines-overlay` eşzamanlı 30fps ve batarya/ısınma davranışı fiziksel cihazda ölçülmelidir.
+3. **Dinamik TTS Sağlayıcı Bütçesi ve Supabase Edge Secret Kararı (`DOĞRULANMALI`):** `D2` (canlı dinamik `/tts` proxy) için kullanıcı tarafından **Google Cloud `Chirp 3: HD` (1M krk/ay ücretsiz)** mı yoksa **ElevenLabs Starter (`$6/ay`)** (veya ikili primary+fallback) mi tercih edileceği ve API anahtarının Supabase Edge Secret olarak eklenip eklenmeyeceği kullanıcı kararıyla kesinleşecektir.
+4. **OpenAI Realtime API (`gpt-realtime-2.1-mini`) 2027 Geçiş Maliyeti (`DOĞRULANMALI`):** OpenAI'nin `tts-1` / `tts-1-hd` / `gpt-4o-mini-tts` modellerini **6 Ocak 2027'de** kapatması nedeniyle, OpenAI opsiyonel yedek olarak tutulacaksa WebSocket Realtime oturum maliyetinin kısa 3 saniyelik anonslar için verimliliği canlı testle doğrulanmalıdır.
+5. **Üçüncü Parti OKX CORS Davranışı (`DOĞRULANMALI`):** Canlı Chromium konsolunda `okx.com/api/v5/rubik/stat/contracts/open-interest-volume` çağrısı tarayıcı CORS engeli veriyor (`FundingOIMatrix.tsx:170`, `CandleReplay.tsx:167` sessizce fallback yapıyor); bu verinin tamamen `tefeci-worker` proxy'sine taşınması ayrıca değerlendirilmelidir.

@@ -7,6 +7,8 @@ import { speakStreetEvent, StreetEventKind, TraderVoiceId } from "../utils/tts";
 import {
   CIRAK_AVATAR_SRC,
   isTraderInFearVisualState,
+  LIPSYNC_FRAME_IDS,
+  MouthState,
 } from "../utils/avatars";
 import { AmbientParticlePool } from "../utils/particlePool";
 import { voiceBus } from "../utils/voiceBus";
@@ -77,9 +79,46 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const avatarImagesRef = useRef<Record<string, HTMLImageElement>>({});
   const tableArtRef = useRef<HTMLImageElement | null>(null);
-  const voiceRef = useRef<{ speaker: TraderVoiceId | null; amp: number }>({
+  const voiceRef = useRef<{
+    speaker: TraderVoiceId | null;
+    amp: number;
+    mouth: MouthState;
+  }>({
     speaker: null,
     amp: 0,
+    mouth: "closed",
+  });
+
+  // FAZ E1: Dynamic 2.5D Camera Rig (smooth lerp pan/zoom focus on events & clicks)
+  const cameraRef = useRef<{
+    x: number;
+    y: number;
+    zoom: number;
+    targetX: number;
+    targetY: number;
+    targetZoom: number;
+    holdUntilMs: number;
+  }>({
+    x: 0.5,
+    y: 0.5,
+    zoom: 1,
+    targetX: 0.5,
+    targetY: 0.5,
+    targetZoom: 1,
+    holdUntilMs: 0,
+  });
+
+  // FAZ C3: Seat reaction shake & deterministic inter-character banter bubbles
+  const reactionRef = useRef<{
+    seatShake: Record<string, number>;
+    banter: { seatId: string; text: string; untilMs: number } | null;
+    regimeFlashUntilMs: number;
+    regimeColor: "crimson" | "emerald" | "amber";
+  }>({
+    seatShake: {},
+    banter: null,
+    regimeFlashUntilMs: 0,
+    regimeColor: "amber",
   });
 
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
@@ -114,23 +153,73 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
 
   const anyFearMode = traders.some((t) => Number(t.fear_trades_remaining ?? 0) > 0);
 
-  // Subscribe to voiceBus amplitude for zero-rerender 60fps speaking spotlight on Canvas
+  // Subscribe to voiceBus amplitude + mouthState for zero-rerender lip-sync & spotlight on Canvas
   useEffect(() => {
     const u1 = voiceBus.subscribe((st) => {
       voiceRef.current.speaker = st.speaking ? st.speaker : null;
-      if (!st.speaking) voiceRef.current.amp = 0;
+      if (!st.speaking) {
+        voiceRef.current.amp = 0;
+        voiceRef.current.mouth = "closed";
+      }
     });
-    const u2 = voiceBus.subscribeAmplitude((amp, sp) => {
+    const u2 = voiceBus.subscribeAmplitude((amp, sp, mouth) => {
       voiceRef.current.speaker = sp;
       voiceRef.current.amp = amp;
+      voiceRef.current.mouth = mouth;
+    });
+    const u3 = cinematicDirector.subscribeCues((cue) => {
+      const now = Date.now();
+      const targetSeat = SEATS.find((s) => s.id === cue.traderId);
+      if (targetSeat && cinematicDirector.getQuality() !== "low") {
+        cameraRef.current.targetX = targetSeat.nx;
+        cameraRef.current.targetY = targetSeat.ny;
+        cameraRef.current.targetZoom = 1.16;
+        cameraRef.current.holdUntilMs = now + 2200;
+      }
+      if (cue.kind === "liquidation" && cue.traderId) {
+        reactionRef.current.seatShake[cue.traderId] = now + 900;
+        reactionRef.current.regimeColor = "crimson";
+        reactionRef.current.regimeFlashUntilMs = now + 2400;
+        const neighbor =
+          cue.traderId === "selo"
+            ? { seatId: "sevil", text: "75x yine patladı..." }
+            : cue.traderId === "mehmet"
+            ? { seatId: "nuri", text: "Stop şarttı evlat." }
+            : { seatId: "mehmet", text: "Fitili ters yedi!" };
+        reactionRef.current.banter = { ...neighbor, untilMs: now + 3200 };
+      } else if (cue.kind === "whale_hit") {
+        reactionRef.current.regimeColor = "crimson";
+        reactionRef.current.regimeFlashUntilMs = now + 2600;
+        reactionRef.current.banter = {
+          seatId: "kemal",
+          text: "Tahtada balina var!",
+          untilMs: now + 3200,
+        };
+      } else if (cue.kind === "big_profit" || cue.kind === "debt_collect") {
+        reactionRef.current.regimeColor = "emerald";
+        reactionRef.current.regimeFlashUntilMs = now + 1800;
+        if (cue.traderId) {
+          const peer = cue.traderId === "sevil" ? "nuri" : "sevil";
+          reactionRef.current.banter = {
+            seatId: peer,
+            text: cue.kind === "debt_collect" ? "Kasa doluyor!" : "Temiz kâr aldı!",
+            untilMs: now + 2800,
+          };
+        }
+      } else if (cue.kind === "enforcer_dispatch" && cue.traderId) {
+        reactionRef.current.seatShake[cue.traderId] = now + 1100;
+        reactionRef.current.regimeColor = "amber";
+        reactionRef.current.regimeFlashUntilMs = now + 2000;
+      }
     });
     return () => {
       u1();
       u2();
+      u3();
     };
   }, []);
 
-  // Preload portraits + carved baize table artwork
+  // Preload portraits (incl. pixel-aligned lip-sync mouth frames) + carved baize table artwork
   useEffect(() => {
     if (!tableArtRef.current) {
       const tableImg = new Image();
@@ -160,6 +249,16 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       "nuri_liquidated",
       "kemal_liquidated",
       "sevil_liquidated",
+      "selo_talk_half",
+      "selo_talk_open",
+      "mehmet_talk_half",
+      "mehmet_talk_open",
+      "nuri_talk_half",
+      "nuri_talk_open",
+      "kemal_talk_half",
+      "kemal_talk_open",
+      "sevil_talk_half",
+      "sevil_talk_open",
       "cirak",
     ];
     keys.forEach((key) => {
@@ -185,6 +284,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     let tick = 0;
     let lastFrameMs = 0;
     let isVisible = true;
+    let fpsFrames = 0;
+    let fpsWindowStart = performance.now();
 
     let cachedWidth = Math.max(320, Math.round(canvas.clientWidth || 640));
     let cachedHeight = Math.max(280, Math.round(canvas.clientHeight || 330));
@@ -215,14 +316,25 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     const render = (tsMs: number) => {
       rafId = window.requestAnimationFrame(render);
       if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
+        fpsFrames = 0;
+        fpsWindowStart = tsMs;
         return;
       }
       const quality = cinematicDirector.getQuality();
-      const minFrameMs = quality === "low" ? 120 : 33;
+      const minFrameMs = quality === "low" ? 100 : 33;
       if (tsMs - lastFrameMs < minFrameMs) {
         return;
       }
       lastFrameMs = tsMs;
+
+      // Rolling 5s FPS Watchdog -> feeds cinematicDirector auto-degradation
+      fpsFrames += 1;
+      if (tsMs - fpsWindowStart >= 5000) {
+        const observed = (fpsFrames * 1000) / Math.max(1, tsMs - fpsWindowStart);
+        cinematicDirector.reportObservedFps(observed);
+        fpsFrames = 0;
+        fpsWindowStart = tsMs;
+      }
 
       tick += quality === "low" ? 0.014 : 0.05;
       const dpr = cinematicDirector.getCanvasDprCap();
@@ -240,8 +352,35 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         seededForSize = true;
       }
 
+      // Smooth 2.5D Camera Rig step (disabled in low power mode)
+      const cam = cameraRef.current;
+      const nowMs = Date.now();
+      if (quality === "low") {
+        cam.x = 0.5;
+        cam.y = 0.5;
+        cam.zoom = 1;
+        cam.targetX = 0.5;
+        cam.targetY = 0.5;
+        cam.targetZoom = 1;
+      } else {
+        if (cam.holdUntilMs > 0 && nowMs > cam.holdUntilMs) {
+          cam.targetX = 0.5;
+          cam.targetY = 0.5;
+          cam.targetZoom = 1;
+          cam.holdUntilMs = 0;
+        }
+        cam.x += (cam.targetX - cam.x) * 0.09;
+        cam.y += (cam.targetY - cam.y) * 0.09;
+        cam.zoom += (cam.targetZoom - cam.zoom) * 0.09;
+      }
+
       ctx.save();
       ctx.scale(dpr, dpr);
+      if (Math.abs(cam.zoom - 1) > 0.002) {
+        ctx.translate(width * 0.5, height * 0.5);
+        ctx.scale(cam.zoom, cam.zoom);
+        ctx.translate(-cam.x * width, -cam.y * height);
+      }
 
       // 1. Dark Neo-Noir Istanbul Underground Floor
       const bgGrad = ctx.createRadialGradient(
@@ -592,10 +731,27 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.restore();
         }
 
-        // Avatar Portrait with live lip-sync vocal scale & 4-state emotion variant
+        // Avatar Portrait with REAL 3-Frame Lip-Sync + 4-state emotion variant + seat shake
+        const shakeUntil = reactionRef.current.seatShake[seat.id] ?? 0;
+        const shakeX =
+          quality !== "low" && shakeUntil > now
+            ? Math.sin(tick * 24) * 3.5 * ((shakeUntil - now) / 1000)
+            : 0;
+        const drawSx = sx + shakeX;
         const rDraw = avatarR * voiceScale;
+        const activeMouth = voiceRef.current.mouth;
+        const lipSyncKey =
+          isSpeakingHere &&
+          quality !== "low" &&
+          activeMouth !== "closed" &&
+          LIPSYNC_FRAME_IDS.has(seat.id)
+            ? activeMouth === "open"
+              ? `${seat.id}_talk_open`
+              : `${seat.id}_talk_half`
+            : null;
         const imgKey =
-          tr?.mood === "busted"
+          lipSyncKey ??
+          (tr?.mood === "busted"
             ? `${seat.id}_liquidated`
             : isFearVisual
             ? `${seat.id}_fear`
@@ -603,25 +759,25 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
             ? `${seat.id}_profit`
             : pnl <= -75
             ? `${seat.id}_liquidated`
-            : seat.id;
+            : seat.id);
         const img = avatarImagesRef.current[imgKey] ?? avatarImagesRef.current[seat.id];
         if (img && img.complete && img.naturalWidth > 0) {
           ctx.save();
           ctx.beginPath();
-          ctx.arc(sx, sy, rDraw, 0, Math.PI * 2);
+          ctx.arc(drawSx, sy, rDraw, 0, Math.PI * 2);
           ctx.clip();
-          ctx.drawImage(img, sx - rDraw, sy - rDraw, rDraw * 2, rDraw * 2);
+          ctx.drawImage(img, drawSx - rDraw, sy - rDraw, rDraw * 2, rDraw * 2);
           ctx.restore();
         } else {
           ctx.beginPath();
-          ctx.arc(sx, sy, rDraw, 0, Math.PI * 2);
+          ctx.arc(drawSx, sy, rDraw, 0, Math.PI * 2);
           ctx.fillStyle = "#18181b";
           ctx.fill();
         }
 
         // Neon Rim
         ctx.beginPath();
-        ctx.arc(sx, sy, rDraw, 0, Math.PI * 2);
+        ctx.arc(drawSx, sy, rDraw, 0, Math.PI * 2);
         ctx.strokeStyle = isSpeakingHere
           ? "#fde047"
           : isFearVisual
@@ -633,6 +789,29 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           : seat.color;
         ctx.lineWidth = isSpeakingHere || isFearVisual ? 3.2 : 2.3;
         ctx.stroke();
+
+        // Inter-character reaction banter bubble (FAZ C3)
+        const banter = reactionRef.current.banter;
+        if (banter && banter.seatId === seat.id && banter.untilMs > now) {
+          const bAlpha = Math.min(1, (banter.untilMs - now) / 600);
+          ctx.save();
+          ctx.globalAlpha = bAlpha;
+          ctx.font = "bold 9.5px ui-monospace, SFMono-Regular, monospace";
+          const bw = Math.min(148, ctx.measureText(banter.text).width + 16);
+          const bx = Math.max(8, Math.min(width - bw - 8, drawSx - bw / 2));
+          const by = Math.max(8, sy - rDraw - 28);
+          ctx.fillStyle = "rgba(15, 15, 22, 0.92)";
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, 20, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#fef3c7";
+          ctx.textAlign = "center";
+          ctx.fillText(banter.text, bx + bw / 2, by + 13);
+          ctx.restore();
+        }
 
         // Nameplate & Live PnL / Position Tag
         const pillText =
@@ -748,7 +927,25 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         }
       });
 
-      // 6. Pooled Ambient Tea Steam, Lantern Motes & Burst Sparks
+      // 6. Market-Reactive Room Ambient Lighting Wash (FAZ B2)
+      const regimeFlashActive = reactionRef.current.regimeFlashUntilMs > now;
+      if (regimeFlashActive && quality !== "low") {
+        const rem = (reactionRef.current.regimeFlashUntilMs - now) / 2400;
+        const flick = 0.72 + Math.sin(tick * 8) * 0.28;
+        const wash = ctx.createRadialGradient(cx, cy, 20, cx, cy, width * 0.55);
+        const rgb =
+          reactionRef.current.regimeColor === "crimson"
+            ? "239, 68, 68"
+            : reactionRef.current.regimeColor === "emerald"
+            ? "16, 185, 129"
+            : "245, 158, 11";
+        wash.addColorStop(0, `rgba(${rgb}, ${(0.18 * rem * flick).toFixed(3)})`);
+        wash.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = wash;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      // 7. Pooled Ambient Tea Steam, Lantern Motes & Burst Sparks
       if (quality !== "low") {
         particlePool.stepAndRender(ctx, width, height, cinematicDirector.getParticleCap());
       }
@@ -768,8 +965,18 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    // Inverse camera matrix transform (screenToWorld) so zoomed clicks hit with 100% accuracy
+    const cam = cameraRef.current;
+    const rawX = e.clientX - rect.left;
+    const rawY = e.clientY - rect.top;
+    const x =
+      Math.abs(cam.zoom - 1) > 0.002
+        ? (rawX - rect.width * 0.5) / cam.zoom + cam.x * rect.width
+        : rawX;
+    const y =
+      Math.abs(cam.zoom - 1) > 0.002
+        ? (rawY - rect.height * 0.5) / cam.zoom + cam.y * rect.height
+        : rawY;
 
     // Click central Tefeci Kasa boss
     const cx = rect.width * 0.5;
@@ -813,6 +1020,13 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           (livePrices.BTCUSDT || 60000) + Math.abs(pnl) * 10 + Number(tr?.balance || 0),
           true
         );
+        // Smoothly focus 2.5D camera onto clicked trader
+        if (cinematicDirector.getQuality() !== "low") {
+          cameraRef.current.targetX = seat.nx;
+          cameraRef.current.targetY = seat.ny;
+          cameraRef.current.targetZoom = 1.15;
+          cameraRef.current.holdUntilMs = Date.now() + 2400;
+        }
         setSelectedTrader({
           id: seat.id,
           name: tr?.nickname ?? seat.label,

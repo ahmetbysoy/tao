@@ -3,6 +3,7 @@ import { Crosshair, Flame, Skull } from "lucide-react";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { cinematicDirector } from "../utils/cinematicDirector";
 
 interface LiquidationRadarVisualizerProps {
   items: LiveLiquidationItem[];
@@ -41,7 +42,7 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     [recentWicks]
   );
 
-  // 60 FPS Sweeping Cyberpunk Liquidation Radar Canvas
+  // FAZ G1: Optimized Liquidation Radar Canvas (ResizeObserver + IntersectionObserver + DPR & Quality cap)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -49,18 +50,52 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     if (!ctx) return;
 
     let rafId = 0;
+    let isVisible = true;
+    let lastMs = 0;
     const startMs = performance.now();
+    let cachedW = Math.max(240, Math.round(canvas.clientWidth || 320));
+    let cachedH = Math.max(220, Math.round(canvas.clientHeight || 240));
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+            const cr = entries[0]?.contentRect;
+            if (!cr) return;
+            cachedW = Math.max(240, Math.round(cr.width));
+            cachedH = Math.max(220, Math.round(cr.height));
+          })
+        : null;
+    ro?.observe(canvas);
+
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+            },
+            { threshold: 0.02 }
+          )
+        : null;
+    io?.observe(canvas);
 
     const draw = (nowPerf: number) => {
-      const t = (nowPerf - startMs) / 1000;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(240, Math.round(rect.width));
-      const h = Math.max(220, Math.round(rect.height));
+      rafId = window.requestAnimationFrame(draw);
+      if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
+        return;
+      }
+      const quality = cinematicDirector.getQuality();
+      const minFrameMs = quality === "low" ? 120 : quality === "balanced" ? 42 : 25;
+      if (nowPerf - lastMs < minFrameMs) return;
+      lastMs = nowPerf;
 
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+      const t = (nowPerf - startMs) / 1000;
+      const dpr = cinematicDirector.getCanvasDprCap();
+      const w = cachedW;
+      const h = cachedH;
+
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
       }
 
       ctx.save();
@@ -185,11 +220,14 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
       ctx.fillText("● SHORT PATLADI", w - 8, 26);
 
       ctx.restore();
-      rafId = window.requestAnimationFrame(draw);
     };
 
     rafId = window.requestAnimationFrame(draw);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      io?.disconnect();
+    };
   }, []);
 
   return (

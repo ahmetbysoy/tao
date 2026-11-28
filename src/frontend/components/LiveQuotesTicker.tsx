@@ -7,9 +7,11 @@ import {
   Volume2,
   WifiOff,
 } from "lucide-react";
+import { AnimatePresence, m } from "framer-motion";
 import { hapticShort } from "../utils/haptics";
 import { LiveMarketQuote, SPEAKER_ACCENT } from "../utils/liveQuotes";
 import { speakAs } from "../utils/tts";
+import { CharacterAvatar } from "./CharacterAvatar";
 import { SimulationDisclaimerBanner } from "./SimulationDisclaimerBanner";
 
 interface LiveQuotesTickerProps {
@@ -63,7 +65,7 @@ export const LiveQuotesTicker: React.FC<LiveQuotesTickerProps> = ({
           >
             {binanceConnected ? (
               <>
-                <Radio className="h-2.5 w-2.5 animate-pulse" />
+                <Radio className="h-2.5 w-2.5 text-emerald-400" />
                 CANLI TETİK
               </>
             ) : (
@@ -90,7 +92,7 @@ export const LiveQuotesTicker: React.FC<LiveQuotesTickerProps> = ({
         )}
       </div>
 
-      {/* Latest Live Triggered Quote */}
+      {/* Latest Live Triggered Quote with Living CharacterAvatar & Smooth Entry */}
       {!binanceConnected && !latest ? (
         <div className="mt-2.5 rounded-lg border border-red-900/50 bg-red-950/20 px-3 py-2.5 text-xs text-red-300">
           Binance canlı akışı koptuğu için piyasa repliği üretilmiyor. Bağlantı dönünce gerçek hareketlerle devam eder.
@@ -100,48 +102,70 @@ export const LiveQuotesTicker: React.FC<LiveQuotesTickerProps> = ({
           Canlı tahta dinleniyor — BTC/ETH/SOL ±%0.12 hareket ettiğinde veya $10K+ likidasyon düştüğünde mahalle konuşmaya başlar.
         </div>
       ) : (
-        (() => {
-          const accent = SPEAKER_ACCENT[latest.speakerId] ?? SPEAKER_ACCENT.tefeci;
-          const trig = triggerLabel(latest.triggerType);
-          const timeStr = new Date(latest.createdAtMs).toLocaleTimeString("tr-TR", {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-          });
-          return (
-            <div
-              className={`mt-2.5 flex flex-col gap-2 rounded-xl border bg-black/55 p-3 sm:flex-row sm:items-center sm:justify-between ${accent.border}`}
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-                  <span className={`rounded border px-1.5 py-0.5 font-bold uppercase ${accent.badge}`}>
-                    {latest.speakerName} · {accent.shortTag}
-                  </span>
-                  <span className={`rounded border px-1.5 py-0.5 font-bold ${trig.cls}`}>
-                    {trig.text}
-                  </span>
-                  <span className="text-zinc-500">{timeStr}</span>
-                </div>
-                <p className="text-xs leading-relaxed text-zinc-100 sm:text-sm">
-                  &ldquo;{latest.text}&rdquo;
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  speakAs(latest.speakerId, latest.text);
-                }}
-                title={ttsOn ? "Repliği sesli oku" : "Sesli okuma (TTS kapalıysa tarayıcı ayarını açın)"}
-                className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 text-[11px] font-bold text-amber-200 transition hover:bg-amber-900/50 active:scale-95"
+        <AnimatePresence mode="wait">
+          {(() => {
+            const accent = SPEAKER_ACCENT[latest.speakerId] ?? SPEAKER_ACCENT.tefeci;
+            const trig = triggerLabel(latest.triggerType);
+            const timeStr = new Date(latest.createdAtMs).toLocaleTimeString("tr-TR", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            });
+            return (
+              <m.div
+                key={latest.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.22 }}
+                className={`mt-2.5 flex flex-col gap-2.5 rounded-xl border bg-black/55 p-3 sm:flex-row sm:items-center sm:justify-between ${accent.border}`}
               >
-                <Volume2 className="h-4 w-4" />
-                Dinle
-              </button>
-            </div>
-          );
-        })()
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <CharacterAvatar
+                    traderId={latest.speakerId}
+                    alt={latest.speakerName}
+                    expression={
+                      latest.triggerType === "liquidation"
+                        ? "liquidated"
+                        : latest.triggerType === "debt_pressure"
+                          ? "fear"
+                          : "idle"
+                    }
+                    sizeClass="h-10 w-10"
+                    roundedClass="rounded-lg"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                      <span className={`rounded border px-1.5 py-0.5 font-bold uppercase ${accent.badge}`}>
+                        {latest.speakerName} · {accent.shortTag}
+                      </span>
+                      <span className={`rounded border px-1.5 py-0.5 font-bold ${trig.cls}`}>
+                        {trig.text}
+                      </span>
+                      <span className="text-zinc-500">{timeStr}</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-zinc-100 sm:text-sm">
+                      &ldquo;{latest.text}&rdquo;
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    speakAs(latest.speakerId, latest.text);
+                  }}
+                  title={ttsOn ? "Repliği sesli oku" : "Sesli okuma (TTS kapalıysa tarayıcı ayarını açın)"}
+                  className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 text-[11px] font-bold text-amber-200 transition hover:bg-amber-900/50 active:scale-95"
+                >
+                  <Volume2 className="h-4 w-4" />
+                  Dinle
+                </button>
+              </m.div>
+            );
+          })()}
+        </AnimatePresence>
       )}
 
       {/* Expandable Recent History */}
@@ -159,11 +183,19 @@ export const LiveQuotesTicker: React.FC<LiveQuotesTickerProps> = ({
                 key={q.id}
                 className="flex items-start justify-between gap-2 rounded-lg border border-zinc-900 bg-zinc-950/80 px-2.5 py-2 text-xs"
               >
-                <div className="min-w-0">
-                  <span className={`mr-1.5 inline-block rounded border px-1 py-0.5 font-mono text-[9px] font-bold uppercase ${accent.badge}`}>
-                    {q.speakerName}
-                  </span>
-                  <span className="text-zinc-300">&ldquo;{q.text}&rdquo;</span>
+                <div className="flex min-w-0 items-center gap-2">
+                  <CharacterAvatar
+                    traderId={q.speakerId}
+                    alt={q.speakerName}
+                    sizeClass="h-6 w-6"
+                    roundedClass="rounded-md"
+                  />
+                  <div className="min-w-0">
+                    <span className={`mr-1.5 inline-block rounded border px-1 py-0.5 font-mono text-[9px] font-bold uppercase ${accent.badge}`}>
+                      {q.speakerName}
+                    </span>
+                    <span className="text-zinc-300">&ldquo;{q.text}&rdquo;</span>
+                  </div>
                 </div>
                 <span className="shrink-0 font-mono text-[10px] text-zinc-500">{timeStr}</span>
               </div>

@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { CharacterAvatar } from "./CharacterAvatar";
-import { CHARACTER_VOICE_META } from "../utils/voiceManifest";
+import {
+  CHARACTER_VOICE_META,
+  getClipsForSpeaker,
+  STATIC_AI_VOICE_CLIPS,
+} from "../utils/voiceManifest";
 import {
   getVoiceVerbosity,
   getVoiceVolume,
@@ -73,11 +77,13 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
     cinematicDirector.getQuality()
   );
   const [activeSpeaker, setActiveSpeaker] = useState<TraderVoiceId | null>(null);
+  const [activeSource, setActiveSource] = useState<string>("ai_bank");
 
   useEffect(() => {
-    const u1 = voiceBus.subscribe((s) =>
-      setActiveSpeaker(s.speaking ? s.speaker : null)
-    );
+    const u1 = voiceBus.subscribe((s) => {
+      setActiveSpeaker(s.speaking ? s.speaker : null);
+      if (s.speaking) setActiveSource(s.source);
+    });
     const u2 = cinematicDirector.subscribeQuality(setQualityState);
     return () => {
       u1();
@@ -96,12 +102,24 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       maxWidthClass="sm:max-w-2xl"
     >
       <div className="space-y-5">
-        {/* 1. AI Voice Studio — 6-Character Audition & Comparison Grid */}
+        {/* 1. AI Voice Studio — 6-Character Multi-Emotion Audition & Comparison Grid */}
         <section className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-display text-xs font-black tracking-wider text-amber-300 uppercase">
-              Karakter AI Ses Önizleme &amp; Karşılaştırma (6 Ses)
-            </h4>
+            <div>
+              <h4 className="font-display text-xs font-black tracking-wider text-amber-300 uppercase">
+                Karakter AI Ses Stüdyosu ({STATIC_AI_VOICE_CLIPS.length} Stüdyo Klip · 3-Kare Lip-Sync)
+              </h4>
+              <p className="font-mono text-[10px] text-zinc-400">
+                Aktif Motor:{" "}
+                <span className="text-emerald-300">
+                  {activeSource === "ai_dynamic"
+                    ? "CANLI EDGE AI (SHA-256 ÖNBELLEK)"
+                    : activeSource === "browser_fallback"
+                      ? "TARAYICI YEDEK"
+                      : "STÜDYO AI BANKA (0ms GECİKME)"}
+                </span>
+              </p>
+            </div>
             {activeSpeaker && (
               <button
                 type="button"
@@ -117,66 +135,86 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
             )}
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {CAST_ORDER.map((id) => {
               const meta = CHARACTER_VOICE_META[id];
+              const clips = getClipsForSpeaker(id);
               const isPlaying = activeSpeaker === id;
               return (
                 <div
                   key={id}
-                  className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 transition ${
+                  className={`flex flex-col gap-2 rounded-xl border p-2.5 transition ${
                     isPlaying
                       ? "border-amber-400/70 bg-amber-950/25"
                       : "border-zinc-800/90 bg-zinc-950/80"
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <CharacterAvatar
-                      traderId={id}
-                      alt={meta.name}
-                      sizeClass="h-11 w-11"
-                      roundedClass="rounded-lg"
-                    />
-                    <div className="min-w-0">
-                      <div
-                        className="truncate font-display text-xs font-black uppercase"
-                        style={{ color: meta.accentHex }}
-                      >
-                        {meta.name}
-                      </div>
-                      <div className="truncate font-mono text-[10px] text-zinc-400">
-                        {meta.style}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <CharacterAvatar
+                        traderId={id}
+                        alt={meta.name}
+                        sizeClass="h-11 w-11"
+                        roundedClass="rounded-lg"
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className="truncate font-display text-xs font-black uppercase"
+                          style={{ color: meta.accentHex }}
+                        >
+                          {meta.name}
+                        </div>
+                        <div className="truncate font-mono text-[10px] text-zinc-400">
+                          {meta.style}
+                        </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticShort();
+                        if (isPlaying) {
+                          stopSpeaking();
+                        } else {
+                          previewCharacterVoice(id);
+                        }
+                      }}
+                      className={`inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] font-black uppercase transition active:scale-95 ${
+                        isPlaying
+                          ? "border-rose-400/60 bg-rose-500/20 text-rose-200"
+                          : "border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                      }`}
+                    >
+                      {isPlaying ? (
+                        <>
+                          <Square className="h-3 w-3 fill-current" />
+                          Dur
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3 fill-current" />
+                          Dinle
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hapticShort();
-                      if (isPlaying) {
-                        stopSpeaking();
-                      } else {
-                        previewCharacterVoice(id);
-                      }
-                    }}
-                    className={`inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] font-black uppercase transition active:scale-95 ${
-                      isPlaying
-                        ? "border-rose-400/60 bg-rose-500/20 text-rose-200"
-                        : "border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
-                    }`}
-                  >
-                    {isPlaying ? (
-                      <>
-                        <Square className="h-3 w-3 fill-current" />
-                        Dur
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3 w-3 fill-current" />
-                        Dinle
-                      </>
-                    )}
-                  </button>
+
+                  {/* Multi-emotion audition chips for this character */}
+                  <div className="flex flex-wrap gap-1 border-t border-zinc-800/70 pt-2">
+                    {clips.map((clip) => (
+                      <button
+                        key={clip.url}
+                        type="button"
+                        onClick={() => {
+                          hapticShort();
+                          previewCharacterVoice(id, clip.eventKind);
+                        }}
+                        className="cursor-pointer rounded border border-zinc-800 bg-zinc-900/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-zinc-300 transition hover:border-amber-500/50 hover:text-amber-200 active:scale-95"
+                      >
+                        {clip.labelTr ?? clip.eventKind}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             })}

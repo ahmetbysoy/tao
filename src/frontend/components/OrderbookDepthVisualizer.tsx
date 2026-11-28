@@ -6,6 +6,7 @@ import { OpenPosition } from "./LivePnL";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { hapticShort } from "../utils/haptics";
 import { binanceStreamHub } from "../utils/binanceStreamHub";
+import { cinematicDirector } from "../utils/cinematicDirector";
 
 interface OrderbookDepthVisualizerProps {
   symbol: ReplaySymbol;
@@ -267,7 +268,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
     };
   }, []);
 
-  // Clean Canvas Renderer: Readable 2D Cumulative Depth Curve (Default) OR 3D Isometric Columns
+  // FAZ G1: Clean Canvas Renderer (ResizeObserver + IntersectionObserver + DPR & Quality cap)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -275,16 +276,50 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
     if (!ctx) return;
 
     let rafId = 0;
+    let isVisible = true;
+    let lastMs = 0;
+    let cachedW = Math.max(280, Math.round(canvas.clientWidth || 360));
+    let cachedH = Math.max(175, Math.round(canvas.clientHeight || 200));
 
-    const draw = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(280, Math.round(rect.width));
-      const h = Math.max(175, Math.round(rect.height));
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+            const cr = entries[0]?.contentRect;
+            if (!cr) return;
+            cachedW = Math.max(280, Math.round(cr.width));
+            cachedH = Math.max(175, Math.round(cr.height));
+          })
+        : null;
+    ro?.observe(canvas);
 
-      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+            },
+            { threshold: 0.02 }
+          )
+        : null;
+    io?.observe(canvas);
+
+    const draw = (nowPerf: number) => {
+      rafId = window.requestAnimationFrame(draw);
+      if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
+        return;
+      }
+      const quality = cinematicDirector.getQuality();
+      const minFrameMs = quality === "low" ? 120 : quality === "balanced" ? 45 : 33;
+      if (nowPerf - lastMs < minFrameMs) return;
+      lastMs = nowPerf;
+
+      const dpr = cinematicDirector.getCanvasDprCap();
+      const w = cachedW;
+      const h = cachedH;
+
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
       }
 
       ctx.save();
@@ -454,11 +489,14 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
       }
 
       ctx.restore();
-      rafId = window.requestAnimationFrame(draw);
     };
 
     rafId = window.requestAnimationFrame(draw);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      io?.disconnect();
+    };
   }, []);
 
   const obiPct = Math.round(meta.obi * 100);
