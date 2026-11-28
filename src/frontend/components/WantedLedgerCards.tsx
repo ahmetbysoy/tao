@@ -141,7 +141,7 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                 <span
                   className={
                     isFear && !isOverdue
-                      ? "rounded bg-black/85 px-1.5 py-0.5 text-yellow-300"
+                      ? "hazard-tape-capsule rounded px-1.5 py-0.5"
                       : ""
                   }
                 >
@@ -150,7 +150,7 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                 <span
                   className={
                     isFear && !isOverdue
-                      ? "rounded bg-black/85 px-1.5 py-0.5 font-mono text-yellow-300"
+                      ? "hazard-tape-capsule rounded px-1.5 py-0.5 font-mono"
                       : "font-mono"
                   }
                 >

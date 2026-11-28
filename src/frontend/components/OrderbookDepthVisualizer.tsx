@@ -6,7 +6,7 @@ import { OpenPosition } from "./LivePnL";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { hapticShort } from "../utils/haptics";
 import { binanceStreamHub } from "../utils/binanceStreamHub";
-import { cinematicDirector } from "../utils/cinematicDirector";
+import { useCanvasLifecycle } from "../utils/useCanvasLifecycle";
 
 interface OrderbookDepthVisualizerProps {
   symbol: ReplaySymbol;
@@ -124,6 +124,13 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
   });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lifecycle = useCanvasLifecycle(canvasRef, {
+    minWidth: 280,
+    minHeight: 175,
+    defaultWidth: 360,
+    defaultHeight: 200,
+    threshold: 0.02,
+  });
   const booksRef = useRef<Record<string, DepthSnapshot>>({});
   const wallEventIdRef = useRef<number>(0);
   const symbolRef = useRef<ReplaySymbol>(symbol);
@@ -268,7 +275,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
     };
   }, []);
 
-  // FAZ G1: Clean Canvas Renderer (ResizeObserver + IntersectionObserver + DPR & Quality cap)
+  // TODO-003 / FAZ G1: Unified Canvas Lifecycle (ResizeObserver + IO + DPR cap + shared FPS Watchdog)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -276,51 +283,22 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
     if (!ctx) return;
 
     let rafId = 0;
-    let isVisible = true;
     let lastMs = 0;
-    let cachedW = Math.max(280, Math.round(canvas.clientWidth || 360));
-    let cachedH = Math.max(175, Math.round(canvas.clientHeight || 200));
-
-    const ro =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const cr = entries[0]?.contentRect;
-            if (!cr) return;
-            cachedW = Math.max(280, Math.round(cr.width));
-            cachedH = Math.max(175, Math.round(cr.height));
-          })
-        : null;
-    ro?.observe(canvas);
-
-    const io =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              isVisible = entries[0]?.isIntersecting ?? true;
-            },
-            { threshold: 0.02 }
-          )
-        : null;
-    io?.observe(canvas);
 
     const draw = (nowPerf: number) => {
       rafId = window.requestAnimationFrame(draw);
-      if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
+      if (lifecycle.isPaused()) {
+        lifecycle.resetFpsWindow(nowPerf);
         return;
       }
-      const quality = cinematicDirector.getQuality();
-      const minFrameMs = quality === "low" ? 120 : quality === "balanced" ? 45 : 33;
+      const quality = lifecycle.qualityRef.current;
+      const targetFps = quality === "high" ? 30 : quality === "balanced" ? 24 : 10;
+      const minFrameMs = lifecycle.getFrameIntervalMs(targetFps);
       if (nowPerf - lastMs < minFrameMs) return;
       lastMs = nowPerf;
+      lifecycle.reportFrame(nowPerf, targetFps);
 
-      const dpr = cinematicDirector.getCanvasDprCap();
-      const w = cachedW;
-      const h = cachedH;
-
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-      }
+      const { width: w, height: h, dpr } = lifecycle.syncBackingStore(canvas);
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -494,10 +472,8 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
     rafId = window.requestAnimationFrame(draw);
     return () => {
       window.cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      io?.disconnect();
     };
-  }, []);
+  }, [lifecycle]);
 
   const obiPct = Math.round(meta.obi * 100);
   const bidRatioPct = Math.max(5, Math.min(95, Math.round(((meta.obi + 1) / 2) * 100)));

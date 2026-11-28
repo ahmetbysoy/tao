@@ -215,6 +215,121 @@
     #18181b 10px,
     #18181b 20px
   );
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.75), inset 0 -1px 0 rgba(0, 0, 0, 0.75);
+}
+
+/* TODO-003: High-contrast obsidian capsule inside hazard-tape banners (WCAG AAA) */
+.hazard-tape-capsule {
+  background-color: rgba(9, 9, 11, 0.94);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.72);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* TODO-001: 5-Room Visual Identity System — unified Istanbul underground, distinct architectural rooms */
+.tao-room-shell {
+  --room-accent: #38bdf8;
+  --room-accent-rgb: 56, 189, 248;
+  --room-surface: rgba(7, 10, 17, 0.88);
+  --room-border: rgba(56, 189, 248, 0.24);
+  --room-glow: rgba(56, 189, 248, 0.14);
+}
+
+.tao-room-shell[data-room="market"] {
+  --room-accent: #38bdf8;
+  --room-accent-rgb: 56, 189, 248;
+  --room-surface: rgba(7, 10, 17, 0.88);
+  --room-border: rgba(56, 189, 248, 0.26);
+  --room-glow: rgba(56, 189, 248, 0.14);
+}
+
+.tao-room-shell[data-room="traders"] {
+  --room-accent: #f59e0b;
+  --room-accent-rgb: 245, 158, 11;
+  --room-surface: rgba(18, 11, 6, 0.88);
+  --room-border: rgba(245, 158, 11, 0.30);
+  --room-glow: rgba(234, 88, 12, 0.16);
+}
+
+.tao-room-shell[data-room="fitil"] {
+  --room-accent: #fb7185;
+  --room-accent-rgb: 244, 63, 94;
+  --room-surface: rgba(18, 8, 13, 0.88);
+  --room-border: rgba(244, 63, 94, 0.32);
+  --room-glow: rgba(244, 63, 94, 0.18);
+}
+
+.tao-room-shell[data-room="debts"] {
+  --room-accent: #e11d48;
+  --room-accent-rgb: 225, 29, 72;
+  --room-surface: rgba(18, 9, 9, 0.90);
+  --room-border: rgba(225, 29, 72, 0.30);
+  --room-glow: rgba(217, 119, 6, 0.16);
+}
+
+.tao-room-shell[data-room="replay"] {
+  --room-accent: #22d3ee;
+  --room-accent-rgb: 34, 211, 238;
+  --room-surface: rgba(6, 13, 23, 0.90);
+  --room-border: rgba(34, 211, 238, 0.28);
+  --room-glow: rgba(34, 211, 238, 0.16);
+}
+
+/* Room-specific architectural surface textures layered over AtmosphereBackdrop */
+.tao-room-texture-market {
+  background-image:
+    radial-gradient(ellipse 65% 38% at 50% 0%, rgba(56, 189, 248, 0.13), transparent 72%),
+    linear-gradient(rgba(56, 189, 248, 0.032) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 34px 34px, 34px 34px;
+}
+
+.tao-room-texture-traders {
+  background-image:
+    radial-gradient(ellipse 68% 45% at 50% 0%, rgba(245, 158, 11, 0.18), transparent 70%),
+    radial-gradient(circle at 12% 28%, rgba(234, 88, 12, 0.10), transparent 45%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(251, 191, 36, 0.022) 0px,
+      rgba(251, 191, 36, 0.022) 1px,
+      transparent 1px,
+      transparent 16px
+    );
+}
+
+.tao-room-texture-fitil {
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(244, 63, 94, 0.20), transparent 48%),
+    radial-gradient(circle at 82% 0%, rgba(250, 204, 21, 0.14), transparent 46%),
+    repeating-linear-gradient(
+      -35deg,
+      rgba(251, 113, 133, 0.028) 0px,
+      rgba(251, 113, 133, 0.028) 1px,
+      transparent 1px,
+      transparent 22px
+    );
+}
+
+.tao-room-texture-debts {
+  background-image:
+    radial-gradient(ellipse 60% 40% at 50% 0%, rgba(217, 119, 6, 0.15), transparent 68%),
+    radial-gradient(circle at 88% 18%, rgba(225, 29, 72, 0.14), transparent 48%),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 27px,
+      rgba(251, 191, 36, 0.038) 27px,
+      rgba(251, 191, 36, 0.038) 28px
+    );
+}
+
+.tao-room-texture-replay {
+  background-image:
+    radial-gradient(ellipse 70% 40% at 50% 0%, rgba(34, 211, 238, 0.16), transparent 70%),
+    radial-gradient(circle at 85% 22%, rgba(99, 102, 241, 0.12), transparent 45%),
+    linear-gradient(rgba(34, 211, 238, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px, 24px 24px;
 }
 
 .fx-gold-shockwave {

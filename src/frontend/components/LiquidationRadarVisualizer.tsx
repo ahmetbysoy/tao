@@ -3,7 +3,7 @@ import { Crosshair, Flame, Skull } from "lucide-react";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { CharacterAvatar } from "./CharacterAvatar";
-import { cinematicDirector } from "../utils/cinematicDirector";
+import { useCanvasLifecycle } from "../utils/useCanvasLifecycle";
 
 interface LiquidationRadarVisualizerProps {
   items: LiveLiquidationItem[];
@@ -33,6 +33,13 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
   cumulativeUsdt,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lifecycle = useCanvasLifecycle(canvasRef, {
+    minWidth: 240,
+    minHeight: 220,
+    defaultWidth: 320,
+    defaultHeight: 240,
+    threshold: 0.02,
+  });
   const itemsRef = useRef<LiveLiquidationItem[]>(items);
   itemsRef.current = items;
 
@@ -42,7 +49,7 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     [recentWicks]
   );
 
-  // FAZ G1: Optimized Liquidation Radar Canvas (ResizeObserver + IntersectionObserver + DPR & Quality cap)
+  // TODO-003 / FAZ G1: Unified Canvas Lifecycle (ResizeObserver + IO + DPR cap + shared FPS Watchdog)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -50,53 +57,24 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     if (!ctx) return;
 
     let rafId = 0;
-    let isVisible = true;
     let lastMs = 0;
     const startMs = performance.now();
-    let cachedW = Math.max(240, Math.round(canvas.clientWidth || 320));
-    let cachedH = Math.max(220, Math.round(canvas.clientHeight || 240));
-
-    const ro =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const cr = entries[0]?.contentRect;
-            if (!cr) return;
-            cachedW = Math.max(240, Math.round(cr.width));
-            cachedH = Math.max(220, Math.round(cr.height));
-          })
-        : null;
-    ro?.observe(canvas);
-
-    const io =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              isVisible = entries[0]?.isIntersecting ?? true;
-            },
-            { threshold: 0.02 }
-          )
-        : null;
-    io?.observe(canvas);
 
     const draw = (nowPerf: number) => {
       rafId = window.requestAnimationFrame(draw);
-      if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
+      if (lifecycle.isPaused()) {
+        lifecycle.resetFpsWindow(nowPerf);
         return;
       }
-      const quality = cinematicDirector.getQuality();
-      const minFrameMs = quality === "low" ? 120 : quality === "balanced" ? 42 : 25;
+      const quality = lifecycle.qualityRef.current;
+      const targetFps = quality === "high" ? 40 : quality === "balanced" ? 24 : 10;
+      const minFrameMs = lifecycle.getFrameIntervalMs(targetFps);
       if (nowPerf - lastMs < minFrameMs) return;
       lastMs = nowPerf;
+      lifecycle.reportFrame(nowPerf, targetFps);
 
       const t = (nowPerf - startMs) / 1000;
-      const dpr = cinematicDirector.getCanvasDprCap();
-      const w = cachedW;
-      const h = cachedH;
-
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-      }
+      const { width: w, height: h, dpr } = lifecycle.syncBackingStore(canvas);
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -225,10 +203,8 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     rafId = window.requestAnimationFrame(draw);
     return () => {
       window.cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      io?.disconnect();
     };
-  }, []);
+  }, [lifecycle]);
 
   return (
     <section className="rounded-2xl border border-amber-500/40 bg-gradient-to-br from-[#160b07] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">

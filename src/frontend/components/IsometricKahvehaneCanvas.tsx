@@ -13,6 +13,7 @@ import {
 import { AmbientParticlePool } from "../utils/particlePool";
 import { voiceBus } from "../utils/voiceBus";
 import { cinematicDirector } from "../utils/cinematicDirector";
+import { useCanvasLifecycle } from "../utils/useCanvasLifecycle";
 import {
   ROOM_REACTIONS,
   RoomReactionEvent,
@@ -98,6 +99,13 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   onSendReaction,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lifecycle = useCanvasLifecycle(canvasRef, {
+    minWidth: 320,
+    minHeight: 280,
+    defaultWidth: 640,
+    defaultHeight: 330,
+    threshold: 0.05,
+  });
   const avatarImagesRef = useRef<Record<string, HTMLImageElement>>({});
   const tableArtRef = useRef<HTMLImageElement | null>(null);
   const voiceRef = useRef<{
@@ -302,7 +310,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     });
   }, []);
 
-  // Canvas animation loop with pooled particles, table art, breathing, and voice spotlight
+  // TODO-003: Unified Canvas Lifecycle loop with pooled particles, table art, breathing, and voice spotlight
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -316,70 +324,26 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     let rafId = 0;
     let tick = 0;
     let lastFrameMs = 0;
-    let isVisible = true;
-    let fpsFrames = 0;
-    let fpsWindowStart = performance.now();
-
-    let cachedWidth = Math.max(320, Math.round(canvas.clientWidth || 640));
-    let cachedHeight = Math.max(280, Math.round(canvas.clientHeight || 330));
-
-    const ro =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const cr = entries[0]?.contentRect;
-            if (!cr) return;
-            cachedWidth = Math.max(320, Math.round(cr.width));
-            cachedHeight = Math.max(280, Math.round(cr.height));
-            seededForSize = false;
-          })
-        : null;
-    ro?.observe(canvas);
-
-    const io =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              isVisible = entries[0]?.isIntersecting ?? true;
-            },
-            { threshold: 0.05 }
-          )
-        : null;
-    io?.observe(canvas);
 
     const render = (tsMs: number) => {
       rafId = window.requestAnimationFrame(render);
-      if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
-        fpsFrames = 0;
-        fpsWindowStart = tsMs;
+      if (lifecycle.isPaused()) {
+        lifecycle.resetFpsWindow(tsMs);
         return;
       }
-      const quality = cinematicDirector.getQuality();
-      const minFrameMs = quality === "low" ? 100 : 33;
+      const quality = lifecycle.qualityRef.current;
+      const targetFps = quality === "low" ? 10 : 30;
+      const minFrameMs = lifecycle.getFrameIntervalMs(targetFps);
       if (tsMs - lastFrameMs < minFrameMs) {
         return;
       }
       lastFrameMs = tsMs;
-
-      // Rolling 5s FPS Watchdog -> feeds cinematicDirector auto-degradation
-      fpsFrames += 1;
-      if (tsMs - fpsWindowStart >= 5000) {
-        const observed = (fpsFrames * 1000) / Math.max(1, tsMs - fpsWindowStart);
-        cinematicDirector.reportObservedFps(observed);
-        fpsFrames = 0;
-        fpsWindowStart = tsMs;
-      }
+      lifecycle.reportFrame(tsMs, targetFps);
 
       tick += quality === "low" ? 0.014 : 0.05;
-      const dpr = cinematicDirector.getCanvasDprCap();
-      const width = cachedWidth;
-      const height = cachedHeight;
+      const { width, height, dpr, resized } = lifecycle.syncBackingStore(canvas);
 
-      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-      }
-
-      if (!seededForSize && quality !== "low") {
+      if ((!seededForSize || resized) && quality !== "low") {
         particlePool.seedAmbient(width, height, quality === "high" ? 14 : 7, "lantern_mote");
         particlePool.seedAmbient(width, height, quality === "high" ? 8 : 4, "tea_steam");
         seededForSize = true;
@@ -1052,10 +1016,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     rafId = window.requestAnimationFrame(render);
     return () => {
       window.cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      io?.disconnect();
     };
-  }, []);
+  }, [lifecycle]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -1137,9 +1099,13 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   return (
     <section className="overflow-hidden rounded-2xl border border-amber-500/40 bg-zinc-950/95 shadow-2xl">
       {anyFearMode && (
-        <div className="hazard-tape-banner flex items-center justify-center gap-2 px-3 py-1.5 text-center font-mono text-[11px] font-black tracking-wider text-black uppercase shadow">
-          <ShieldAlert className="h-4 w-4 shrink-0" />
-          ÇIRAK KAHVEHANEDE! KORKU MODU AKTİF — HEDEF TRADER KALDIRACI YARIYA İNDİ
+        <div className="hazard-tape-banner flex items-center justify-center px-3 py-1.5 shadow">
+          <div className="hazard-tape-capsule inline-flex items-center justify-center gap-2 rounded-md px-3 py-1 text-center font-mono text-[11px] font-black tracking-wider uppercase">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              ÇIRAK KAHVEHANEDE! KORKU MODU AKTİF — HEDEF TRADER KALDIRACI YARIYA İNDİ
+            </span>
+          </div>
         </div>
       )}
 

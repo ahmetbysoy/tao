@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hapticShort } from "../utils/haptics";
+import { ROOM_ORDER, ROOM_THEMES } from "../utils/roomThemes";
 import { NavTab } from "./BottomNav";
 import { CharacterAvatar } from "./CharacterAvatar";
 
@@ -75,8 +76,17 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
     return () => window.clearInterval(id);
   }, []);
 
+  const activeRoomTheme = ROOM_THEMES[activeTab] ?? ROOM_THEMES.market;
+
   return (
-    <header className="sticky top-0 z-30 border-b border-amber-500/20 bg-[#07080d]/92 shadow-[0_8px_30px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+    <header
+      className={`sticky top-0 z-30 border-b bg-[#07080d]/92 shadow-[0_8px_30px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-colors duration-300 ${activeRoomTheme.headerBorderClass}`}
+    >
+      {/* Room-colored architectural HUD top beam */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none h-[2px] w-full bg-gradient-to-r ${activeRoomTheme.headerBeamClass}`}
+      />
       <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5 px-3 py-2.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:py-3">
         {/* Brand + Status Pills + Mobile Primary Actions */}
         <div className="flex items-center justify-between gap-2">
@@ -94,8 +104,10 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                   TEFECİ <span className="text-amber-400">//</span>{" "}
                   <span className="text-red-500">CANLI</span>
                 </h1>
-                <span className="hidden shrink-0 whitespace-nowrap rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300 sm:inline-block">
-                  AI SES V6
+                <span
+                  className={`hidden shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold sm:inline-block ${activeRoomTheme.badgeClass}`}
+                >
+                  {activeRoomTheme.code}
                 </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-zinc-400">
@@ -207,33 +219,30 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
 
         {/* Controls Bar: Desktop Navigation + Quick Audio + AI Voice Studio Drawer */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 lg:justify-end">
-          {/* Desktop Section Switcher */}
+          {/* Desktop Section Switcher (Room-colored architectural tabs) */}
           <div className="hidden items-center gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-1 lg:flex">
-            {(
-              [
-                ["market", "Piyasa"],
-                ["traders", "Traderlar"],
-                ["fitil", "Fitil & Kupa"],
-                ["debts", "Senetler"],
-                ["replay", "Mum Tekrarı"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  onSelectTab(id);
-                }}
-                className={`min-h-[36px] cursor-pointer rounded-lg px-2.5 text-xs font-bold transition ${
-                  activeTab === id
-                    ? "border border-amber-500/40 bg-amber-500/20 text-amber-200"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            {ROOM_ORDER.map((id) => {
+              const roomTheme = ROOM_THEMES[id];
+              const isActive = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    onSelectTab(id);
+                  }}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`min-h-[36px] cursor-pointer rounded-lg px-2.5 text-xs font-bold transition ${
+                    isActive
+                      ? roomTheme.navActiveDesktopClass
+                      : "border border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
+                  }`}
+                >
+                  {roomTheme.shortLabel}
+                </button>
+              );
+            })}
           </div>
 
           {/* Desktop Action Buttons */}
