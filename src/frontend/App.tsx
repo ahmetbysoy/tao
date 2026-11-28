@@ -1480,6 +1480,10 @@ export default function App() {
         addToast("Çırak Yola Çıktı", `${nickname} korku moduna girdi!`, "gold");
       }}
       onCollectDebt={(trader, debt) => handleCollectFromTrader(trader, debt)}
+      onOpenDossier={(tid) => {
+        playClick();
+        setDossierTraderId(tid);
+      }}
       />
     </Suspense>
   );
@@ -1517,6 +1521,10 @@ export default function App() {
         addToast("Çırak Yola Çıktı", `${nickname} korku moduna girdi!`, "gold");
       }}
       onCollectDebt={(trader, debt) => handleCollectFromTrader(trader, debt)}
+      onOpenDossier={(tid) => {
+        playClick();
+        setDossierTraderId(tid);
+      }}
     />
   );
 

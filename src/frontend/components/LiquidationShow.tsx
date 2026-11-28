@@ -123,6 +123,42 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
         </div>
       </div>
 
+      {/* TODO-012: Live Long vs Short Burn Dominance Meter from real !forceOrder@arr items */}
+      {items.length > 0 && (() => {
+        const longUsd = items
+          .filter((i) => i.liquidatedSide === "LONG")
+          .reduce((acc, i) => acc + i.notionalUsdt, 0);
+        const shortUsd = items
+          .filter((i) => i.liquidatedSide === "SHORT")
+          .reduce((acc, i) => acc + i.notionalUsdt, 0);
+        const totalSlice = Math.max(1, longUsd + shortUsd);
+        const longPct = Math.round((longUsd / totalSlice) * 100);
+        const shortPct = 100 - longPct;
+        return (
+          <div className="mt-2.5 rounded-lg border border-zinc-800/80 bg-black/55 px-3 py-2 font-mono text-[10px]">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="font-bold text-rose-400">
+                LONG YANAN %{longPct} ({formatCompactUsd(longUsd)})
+              </span>
+              <span className="text-[9px] text-zinc-500 uppercase">Canlı Darbe Dengesi</span>
+              <span className="font-bold text-emerald-400">
+                ({formatCompactUsd(shortUsd)}) %{shortPct} SHORT YANAN
+              </span>
+            </div>
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-zinc-900">
+              <div
+                className="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-300"
+                style={{ width: `${longPct}%` }}
+              />
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
+                style={{ width: `${shortPct}%` }}
+              />
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Live Ribbon of Real Binance forceOrder Events */}
       <div className="mt-3 overflow-x-auto pb-1">
         {items.length === 0 ? (

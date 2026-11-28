@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Banknote, Flame, Network, Skull, UserX } from "lucide-react";
+import { Banknote, FileText, Flame, Network, Skull, UserX } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
@@ -21,6 +21,7 @@ interface DebtNetworkGraphProps {
   onDoubleInterest: (debtId: string, traderId: TraderVoiceId, nickname: string) => void;
   onSendEnforcer: (debtId: string, traderId: TraderVoiceId, nickname: string) => void;
   onCollectDebt: (trader: TraderRow, debt: DebtRow) => void;
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
 const NODE_POSITIONS: Record<string, { x: number; y: number; color: string }> = {
@@ -45,6 +46,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
   onDoubleInterest,
   onSendEnforcer,
   onCollectDebt,
+  onOpenDossier,
 }) => {
   const [selectedId, setSelectedId] = useState<TraderVoiceId | null>("selo");
 
@@ -410,6 +412,19 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
                 <Banknote className="h-3.5 w-3.5" />
                 Tahsil Et
               </button>
+              {onOpenDossier && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    onOpenDossier(selectedNode.trader.id);
+                  }}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-[11px] font-black text-zinc-200 uppercase transition hover:border-amber-400/60 hover:text-amber-200 active:scale-95"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Dosya
+                </button>
+              )}
             </div>
           ) : (
             <span className="font-mono text-[11px] text-zinc-500">

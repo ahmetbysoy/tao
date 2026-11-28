@@ -467,6 +467,53 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
             </span>
           </div>
 
+          {/* TODO-009: Raised Championship Podium Stage (Top-3 Gold / Silver / Bronze) */}
+          {ranked.length >= 2 && (
+            <div className="grid grid-cols-3 items-end gap-2 rounded-xl border border-amber-500/30 bg-gradient-to-b from-amber-950/25 via-black/70 to-black/90 px-3 pt-4 pb-2.5">
+              {[
+                { idx: 1, medal: "GÜMÜŞ", ring: "border-zinc-300/70 bg-zinc-800/60", barH: "h-12", badge: "bg-zinc-300 text-black" },
+                { idx: 0, medal: "ALTIN", ring: "border-amber-400 bg-amber-500/20 shadow-[0_0_24px_rgba(245,158,11,0.28)]", barH: "h-16", badge: "bg-amber-400 text-black" },
+                { idx: 2, medal: "BRONZ", ring: "border-orange-600/70 bg-orange-950/40", barH: "h-9", badge: "bg-orange-600 text-white" },
+              ].map((slot) => {
+                const p = ranked[slot.idx];
+                if (!p) {
+                  return (
+                    <div
+                      key={slot.medal}
+                      className="flex flex-col items-center justify-end text-center opacity-40"
+                    >
+                      <span className="font-mono text-[9px] text-zinc-500">BOŞ KÜRSÜ</span>
+                      <div className={`mt-1.5 w-full rounded-t-lg border border-dashed border-zinc-800 ${slot.barH}`} />
+                    </div>
+                  );
+                }
+                const isMe = p.client_id === myClientId;
+                return (
+                  <div
+                    key={p.id}
+                    className="flex min-w-0 flex-col items-center justify-end text-center"
+                  >
+                    <span className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-black ${slot.badge}`}>
+                      #{slot.idx + 1} {slot.medal}
+                    </span>
+                    <div className="mt-1 max-w-full truncate font-display text-xs font-black text-white uppercase">
+                      {p.nickname}
+                      {isMe ? " ★" : ""}
+                    </div>
+                    <div className="font-mono text-[11px] font-black text-amber-300">
+                      {p.recomputedConsistencyScore} pts
+                    </div>
+                    <div
+                      className={`mt-1.5 flex w-full items-center justify-center rounded-t-lg border ${slot.ring} ${slot.barH} font-mono text-[10px] font-bold text-zinc-200`}
+                    >
+                      %{p.accuracyPct.toFixed(0)} · {p.rounds}T
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* Live Realtime Cup Leaderboard */}
           <div className="space-y-1.5">
             {ranked.length === 0 ? (

@@ -109,6 +109,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const [cursor, setCursor] = useState<number>(30);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(2);
 
@@ -651,8 +652,56 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
         })()}
       </div>
 
-      {/* Candle Chart SVG with Synced Event Markers */}
-      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-[#05070c] p-2.5">
+      {/* TODO-011: Forensic Filmstrip Desk + Interactive Crosshair Candle Chart */}
+      <div className="mt-3 overflow-hidden rounded-lg border border-sky-500/30 bg-[#05070c]">
+        {/* VHS / Forensic Timecode Strip + Film Sprocket Holes */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#080d18] px-3 py-1.5 font-mono text-[10px]">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded border border-sky-400/50 bg-sky-500/15 px-1.5 py-0.5 font-black text-sky-200 uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
+              {playing ? "OYNATILIYOR" : "KARE DONDURULDU"} · {speed}x
+            </span>
+            <span className="text-zinc-400">
+              KARE <strong className="text-zinc-200">{cursor + 1}</strong>/{Math.max(1, candles.length)}
+            </span>
+          </div>
+          {(() => {
+            const inspected =
+              hoveredIdx !== null && visibleCandles[hoveredIdx]
+                ? visibleCandles[hoveredIdx]
+                : currentCandle;
+            if (!inspected) return null;
+            const pct =
+              inspected.open > 0
+                ? ((inspected.close - inspected.open) / inspected.open) * 100
+                : 0;
+            return (
+              <div className="flex flex-wrap items-center gap-2 tabular-nums text-zinc-300">
+                <span className="text-sky-300/90">{formatTs(inspected.ts)}</span>
+                <span>O:{inspected.open.toFixed(decimals)}</span>
+                <span className="text-emerald-300">H:{inspected.high.toFixed(decimals)}</span>
+                <span className="text-rose-300">L:{inspected.low.toFixed(decimals)}</span>
+                <span className="font-black text-white">C:{inspected.close.toFixed(decimals)}</span>
+                <span className={pct >= 0 ? "font-bold text-emerald-400" : "font-bold text-rose-400"}>
+                  {pct >= 0 ? "+" : ""}
+                  {pct.toFixed(2)}%
+                </span>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Filmstrip perforation rail */}
+        <div
+          aria-hidden="true"
+          className="flex justify-between gap-1.5 border-b border-zinc-900 bg-black/90 px-2 py-1"
+        >
+          {Array.from({ length: 24 }).map((_, i) => (
+            <span key={i} className="h-1.5 w-2.5 rounded-[2px] bg-zinc-800/80" />
+          ))}
+        </div>
+
+        <div className="p-2.5">
         {loading ? (
           <div className="flex h-[215px] items-center justify-center gap-2 font-mono text-xs text-zinc-400">
             <RefreshCw className="h-4 w-4 animate-spin text-sky-400" />
@@ -672,9 +721,18 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
         ) : (
           <svg
             viewBox={`0 0 ${chartW} ${chartH}`}
-            className="h-[215px] w-full overflow-visible"
+            className="h-[225px] w-full cursor-crosshair overflow-visible"
             role="img"
             aria-label={`${symbol} ${interval} geçmiş mum replay grafiği`}
+            onMouseLeave={() => setHoveredIdx(null)}
+            onMouseMove={(e) => {
+              if (visibleCandles.length === 0) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * chartW;
+              const slot = (chartW - 68) / Math.max(visibleCandles.length, 1);
+              const idx = Math.max(0, Math.min(visibleCandles.length - 1, Math.floor(relX / slot)));
+              setHoveredIdx(idx);
+            }}
           >
             {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
               const y = 14 + frac * (chartH - 32);
@@ -714,6 +772,18 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
 
               return (
                 <g key={c.ts}>
+                  {hoveredIdx === idx && (
+                    <line
+                      x1={x}
+                      y1={10}
+                      x2={x}
+                      y2={chartH - 12}
+                      stroke="#38bdf8"
+                      strokeOpacity={0.75}
+                      strokeWidth={1.1}
+                      strokeDasharray="3 3"
+                    />
+                  )}
                   {hasSyncedEvent && (
                     <>
                       <line
@@ -883,6 +953,47 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
           aria-label="Replay mum zaman çubuğu"
           className="mt-2 w-full accent-sky-400"
         />
+
+        {/* TODO-011: Annotated Forensic Timeline Rail — click any drama pin to jump */}
+        {candles.length > 1 && (syncedEvents.length > 0 || syncedLiqs.length > 0) && (
+          <div className="relative mt-1 h-4 w-full rounded bg-zinc-900/90 px-1">
+            {syncedEvents.slice(0, 24).map((se, i) => {
+              const pct = (se.candleIdx / Math.max(1, candles.length - 1)) * 100;
+              return (
+                <button
+                  key={`ev-pin-${se.event.id}-${i}`}
+                  type="button"
+                  title={se.event.message}
+                  onClick={() => {
+                    hapticShort();
+                    setPlaying(false);
+                    setCursor(se.candleIdx);
+                  }}
+                  style={{ left: `${pct}%` }}
+                  className="absolute top-0.5 h-3 w-1.5 -translate-x-1/2 cursor-pointer rounded-full bg-amber-400 transition hover:scale-125"
+                />
+              );
+            })}
+            {syncedLiqs.slice(0, 24).map((sl, i) => {
+              const pct = (sl.candleIdx / Math.max(1, candles.length - 1)) * 100;
+              return (
+                <button
+                  key={`liq-pin-${sl.item.id}-${i}`}
+                  type="button"
+                  title={`Likidasyon: ${sl.item.symbol} ${formatCompactUsd(sl.item.notionalUsdt)}`}
+                  onClick={() => {
+                    hapticShort();
+                    setPlaying(false);
+                    setCursor(sl.candleIdx);
+                  }}
+                  style={{ left: `${pct}%` }}
+                  className="absolute top-0.5 h-3 w-1.5 -translate-x-1/2 cursor-pointer rounded-full bg-red-500 transition hover:scale-125"
+                />
+              );
+            })}
+          </div>
+        )}
+        </div>
       </div>
 
       {/* Before vs After Event Forensics Comparison Card */}

@@ -282,7 +282,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
     [stats, traders]
   );
 
-  // Build SVG sparkline polyline from real live ticks
+  // Build SVG sparkline polyline + gradient area fill from real live ticks (TODO-008)
   const sparkSvg = useMemo(() => {
     if (sparkPrices.length < 2) return null;
     const values = activeRound
@@ -291,18 +291,34 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
     const min = Math.min(...values);
     const max = Math.max(...values);
     const span = Math.max(max - min, Math.max(0.001, min * 0.0001));
-    const points = sparkPrices
-      .map((p, i) => {
-        const x = 6 + (i / Math.max(1, sparkPrices.length - 1)) * 308;
-        const y = 44 - ((p - min) / span) * 36;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ");
+    const coords = sparkPrices.map((p, i) => ({
+      x: 6 + (i / Math.max(1, sparkPrices.length - 1)) * 308,
+      y: 64 - ((p - min) / span) * 52,
+    }));
+    const points = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    const areaPoints = `6,68 ${points} ${coords[coords.length - 1].x.toFixed(1)},68`;
+    const lastPt = coords[coords.length - 1];
     const entryY = activeRound
-      ? 44 - ((activeRound.entryPrice - min) / span) * 36
+      ? 64 - ((activeRound.entryPrice - min) / span) * 52
       : null;
-    return { points, entryY };
+    return { points, areaPoints, lastPt, entryY };
   }, [sparkPrices, activeRound]);
+
+  // Circular radial fuse gauge math (r=22, circumference ≈ 138.23)
+  const fuseRadius = 22;
+  const fuseCircumference = 2 * Math.PI * fuseRadius;
+  const fuseDashOffset =
+    fuseCircumference * (1 - Math.max(0, Math.min(1, activeRemainingMs / FITIL_ROUND_DURATION_MS)));
+
+  // Arcade streak fever tier (TODO-008)
+  const feverBadge =
+    stats.streak >= 5
+      ? { label: "FİTİL USTASI · ATEŞ HATTI", cls: "border-orange-400/80 bg-orange-500/20 text-orange-200" }
+      : stats.streak >= 3
+      ? { label: "ATEŞ HATTI SERİSİ", cls: "border-amber-400/75 bg-amber-500/20 text-amber-200" }
+      : stats.streak >= 2
+      ? { label: "ISINIYOR · SERİ AKTİF", cls: "border-yellow-400/60 bg-yellow-500/15 text-yellow-200" }
+      : null;
 
   return (
     <section className="space-y-4">
@@ -346,6 +362,14 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               <p className="mt-0.5 text-xs text-zinc-300">
                 Giriş fiyatı gerçek tahtadan kilitlenir, 10. saniyedeki gerçek fiyat sonucu belirler.
               </p>
+              {feverBadge && (
+                <div
+                  className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-black tracking-wider uppercase ${feverBadge.cls}`}
+                >
+                  <Flame className="h-3 w-3 text-amber-300" />
+                  {feverBadge.label} ({stats.streak}x SERİ · {nextMultiplier.toFixed(2)}x)
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2 font-mono tabular-nums">
@@ -437,19 +461,54 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               </div>
 
               {activeRound ? (
-                <div className="text-right font-mono tabular-nums">
-                  <div className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2.5 py-1 text-lg font-black text-amber-300">
-                    <Clock className="h-4 w-4" />
-                    {(activeRemainingMs / 1000).toFixed(1)}s
+                <div className="flex items-center gap-3 font-mono tabular-nums">
+                  {/* TODO-008: Circular Arcade Fuse Countdown Ring */}
+                  <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
+                    <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
+                      <circle
+                        cx="28"
+                        cy="28"
+                        r={fuseRadius}
+                        fill="none"
+                        stroke="#27272a"
+                        strokeWidth="4.5"
+                      />
+                      <circle
+                        cx="28"
+                        cy="28"
+                        r={fuseRadius}
+                        fill="none"
+                        stroke={
+                          activeRemainingMs <= 3000
+                            ? "#ef4444"
+                            : liveWinning
+                            ? "#34d399"
+                            : "#fbbf24"
+                        }
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        strokeDasharray={fuseCircumference}
+                        strokeDashoffset={fuseDashOffset}
+                      />
+                    </svg>
+                    <span className="absolute font-mono text-xs font-black text-amber-200">
+                      {(activeRemainingMs / 1000).toFixed(1)}s
+                    </span>
                   </div>
-                  <div
-                    className={`mt-1 text-xs font-bold ${
-                      liveDelta >= 0 ? "text-emerald-400" : "text-red-400"
-                    }`}
-                  >
-                    {liveDelta >= 0 ? "+" : ""}
-                    {liveDelta.toFixed(activeDecimals)} ({liveDeltaPct >= 0 ? "+" : ""}
-                    {liveDeltaPct.toFixed(3)}%)
+                  <div className="text-right">
+                    <div className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300 uppercase">
+                      <Clock className="h-3 w-3" />
+                      FİTİL YANIYOR
+                    </div>
+                    <div
+                      className={`mt-1 text-xs font-bold ${
+                        liveDelta >= 0 ? "text-emerald-400" : "text-red-400"
+                      }`}
+                    >
+                      {liveDelta >= 0 ? "+" : ""}
+                      {liveDelta.toFixed(activeDecimals)} ({liveDeltaPct >= 0 ? "+" : ""}
+                      {liveDeltaPct.toFixed(3)}%)
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -475,14 +534,47 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               )}
             </div>
 
-            {/* Real-Time 25-Tick Live SVG Sparkline */}
+            {/* TODO-008: Upgraded Real-Time 25-Tick Gradient Area Sparkline */}
             {sparkSvg && (
-              <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-2 py-1.5">
-                <div className="mb-0.5 flex items-center justify-between font-mono text-[9px] text-zinc-500 uppercase">
+              <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-2.5 py-2">
+                <div className="mb-1 flex items-center justify-between font-mono text-[9px] text-zinc-400 uppercase">
                   <span>Canlı Fitil İzi ({sparkPrices.length} gerçek tick)</span>
-                  {activeRound && <span className="text-amber-300">Sarı Çizgi = Kilitli Giriş</span>}
+                  {activeRound ? (
+                    <span className="font-bold text-amber-300">
+                      Kilitli Giriş: ${activeRound.entryPrice.toFixed(activeDecimals)}
+                    </span>
+                  ) : (
+                    <span className="text-sky-300/80">Gerçek Binance bookTicker</span>
+                  )}
                 </div>
-                <svg viewBox="0 0 320 50" className="h-[46px] w-full">
+                <svg viewBox="0 0 320 72" className="h-[72px] w-full">
+                  <defs>
+                    <linearGradient id="fitilSparkFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop
+                        offset="0%"
+                        stopColor={
+                          activeRound
+                            ? liveWinning
+                              ? "#34d399"
+                              : "#f87171"
+                            : "#38bdf8"
+                        }
+                        stopOpacity="0.34"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor={
+                          activeRound
+                            ? liveWinning
+                              ? "#34d399"
+                              : "#f87171"
+                            : "#38bdf8"
+                        }
+                        stopOpacity="0.02"
+                      />
+                    </linearGradient>
+                  </defs>
+                  <polygon points={sparkSvg.areaPoints} fill="url(#fitilSparkFill)" />
                   {sparkSvg.entryY !== null && (
                     <line
                       x1="4"
@@ -490,7 +582,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                       x2="316"
                       y2={sparkSvg.entryY}
                       stroke="#fbbf24"
-                      strokeWidth="1.2"
+                      strokeWidth="1.3"
                       strokeDasharray="4 3"
                     />
                   )}
@@ -503,10 +595,35 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                           : "#f87171"
                         : "#38bdf8"
                     }
-                    strokeWidth="2.2"
+                    strokeWidth="2.4"
                     strokeLinejoin="round"
                     strokeLinecap="round"
                     points={sparkSvg.points}
+                  />
+                  {/* Live rightmost tick beacon */}
+                  <circle
+                    cx={sparkSvg.lastPt.x}
+                    cy={sparkSvg.lastPt.y}
+                    r="5.5"
+                    fill={
+                      activeRound
+                        ? liveWinning
+                          ? "rgba(52,211,153,0.28)"
+                          : "rgba(248,113,113,0.28)"
+                        : "rgba(56,189,248,0.28)"
+                    }
+                  />
+                  <circle
+                    cx={sparkSvg.lastPt.x}
+                    cy={sparkSvg.lastPt.y}
+                    r="2.8"
+                    fill={
+                      activeRound
+                        ? liveWinning
+                          ? "#34d399"
+                          : "#f87171"
+                        : "#38bdf8"
+                    }
                   />
                 </svg>
               </div>

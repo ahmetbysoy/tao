@@ -1,11 +1,12 @@
 import React, { useMemo } from "react";
-import { Banknote, Flame, ShieldAlert, Skull, UserX } from "lucide-react";
+import { Banknote, FileText, Flame, ShieldAlert, Skull, UserX } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { computeDebtEndurance } from "../utils/debtEndurance";
 import { isTraderInFearVisualState } from "../utils/avatars";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { AnimatedNumber } from "./AnimatedNumber";
+import { TraderVoiceId } from "../utils/tts";
 
 interface WantedLedgerCardsProps {
   traders: TraderRow[];
@@ -14,6 +15,7 @@ interface WantedLedgerCardsProps {
   onDoubleInterest: (debtId: string, traderId: string, nickname: string) => void;
   onSendEnforcer: (debtId: string, traderId: string, nickname: string) => void;
   onCollectDebt: (trader: TraderRow, debt: DebtRow) => void;
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
 /**
@@ -28,6 +30,7 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
   onDoubleInterest,
   onSendEnforcer,
   onCollectDebt,
+  onOpenDossier,
 }) => {
   const posters = useMemo(() => {
     const now = Date.now();
@@ -161,14 +164,31 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
               {/* Mugshot + Bounty Block */}
               <div className="flex items-start gap-3">
                 <div className="relative">
-                  <CharacterAvatar
-                    traderId={debt.trader_id}
-                    alt={nickname}
-                    fear={isFear || isOverdue}
-                    expression={isFear || isOverdue ? "fear" : "idle"}
-                    sizeClass="h-20 w-20"
-                    roundedClass="rounded-lg"
-                  />
+                  <button
+                    type="button"
+                    disabled={!onOpenDossier}
+                    onClick={() => {
+                      if (!onOpenDossier) return;
+                      hapticShort();
+                      onOpenDossier(debt.trader_id);
+                    }}
+                    title={onOpenDossier ? `${nickname} istihbarat dosyasını aç` : undefined}
+                    className="group relative block cursor-pointer rounded-lg disabled:cursor-default"
+                  >
+                    <CharacterAvatar
+                      traderId={debt.trader_id}
+                      alt={nickname}
+                      fear={isFear || isOverdue}
+                      expression={isFear || isOverdue ? "fear" : "idle"}
+                      sizeClass="h-20 w-20"
+                      roundedClass="rounded-lg"
+                    />
+                    {onOpenDossier && (
+                      <span className="absolute top-1 right-1 inline-flex items-center rounded bg-black/80 px-1 py-0.5 font-mono text-[8px] font-bold text-amber-200 opacity-85 transition group-hover:opacity-100">
+                        <FileText className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </button>
                   {(isOverdue || isFear) && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-lg bg-red-600/90 py-0.5 text-center font-mono text-[8px] font-black tracking-wider text-white uppercase">
                       {isFear ? "KORKU MODU" : "TEMERRÜT"}
@@ -177,8 +197,15 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-display text-sm font-black text-white uppercase">
-                    {nickname}
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="truncate font-display text-sm font-black text-white uppercase">
+                      {nickname}
+                    </div>
+                    {(isOverdue || Number(debt.enforcer_count ?? 0) > 0) && (
+                      <span className="shrink-0 -rotate-3 rounded border border-red-400/75 bg-red-950/90 px-1.5 py-0.5 font-mono text-[8px] font-black tracking-[0.14em] text-red-200 uppercase shadow">
+                        MÜHÜRLÜ
+                      </span>
+                    )}
                   </div>
                   <div className="mt-0.5 font-mono text-[10px] text-zinc-400 tabular-nums">
                     Anapara ${Number(debt.principal).toFixed(0)} · Bakiye $
@@ -197,14 +224,29 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                 </div>
               </div>
 
-              <div className="mt-2.5 flex items-center justify-between font-mono text-[10px]">
-                <span className="inline-flex items-center gap-1 text-zinc-400">
-                  <ShieldAlert className="h-3 w-3 text-amber-400" />
-                  Durum: <strong className="text-zinc-200">{endurance.badge}</strong>
-                </span>
-                <span className="text-red-300">
-                  Çırak Baskını: {Number(debt.enforcer_count ?? 0)}x
-                </span>
+              {/* TODO-010: Debt Endurance Pressure Bar */}
+              <div className="mt-2.5 space-y-1 font-mono text-[10px]">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 text-zinc-400">
+                    <ShieldAlert className="h-3 w-3 text-amber-400" />
+                    Durum: <strong className="text-zinc-200">{endurance.badge}</strong>
+                  </span>
+                  <span className="text-red-300">
+                    Baskın: {Number(debt.enforcer_count ?? 0)}x · Baskı %{Math.round(endurance.pressurePct)}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      isOverdue || endurance.pressurePct >= 75
+                        ? "bg-gradient-to-r from-red-600 to-rose-400"
+                        : endurance.pressurePct >= 45
+                        ? "bg-gradient-to-r from-amber-500 to-yellow-400"
+                        : "bg-gradient-to-r from-emerald-500 to-teal-400"
+                    }`}
+                    style={{ width: `${Math.max(8, Math.min(100, endurance.pressurePct))}%` }}
+                  />
+                </div>
               </div>
 
               <div className="mt-2.5 grid grid-cols-3 gap-1.5">
