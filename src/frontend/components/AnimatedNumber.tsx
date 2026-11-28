@@ -21,10 +21,10 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
 }) => {
   const [display, setDisplay] = useState<number>(value);
   const [deltaSign, setDeltaSign] = useState<"up" | "down" | null>(null);
-  const prevRef = useRef<number>(value);
+  const displayRef = useRef<number>(value);
 
   useEffect(() => {
-    const startVal = prevRef.current;
+    const startVal = displayRef.current;
     const diff = value - startVal;
     if (Math.abs(diff) < 1e-6) return;
 
@@ -36,11 +36,13 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
     const step = (now: number) => {
       const p = Math.min(1, (now - startMs) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
-      setDisplay(startVal + diff * eased);
+      const cur = startVal + diff * eased;
+      displayRef.current = cur;
+      setDisplay(cur);
       if (p < 1) {
         rafId = window.requestAnimationFrame(step);
       } else {
-        prevRef.current = value;
+        displayRef.current = value;
       }
     };
 

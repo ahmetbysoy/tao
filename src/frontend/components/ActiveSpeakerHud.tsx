@@ -48,7 +48,7 @@ export const ActiveSpeakerHud: React.FC = () => {
           exit={{ opacity: 0, y: 12, scale: 0.96 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
           aria-live="polite"
-          className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-amber-500/55 bg-[#090b10]/95 p-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md lg:right-5 lg:bottom-5 lg:left-auto lg:mx-0"
+          className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-amber-500/55 bg-[#090b10]/95 p-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md lg:right-auto lg:bottom-5 lg:left-5 lg:mx-0"
         >
           <CharacterAvatar
             traderId={speaker}

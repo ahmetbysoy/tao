@@ -97,3 +97,17 @@ def test_zero_math_random_and_zero_simulate_whale_in_frontend():
         no_comments = re.sub(r"/\*.*?\*/", "", no_comments, flags=re.S)
         assert "Math.random(" not in no_comments, f"Executable Math.random() in {ts_file}"
         assert "SIMULATE_WHALE" not in no_comments, f"SIMULATE_WHALE found in {ts_file}"
+
+
+def test_voice_orchestrator_guards_null_localstorage_volume():
+    src = (FRONTEND / "utils" / "voiceOrchestrator.ts").read_text(encoding="utf-8")
+    assert "Number(window.localStorage.getItem(STORAGE_VOL_KEY))" not in src, (
+        "Bare Number(localStorage.getItem) silently converts null -> 0 (muted default)!"
+    )
+
+
+def test_main_wraps_app_with_error_boundary_and_dommax_lazymotion():
+    src = (FRONTEND / "main.tsx").read_text(encoding="utf-8")
+    assert "TerminalErrorBoundary" in src
+    assert "domMax" in src and "LazyMotion" in src
+

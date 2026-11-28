@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
 import confetti from "canvas-confetti";
 import { BookOpen, Flame, Loader2, Radio, Skull, Sparkles } from "lucide-react";
 import { HeroGate } from "./components/HeroGate";
@@ -10,7 +10,6 @@ import { AtmosphereBackdrop } from "./components/AtmosphereBackdrop";
 import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
 import { AudioVisualSettingsSheet } from "./components/AudioVisualSettingsSheet";
 import { WhaleCinematicBanner } from "./components/WhaleCinematicBanner";
-import { TerminalErrorBoundary } from "./components/TerminalErrorBoundary";
 import { LiquidationShow } from "./components/LiquidationShow";
 import { LiveQuotesTicker } from "./components/LiveQuotesTicker";
 import { DebtEndurancePanel } from "./components/DebtEndurancePanel";
@@ -1046,22 +1045,41 @@ export default function App() {
     cancelledRoundsRef.current += 1;
   }, []);
 
+  // All hooks MUST execute unconditionally BEFORE any early return (prevents React error #310)
+  const kahvehanePositions = useMemo(
+    () =>
+      openPositions.map((p) => ({
+        traderId: p.traderId,
+        symbol: p.symbol,
+        side: p.side,
+        leverage: p.leverage,
+        marginUsdt: p.isolatedMargin,
+      })),
+    [openPositions]
+  );
+
+  const liveEquityPoint = useMemo(
+    () => ({
+      tefeci_profit: tefeciProfit,
+      total_debt_owed: totalOwed,
+      total_trader_equity: totalTraderEquity,
+      total_unrealized_pnl: totalUnrealizedPnl,
+    }),
+    [tefeciProfit, totalOwed, totalTraderEquity, totalUnrealizedPnl]
+  );
+
   if (!entered) {
     return (
-      <TerminalErrorBoundary>
-        <LazyMotion features={domAnimation}>
-          <MotionConfig reducedMotion="user">
-            <HeroGate
-              livePrices={livePrices}
-              binanceConnected={binanceConnected}
-              supabaseReady={isSupabaseConfigured()}
-              inviteCupCode={initialInviteCupCode}
-              onEnter={handleEnterNeighborhood}
-            />
-            <ActiveSpeakerHud />
-          </MotionConfig>
-        </LazyMotion>
-      </TerminalErrorBoundary>
+      <>
+        <HeroGate
+          livePrices={livePrices}
+          binanceConnected={binanceConnected}
+          supabaseReady={isSupabaseConfigured()}
+          inviteCupCode={initialInviteCupCode}
+          onEnter={handleEnterNeighborhood}
+        />
+        <ActiveSpeakerHud />
+      </>
     );
   }
 
@@ -1254,44 +1272,19 @@ export default function App() {
     />
   );
 
-  const kahvehanePositions = useMemo(
-    () =>
-      openPositions.map((p) => ({
-        traderId: p.traderId,
-        symbol: p.symbol,
-        side: p.side,
-        leverage: p.leverage,
-        marginUsdt: p.isolatedMargin,
-      })),
-    [openPositions]
-  );
-
-  const liveEquityPoint = useMemo(
-    () => ({
-      tefeci_profit: tefeciProfit,
-      total_debt_owed: totalOwed,
-      total_trader_equity: totalTraderEquity,
-      total_unrealized_pnl: totalUnrealizedPnl,
-    }),
-    [tefeciProfit, totalOwed, totalTraderEquity, totalUnrealizedPnl]
-  );
-
   return (
-    <TerminalErrorBoundary>
-      <LazyMotion features={domAnimation}>
-        <MotionConfig reducedMotion="user">
-          <div
-            className={`relative min-h-screen overflow-x-clip pb-24 text-zinc-100 lg:pb-12 ${
-              microShakeActive ? "liq-micro-shake" : ""
-            } ${crimsonOverdriveActive ? "fx-crimson-overdrive" : ""} ${
-              cyberGlitchActive ? "fx-cyber-glitch" : ""
-            }`}
-          >
-            {/* FAZ A1: Tab-Specific Neo-Noir Atmospheric Scene Layer */}
-            <AtmosphereBackdrop
-              activeTab={activeTab}
-              whalePanicActive={whalePanicActive}
-            />
+    <div
+      className={`relative min-h-screen overflow-x-clip pb-24 text-zinc-100 lg:pb-12 ${
+        microShakeActive ? "liq-micro-shake" : ""
+      } ${crimsonOverdriveActive ? "fx-crimson-overdrive" : ""} ${
+        cyberGlitchActive ? "fx-cyber-glitch" : ""
+      }`}
+    >
+      {/* FAZ A1: Tab-Specific Neo-Noir Atmospheric Scene Layer */}
+      <AtmosphereBackdrop
+        activeTab={activeTab}
+        whalePanicActive={whalePanicActive}
+      />
       {/* Retro-Arcade CRT Scanline Overlay (Toggleable from Header) */}
       {crtOn && <div aria-hidden="true" className="crt-scanlines-overlay" />}
 
@@ -2051,9 +2044,6 @@ export default function App() {
           );
         }}
       />
-          </div>
-        </MotionConfig>
-      </LazyMotion>
-    </TerminalErrorBoundary>
+    </div>
   );
 }

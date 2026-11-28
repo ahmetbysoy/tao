@@ -39,9 +39,8 @@ function detectInitialQualityTier(): QualityTier {
     }
     const cores = navigator.hardwareConcurrency ?? 6;
     const isMobile = window.innerWidth < 768;
-    if (cores <= 4 && isMobile) return "balanced";
-    if (cores <= 2) return "low";
-    return isMobile ? "balanced" : "high";
+    if (isMobile) return cores <= 2 ? "low" : "balanced";
+    return cores >= 4 ? "high" : "balanced";
   } catch {
     return "balanced";
   }

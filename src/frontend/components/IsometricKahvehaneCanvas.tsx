@@ -358,8 +358,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           if (leveragedNotional <= 0 && Number(tr?.balance ?? 1000) >= 850) return;
 
           const heatIntensity = Math.min(1, Math.max(0.22, leveragedNotional / 18_000));
-          const hx = sx + (cx - sx) * 0.36;
-          const hy = sy + (cy - sy) * 0.36;
+          const hx = sx + (cx - sx) * 0.56;
+          const hy = sy + (cy - sy) * 0.54;
           const hr = 36 + heatIntensity * 54 + pulse * 5;
 
           const hGrad = ctx.createRadialGradient(hx, hy, 4, hx, hy, hr);

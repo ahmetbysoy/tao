@@ -90,11 +90,11 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="truncate font-display text-base font-black tracking-wider text-white uppercase sm:text-lg">
+                <h1 className="whitespace-nowrap font-display text-sm font-black tracking-wider text-white uppercase sm:text-lg">
                   TEFECİ <span className="text-amber-400">//</span>{" "}
                   <span className="text-red-500">CANLI</span>
                 </h1>
-                <span className="rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300">
+                <span className="hidden shrink-0 whitespace-nowrap rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-300 sm:inline-block">
                   AI SES V6
                 </span>
               </div>

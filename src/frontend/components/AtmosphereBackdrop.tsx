@@ -21,7 +21,7 @@ const TAB_SCENES: Record<
     desktop: "/scenes/hero-kahvehane-bg.webp",
     mobile: "/scenes/hero-kahvehane-bg-mobile.webp",
     tint: "from-[#120b05]/88 via-[#07070b]/88 to-[#050608]/96",
-    opacityHigh: "opacity-28",
+    opacityHigh: "opacity-30",
   },
   fitil: {
     desktop: "/fitil/arena-backdrop.webp",
@@ -39,7 +39,7 @@ const TAB_SCENES: Record<
     desktop: "/scenes/replay-archive-bg.webp",
     mobile: "/scenes/replay-archive-bg-mobile.webp",
     tint: "from-[#060d14]/88 via-[#06080d]/90 to-[#050608]/96",
-    opacityHigh: "opacity-32",
+    opacityHigh: "opacity-30",
   },
 };
 

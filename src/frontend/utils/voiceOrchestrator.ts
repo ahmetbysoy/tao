@@ -80,6 +80,8 @@ class VoiceOrchestratorEngine {
   private queue: VoiceRequest[] = [];
   private activePriority: VoicePriority | null = null;
   private isPlaying = false;
+  private isProcessing = false;
+  private resolveActivePlay: ((ok: boolean) => void) | null = null;
 
   private lastGlobalSpeakMs = 0;
   private lastByText = new Map<string, number>();
@@ -88,9 +90,12 @@ class VoiceOrchestratorEngine {
   constructor() {
     if (typeof window !== "undefined") {
       try {
-        const savedVol = Number(window.localStorage.getItem(STORAGE_VOL_KEY));
-        if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
-          this.volume = savedVol;
+        const rawVol = window.localStorage.getItem(STORAGE_VOL_KEY);
+        if (rawVol !== null && rawVol.trim() !== "") {
+          const savedVol = Number(rawVol);
+          if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+            this.volume = savedVol;
+          }
         }
         const savedVerb = window.localStorage.getItem(STORAGE_VERBOSITY_KEY);
         if (savedVerb === "critical" || savedVerb === "balanced" || savedVerb === "full") {
@@ -209,6 +214,11 @@ class VoiceOrchestratorEngine {
     }
     this.isPlaying = false;
     this.activePriority = null;
+    if (this.resolveActivePlay) {
+      const resolve = this.resolveActivePlay;
+      this.resolveActivePlay = null;
+      resolve(true);
+    }
     voiceBus.reset();
   }
 
@@ -346,6 +356,7 @@ class VoiceOrchestratorEngine {
         });
 
         this.startAnalyserLoop();
+        this.resolveActivePlay = resolve;
 
         src.onended = () => {
           if (this.ampRafId) {
@@ -356,6 +367,9 @@ class VoiceOrchestratorEngine {
           this.isPlaying = false;
           this.activePriority = null;
           voiceBus.reset();
+          if (this.resolveActivePlay === resolve) {
+            this.resolveActivePlay = null;
+          }
           resolve(true);
         };
         src.start(0);
@@ -445,38 +459,42 @@ class VoiceOrchestratorEngine {
   }
 
   private async processNext(): Promise<void> {
-    if (this.isPlaying || this.queue.length === 0) return;
-    const req = this.queue.shift()!;
-    const now = Date.now();
-    this.lastGlobalSpeakMs = now;
-    this.lastByText.set(req.text, now);
-    this.lastByKind.set(`${req.speaker}:${req.eventKind ?? "custom"}`, now);
+    if (this.isProcessing || this.isPlaying || this.queue.length === 0) return;
+    this.isProcessing = true;
+    try {
+      const req = this.queue.shift()!;
+      const now = Date.now();
+      this.lastGlobalSpeakMs = now;
+      this.lastByText.set(req.text, now);
+      this.lastByKind.set(`${req.speaker}:${req.eventKind ?? "custom"}`, now);
 
-    // Tier 0: Static Pre-Generated AI Voice Bank (zero latency, real user-picked AI voices)
-    const staticUrl =
-      req.preferredStaticUrl ??
-      (req.eventKind && req.eventKind !== "custom"
-        ? findStaticAiClip(req.speaker, req.eventKind, req.seedNumber ?? 0)?.url
-        : undefined);
+      // Tier 0: Static Pre-Generated AI Voice Bank (zero latency, real user-picked AI voices)
+      const matchedClip =
+        !req.preferredStaticUrl && req.eventKind && req.eventKind !== "custom"
+          ? findStaticAiClip(req.speaker, req.eventKind, req.seedNumber ?? 0)
+          : null;
+      const staticUrl = req.preferredStaticUrl ?? matchedClip?.url;
+      const effectiveReq: VoiceRequest = matchedClip
+        ? { ...req, text: matchedClip.text }
+        : req;
 
-    if (staticUrl) {
-      const ok = await this.playBuffer(staticUrl, req, "ai_bank");
-      if (ok) {
+      if (staticUrl) {
+        const ok = await this.playBuffer(staticUrl, effectiveReq, "ai_bank");
+        if (ok) return;
+      }
+
+      // Tier 1: Optional Dynamic Provider-Agnostic Edge TTS Adapter (SHA-256 cached)
+      const dynamicOk = await this.tryDynamicEdgeAdapter(req);
+      if (dynamicOk) return;
+
+      // Tier 2: Graceful Browser Fallback
+      await this.playBrowserFallback(req);
+    } finally {
+      this.isProcessing = false;
+      if (this.queue.length > 0 && !this.isPlaying) {
         void this.processNext();
-        return;
       }
     }
-
-    // Tier 1: Optional Dynamic Provider-Agnostic Edge TTS Adapter (SHA-256 cached)
-    const dynamicOk = await this.tryDynamicEdgeAdapter(req);
-    if (dynamicOk) {
-      void this.processNext();
-      return;
-    }
-
-    // Tier 2: Graceful Browser Fallback
-    await this.playBrowserFallback(req);
-    void this.processNext();
   }
 }
 
