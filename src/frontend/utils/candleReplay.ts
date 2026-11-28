@@ -3,6 +3,7 @@
 
 import { calcConsistencyScore } from "./fitilScoring";
 import { getCloudWorkerCandlesUrl } from "./supabase";
+import { fetchViaMarketProxy } from "./marketProxy";
 
 export type ReplaySymbol = "BTCUSDT" | "ETHUSDT" | "SOLUSDT";
 export type ReplayInterval = "1m" | "5m" | "15m" | "1h";
@@ -173,12 +174,17 @@ export async function fetchHistoricalCandles(
     // Fall through to OKX REST
   }
 
-  // 3. Direct OKX Swap REST fallback (supports after pagination for progressive history)
-  const afterParam = endTimeMs ? `&after=${Math.floor(endTimeMs)}` : "";
-  const okxUrl = `https://www.okx.com/api/v5/market/candles?instId=${OKX_INST[symbol]}&bar=${OKX_BAR[interval]}&limit=${limit}${afterParam}`;
-  const okxRes = await fetch(okxUrl);
-  if (!okxRes.ok) {
-    throw new Error(`Gerçek mum verisi alınamadı (HTTP ${okxRes.status})`);
+  // 3. CORS-free OKX Swap REST fallback via Supabase Edge market proxy
+  const okxParams: Record<string, string | number> = {
+    kind: "candles",
+    instId: OKX_INST[symbol],
+    bar: OKX_BAR[interval],
+    limit,
+  };
+  if (endTimeMs) okxParams.after = Math.floor(endTimeMs);
+  const okxRes = await fetchViaMarketProxy(okxParams);
+  if (!okxRes || !okxRes.ok) {
+    throw new Error(`Gerçek mum verisi alınamadı (HTTP ${okxRes?.status ?? 503})`);
   }
   const okxJson = (await okxRes.json()) as { code?: string; data?: unknown[] };
   if (okxJson.code !== "0" || !Array.isArray(okxJson.data)) {

@@ -9,6 +9,7 @@ import {
   computePearsonCorrelation,
 } from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { fetchViaMarketProxy } from "../utils/marketProxy";
 import { ChartLegend, ChartStatePanel, UnifiedChartTooltip } from "./ChartPrimitives";
 
 interface FundingOIMatrixProps {
@@ -75,13 +76,11 @@ const FundingOIMatrixInner: React.FC<FundingOIMatrixProps> = ({
     setFetching(true);
     const cfg = SYMBOLS.find((s) => s.symbol === targetSymbol) ?? SYMBOLS[0];
     try {
-      // 1. Live OI for all 3 core symbols (OKX public SWAP)
+      // 1. Live OI for all 3 core symbols (via CORS-free Supabase Edge market proxy)
       const nextOi: Record<string, LiveOiEntry> = {};
       try {
-        const okxResp = await fetch(
-          "https://www.okx.com/api/v5/public/open-interest?instType=SWAP"
-        );
-        if (okxResp.ok) {
+        const okxResp = await fetchViaMarketProxy({ kind: "oi_live" });
+        if (okxResp && okxResp.ok) {
           const json = await okxResp.json();
           const rows: Array<{ instId: string; oiUsd?: string }> = Array.isArray(json?.data)
             ? json.data
@@ -119,13 +118,15 @@ const FundingOIMatrixInner: React.FC<FundingOIMatrixProps> = ({
         setOiStatus("unavailable");
       }
 
-      // 2. Real Historical Funding Rate (last 20 settlement periods)
+      // 2. Real Historical Funding Rate (via CORS-free Supabase Edge market proxy)
       let fHist: FundingHistPoint[] = [];
       try {
-        const frResp = await fetch(
-          `https://www.okx.com/api/v5/public/funding-rate-history?instId=${cfg.okxInst}&limit=20`
-        );
-        if (frResp.ok) {
+        const frResp = await fetchViaMarketProxy({
+          kind: "funding_hist",
+          instId: cfg.okxInst,
+          limit: 20,
+        });
+        if (frResp && frResp.ok) {
           const frJson = await frResp.json();
           const list = Array.isArray(frJson?.data) ? frJson.data : [];
           fHist = list
@@ -163,13 +164,15 @@ const FundingOIMatrixInner: React.FC<FundingOIMatrixProps> = ({
       }
       setFundingHistory(fHist);
 
-      // 3. Real Historical Open Interest & Volume (OKX 5m Rubik stats)
+      // 3. Real Historical Open Interest & Volume (via CORS-free Supabase Edge market proxy)
       let oHist: OiHistPoint[] = [];
       try {
-        const oiHistResp = await fetch(
-          `https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=${cfg.ccy}&period=5m`
-        );
-        if (oiHistResp.ok) {
+        const oiHistResp = await fetchViaMarketProxy({
+          kind: "oi_hist",
+          ccy: cfg.ccy,
+          period: "5m",
+        });
+        if (oiHistResp && oiHistResp.ok) {
           const oiJson = await oiHistResp.json();
           const rows = Array.isArray(oiJson?.data) ? oiJson.data : [];
           oHist = rows

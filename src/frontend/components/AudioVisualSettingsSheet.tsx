@@ -78,6 +78,19 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   );
   const [activeSpeaker, setActiveSpeaker] = useState<TraderVoiceId | null>(null);
   const [activeSource, setActiveSource] = useState<string>("ai_bank");
+  const [edgeStatus, setEdgeStatus] = useState<{
+    checked: boolean;
+    online: boolean;
+    googleChirp3: boolean;
+    elevenlabs: boolean;
+    cacheBucket: string;
+  }>({
+    checked: false,
+    online: false,
+    googleChirp3: false,
+    elevenlabs: false,
+    cacheBucket: "tts-cache",
+  });
 
   useEffect(() => {
     const u1 = voiceBus.subscribe((s) => {
@@ -90,6 +103,34 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       u2();
     };
   }, []);
+
+  // Wave 4 (#4): Live Tier-1 Edge TTS Provider Status Probe when drawer opens
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const base =
+      (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, "") ||
+      "https://fahpgqokdojjxxotfgig.supabase.co";
+    fetch(`${base}/functions/v1/tefeci-tts`, { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setEdgeStatus({
+          checked: true,
+          online: data.status === "ok",
+          googleChirp3: Boolean(data.providersConfigured?.google_chirp3),
+          elevenlabs: Boolean(data.providersConfigured?.elevenlabs),
+          cacheBucket: String(data.cacheBucket || "tts-cache"),
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setEdgeStatus((prev) => ({ ...prev, checked: true, online: false }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   return (
     <BottomSheet
@@ -133,6 +174,47 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
                 Sustur
               </button>
             )}
+          </div>
+
+          {/* Tier-1 Dynamic AI Voice Edge Probe Badge */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/90 bg-black/55 px-3 py-2 font-mono text-[10px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold ${
+                  edgeStatus.online
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-zinc-800 text-zinc-400"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    edgeStatus.online ? "bg-emerald-400" : "bg-zinc-500"
+                  }`}
+                />
+                Edge TTS: {edgeStatus.checked ? (edgeStatus.online ? "CANLI" : "BEKLEMEDE") : "KONTROL..."}
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-bold ${
+                  edgeStatus.googleChirp3
+                    ? "bg-cyan-500/20 text-cyan-200"
+                    : "bg-zinc-900 text-zinc-400"
+                }`}
+              >
+                Google Chirp 3: {edgeStatus.googleChirp3 ? "AKTİF" : "STÜDYO BANKA YEDEKLİ"}
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 font-bold ${
+                  edgeStatus.elevenlabs
+                    ? "bg-purple-500/20 text-purple-200"
+                    : "bg-zinc-900 text-zinc-400"
+                }`}
+              >
+                ElevenLabs: {edgeStatus.elevenlabs ? "AKTİF" : "HAZIR"}
+              </span>
+            </div>
+            <span className="text-[9px] text-zinc-500">
+              Önbellek: {edgeStatus.cacheBucket}
+            </span>
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">

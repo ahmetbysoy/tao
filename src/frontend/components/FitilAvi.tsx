@@ -32,6 +32,7 @@ import {
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playCashRegister, playClick, playWarningAlarm } from "../utils/sfx";
 import { speakStreetEvent } from "../utils/tts";
+import { recordPatronAction } from "../utils/patronCareer";
 import { TraderRow } from "../utils/supabase";
 import { PriceTick } from "./TerminalHeader";
 
@@ -212,6 +213,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
         if (settlement.won) {
           hapticMedium();
           playCashRegister();
+          recordPatronAction("fitil_win", 1);
           speakStreetEvent("mehmet", "wick_catch", latest?.price ?? settledNow, true);
         } else {
           hapticShort();

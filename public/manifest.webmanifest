@@ -1,0 +1,25 @@
+{
+  "name": "TEFECİ TERMİNALİ — Yeraltı Kahvehanesi",
+  "short_name": "TEFECİ",
+  "description": "%100 gerçek Binance/OKX canlı verileri üzerinde çalışan 2.5D yeraltı kahvehanesi, 6 Türkçe AI ses, Fitil Avı ve Mahalle Kupası simülasyon terminali.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050608",
+  "theme_color": "#050608",
+  "orientation": "portrait-primary",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Flame, Layers, ShieldAlert, Sparkles, Volume2 } from "lucide-react";
+import { Flame, Layers, ShieldAlert, Sparkles, Users, Volume2 } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
@@ -13,6 +13,11 @@ import {
 import { AmbientParticlePool } from "../utils/particlePool";
 import { voiceBus } from "../utils/voiceBus";
 import { cinematicDirector } from "../utils/cinematicDirector";
+import {
+  ROOM_REACTIONS,
+  RoomReactionEvent,
+  RoomReactionKind,
+} from "../utils/kahvehanePresence";
 import { CharacterAvatar } from "./CharacterAvatar";
 
 export interface KahvehaneFxEvent {
@@ -21,6 +26,14 @@ export interface KahvehaneFxEvent {
   traderId: string;
   amount?: number;
   createdAtMs: number;
+}
+
+export interface KahvehanePlayerSeatSummary {
+  seated: boolean;
+  nickname: string;
+  totalEquity: number;
+  openPnl: number;
+  openCount: number;
 }
 
 interface IsometricKahvehaneCanvasProps {
@@ -38,6 +51,10 @@ interface IsometricKahvehaneCanvasProps {
   livePrices: Record<string, number>;
   tefeciProfit: number;
   fxEvents?: KahvehaneFxEvent[];
+  playerSeat?: KahvehanePlayerSeatSummary;
+  onlineCount?: number;
+  reactions?: RoomReactionEvent[];
+  onSendReaction?: (kind: RoomReactionKind) => void;
 }
 
 interface SeatConfig {
@@ -75,6 +92,10 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   livePrices,
   tefeciProfit,
   fxEvents = [],
+  playerSeat,
+  onlineCount = 1,
+  reactions = [],
+  onSendReaction,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const avatarImagesRef = useRef<Record<string, HTMLImageElement>>({});
@@ -133,6 +154,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     recentLiqTraders,
     tefeciProfit,
     fxEvents,
+    playerSeat,
   });
   stateRef.current = {
     traders,
@@ -142,6 +164,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     recentLiqTraders,
     tefeciProfit,
     fxEvents,
+    playerSeat,
   };
 
   const [selectedTrader, setSelectedTrader] = useState<{
@@ -873,6 +896,51 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         ctx.fillText(pillText, sx, py + 12);
       });
 
+      // 4B. Wave 4C: Live 6th Seat ("SEN") rendered at top-center of the Kahvehane table
+      const livePlayer = stateRef.current.playerSeat;
+      if (livePlayer?.seated) {
+        const px = width * 0.5;
+        const py = height * 0.165;
+        const pr = 21;
+        const pPnl = livePlayer.openPnl;
+        const pColor = pPnl > 0 ? "#34d399" : pPnl < 0 ? "#fb7185" : "#22d3ee";
+
+        // Outer neon ring
+        ctx.beginPath();
+        ctx.arc(px, py, pr + 5 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle = pPnl > 0 ? "rgba(52,211,153,0.45)" : pPnl < 0 ? "rgba(251,113,133,0.45)" : "rgba(34,211,238,0.45)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fillStyle = "#082f49";
+        ctx.fill();
+        ctx.strokeStyle = pColor;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        ctx.font = "900 11px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillStyle = "#ecfeff";
+        ctx.textAlign = "center";
+        ctx.fillText("SEN", px, py + 4);
+
+        const pTag = `${livePlayer.nickname.slice(0, 10)} · $${livePlayer.totalEquity.toFixed(0)}${
+          livePlayer.openCount > 0 ? ` (${pPnl >= 0 ? "+" : ""}$${pPnl.toFixed(0)})` : ""
+        }`;
+        ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
+        const ptw = ctx.measureText(pTag).width + 12;
+        ctx.fillStyle = "rgba(8, 47, 73, 0.94)";
+        ctx.beginPath();
+        ctx.roundRect(px - ptw / 2, py + pr + 4, ptw, 16, 5);
+        ctx.fill();
+        ctx.strokeStyle = pColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#cffafe";
+        ctx.fillText(pTag, px, py + pr + 15);
+      }
+
       // 5. Animated 2.5D Çırak (Enforcer) & Cash-Collection Sprites
       const cirakImg = avatarImagesRef.current.cirak;
       liveFx.forEach((fx) => {
@@ -1083,6 +1151,11 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           </h3>
         </div>
         <div className="flex items-center gap-2">
+          <span className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-2.5 font-mono text-[10px] font-black text-emerald-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <Users className="h-3 w-3" />
+            {Math.max(1, onlineCount)} Masa İzliyor
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -1112,6 +1185,22 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           className="block h-[310px] w-full cursor-pointer sm:h-[365px]"
           aria-label="Yeraltı Kahvehanesi 2.5D canlı masa haritası"
         />
+
+        {/* Wave 4C: Ephemeral Realtime Kahvehane Table Reactions */}
+        {reactions.length > 0 && (
+          <div className="pointer-events-none absolute top-3 right-3 flex flex-col items-end gap-1.5">
+            {reactions.slice(0, 4).map((ev) => (
+              <div
+                key={ev.id}
+                className="flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-black/80 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-100 shadow-lg backdrop-blur"
+              >
+                <span className="text-sm">{ev.emoji}</span>
+                <span className="text-amber-300">{ev.sender}:</span>
+                <span>{ev.label}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {selectedTrader && (
           <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/55 bg-black/88 px-3 py-2 text-xs shadow-2xl backdrop-blur-md sm:left-auto sm:max-w-md">
@@ -1144,7 +1233,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         )}
       </div>
 
-      {/* Legend */}
+      {/* Legend + Wave 4C Live Room Reactions Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 bg-black/65 px-3.5 py-2 font-mono text-[10px] text-zinc-400">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1 text-emerald-400">
@@ -1157,7 +1246,29 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
             <Flame className="h-3 w-3" /> Kaldıraç Isısı
           </span>
         </div>
-        <span className="text-zinc-500">Çay Buharı · Fener Işığı · %100 Gerçek Veri</span>
+        {onSendReaction ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(Object.keys(ROOM_REACTIONS) as RoomReactionKind[]).map((kind) => {
+              const r = ROOM_REACTIONS[kind];
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    onSendReaction(kind);
+                  }}
+                  className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-700/90 bg-zinc-900/90 px-2 text-[10px] font-bold text-zinc-200 transition hover:border-amber-400/60 hover:text-amber-200 active:scale-95"
+                >
+                  <span>{r.emoji}</span>
+                  <span className="hidden sm:inline">{r.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <span className="text-zinc-500">Çay Buharı · Fener Işığı · %100 Gerçek Veri</span>
+        )}
       </div>
     </section>
   );

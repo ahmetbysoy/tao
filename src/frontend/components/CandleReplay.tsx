@@ -28,6 +28,7 @@ import {
 import { EventRow, MarketFundingRow, PositionRow } from "../utils/supabase";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import { fetchViaMarketProxy } from "../utils/marketProxy";
 import { playClick } from "../utils/sfx";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { ChartLegend } from "./ChartPrimitives";
@@ -160,14 +161,15 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
       setLoading(false);
     }
 
-    // Fetch real historical OI series (OKX / Binance) for Replay OI telemetry
+    // Fetch real historical OI series via CORS-free Supabase Edge market proxy
     try {
       const ccy = sym.replace("USDT", "");
-      const oiRes = await fetch(
-        `https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=${ccy}&period=5m`,
-        { cache: "no-store" }
-      );
-      if (oiRes.ok) {
+      const oiRes = await fetchViaMarketProxy({
+        kind: "oi_hist",
+        ccy,
+        period: "5m",
+      });
+      if (oiRes && oiRes.ok) {
         const json = await oiRes.json();
         if (Array.isArray(json?.data)) {
           const parsed = json.data

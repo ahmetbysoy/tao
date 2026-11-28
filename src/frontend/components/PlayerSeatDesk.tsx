@@ -1,0 +1,329 @@
+import React, { useMemo, useState } from "react";
+import {
+  Flame,
+  RotateCcw,
+  Skull,
+  TrendingDown,
+  TrendingUp,
+  Trophy,
+  UserCheck,
+  X,
+} from "lucide-react";
+import {
+  computePlayerPositionPnl,
+  computePlayerSeatTotals,
+  PlayerSeatState,
+  SeatSide,
+  SeatSymbol,
+  STARTING_SEAT_BALANCE,
+} from "../utils/playerSeat";
+import { TraderRow } from "../utils/supabase";
+import { hapticMedium, hapticShort } from "../utils/haptics";
+import { AnimatedNumber } from "./AnimatedNumber";
+
+interface PlayerSeatDeskProps {
+  seat: PlayerSeatState;
+  livePrices: Record<string, number>;
+  binanceConnected: boolean;
+  traders: TraderRow[];
+  openPnlByTrader: Record<string, number>;
+  onSitToggle: (nickname: string) => void;
+  onOpenTrade: (params: {
+    symbol: SeatSymbol;
+    side: SeatSide;
+    leverage: number;
+    marginUsdt: number;
+  }) => void;
+  onClosePosition: (positionId: string) => void;
+  onResetBalance: () => void;
+}
+
+const SYMBOLS: SeatSymbol[] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+const LEVERAGES = [5, 10, 20, 50] as const;
+const MARGINS = [100, 250, 500] as const;
+
+/**
+ * Wave 4C: "6. Koltuk — Masaya Sen de Otur" Interactive Live Arena Desk.
+ * Compete head-to-head against the 5 AI bots on real live Binance Futures mark prices.
+ */
+export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
+  seat,
+  livePrices,
+  binanceConnected,
+  traders,
+  openPnlByTrader,
+  onSitToggle,
+  onOpenTrade,
+  onClosePosition,
+  onResetBalance,
+}) => {
+  const [nickDraft, setNickDraft] = useState(seat.nickname);
+  const [symbol, setSymbol] = useState<SeatSymbol>("BTCUSDT");
+  const [leverage, setLeverage] = useState<number>(10);
+  const [marginUsdt, setMarginUsdt] = useState<number>(250);
+
+  const totals = useMemo(
+    () => computePlayerSeatTotals(seat, livePrices),
+    [seat, livePrices]
+  );
+
+  // Live rank vs the 5 AI bots by total equity
+  const myRank = useMemo(() => {
+    const botEquities = traders.map(
+      (t) => Number(t.balance ?? 0) + Number(openPnlByTrader[t.id] ?? 0)
+    );
+    const higherCount = botEquities.filter((eq) => eq > totals.totalEquity).length;
+    return higherCount + 1;
+  }, [traders, openPnlByTrader, totals.totalEquity]);
+
+  const currentPrice = livePrices[symbol] ?? 0;
+  const dec = symbol === "SOLUSDT" ? 3 : 2;
+
+  return (
+    <section className="rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-[#07131a] via-zinc-950 to-zinc-950 p-4 shadow-xl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/60 bg-cyan-500/15 text-cyan-300">
+            <UserCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-sm font-black tracking-wider text-cyan-200 uppercase">
+                6. Koltuk — Masaya Sen de Otur
+              </h3>
+              {seat.seated && (
+                <span className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200">
+                  <Trophy className="h-3 w-3" />#{myRank} / 6 Masa Sırası
+                </span>
+              )}
+            </div>
+            <p className="font-mono text-[11px] text-zinc-400">
+              5 AI botla aynı gerçek Binance Futures fiyatında izole kaldıraçlı sanal yarış
+            </p>
+          </div>
+        </div>
+
+        {seat.seated ? (
+          <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
+            <div className="rounded-xl border border-zinc-800 bg-black/60 px-3 py-1.5">
+              <span className="text-[10px] text-zinc-500">ÖZKAYNAK </span>
+              <strong className="text-sm text-white">
+                <AnimatedNumber value={totals.totalEquity} prefix="$" decimals={1} />
+              </strong>
+              <span
+                className={`ml-2 text-[11px] font-bold ${
+                  totals.openPnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                ({totals.openPnl >= 0 ? "+" : ""}
+                ${totals.openPnl.toFixed(1)})
+              </span>
+            </div>
+            {totals.totalEquity < 50 && seat.positions.length === 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  onResetBalance();
+                }}
+                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-[11px] font-black text-amber-200 uppercase"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                ${STARTING_SEAT_BALANCE} Yenile
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              maxLength={18}
+              value={nickDraft}
+              onChange={(e) => setNickDraft(e.target.value)}
+              placeholder="Masa lakabın (örn: Kadıköylü)"
+              className="min-h-[40px] rounded-xl border border-zinc-700 bg-black/70 px-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-cyan-400"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                hapticMedium();
+                onSitToggle(nickDraft.trim() || "Misafir Reis");
+              }}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/70 bg-cyan-500/20 px-4 font-display text-xs font-black tracking-wider text-cyan-100 uppercase transition hover:bg-cyan-500/30 active:scale-95"
+            >
+              <Flame className="h-4 w-4 text-amber-300" />
+              Masaya Otur ($1,000)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {seat.seated && (
+        <div className="mt-3.5 space-y-3 border-t border-zinc-800/80 pt-3.5">
+          {/* Controls row */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {SYMBOLS.map((sym) => (
+                <button
+                  key={sym}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    setSymbol(sym);
+                  }}
+                  className={`min-h-[36px] cursor-pointer rounded-lg border px-2.5 font-mono text-[11px] font-black transition ${
+                    symbol === sym
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-100"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {sym.replace("USDT", "")}{" "}
+                  <span className="opacity-75">
+                    {livePrices[sym] ? `$${livePrices[sym].toFixed(sym === "SOLUSDT" ? 2 : 0)}` : "—"}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {LEVERAGES.map((lev) => (
+                <button
+                  key={lev}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    setLeverage(lev);
+                  }}
+                  className={`min-h-[34px] cursor-pointer rounded-lg border px-2 font-mono text-[10px] font-black transition ${
+                    leverage === lev
+                      ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-400"
+                  }`}
+                >
+                  {lev}x
+                </button>
+              ))}
+              <span className="mx-0.5 text-zinc-700">|</span>
+              {MARGINS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    setMarginUsdt(m);
+                  }}
+                  className={`min-h-[34px] cursor-pointer rounded-lg border px-2 font-mono text-[10px] font-black transition ${
+                    marginUsdt === m
+                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-400"
+                  }`}
+                >
+                  ${m}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* LONG / SHORT Live Execution Buttons */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={!binanceConnected || currentPrice <= 0 || seat.balance < 25}
+              onClick={() => {
+                hapticMedium();
+                onOpenTrade({ symbol, side: "LONG", leverage, marginUsdt });
+              }}
+              className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-500/70 bg-emerald-500/20 px-4 font-display text-xs font-black tracking-wider text-emerald-200 uppercase transition hover:bg-emerald-500/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <TrendingUp className="h-4 w-4 text-emerald-400" />
+              LONG {leverage}x · {symbol.replace("USDT", "")}
+            </button>
+            <button
+              type="button"
+              disabled={!binanceConnected || currentPrice <= 0 || seat.balance < 25}
+              onClick={() => {
+                hapticMedium();
+                onOpenTrade({ symbol, side: "SHORT", leverage, marginUsdt });
+              }}
+              className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-500/70 bg-rose-500/20 px-4 font-display text-xs font-black tracking-wider text-rose-200 uppercase transition hover:bg-rose-500/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <TrendingDown className="h-4 w-4 text-rose-400" />
+              SHORT {leverage}x · {symbol.replace("USDT", "")}
+            </button>
+          </div>
+
+          {/* Active Player Open Positions */}
+          {seat.positions.length > 0 ? (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {seat.positions.map((pos) => {
+                const mark = livePrices[pos.symbol] || pos.entryPrice;
+                const pnl = computePlayerPositionPnl(pos, mark);
+                const roi = (pnl / Math.max(1, pos.marginUsdt)) * 100;
+                const pDec = pos.symbol === "SOLUSDT" ? 3 : 2;
+                return (
+                  <div
+                    key={pos.id}
+                    className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 font-mono text-xs ${
+                      pnl >= 0
+                        ? "border-emerald-500/40 bg-emerald-950/20"
+                        : "border-rose-500/45 bg-rose-950/25"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
+                          pos.side === "LONG"
+                            ? "bg-emerald-500/25 text-emerald-200"
+                            : "bg-rose-500/25 text-rose-200"
+                        }`}
+                      >
+                        {pos.side} {pos.leverage}x · {pos.symbol.replace("USDT", "")}
+                      </span>
+                      <span
+                        className={`text-sm font-black ${
+                          pnl >= 0 ? "text-emerald-300" : "text-rose-300"
+                        }`}
+                      >
+                        {pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} ({roi >= 0 ? "+" : ""}
+                        {roi.toFixed(1)}%)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                      <span>Giriş: ${pos.entryPrice.toFixed(pDec)}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-300">
+                        <Skull className="h-3 w-3" />
+                        Liq: ${pos.liquidationPrice.toFixed(pDec)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticShort();
+                        onClosePosition(pos.id);
+                      }}
+                      className="inline-flex min-h-[34px] w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900/90 text-[10px] font-black text-zinc-100 uppercase hover:border-amber-400 hover:text-amber-200 active:scale-95"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Canlı Fiyattan Kapat (${mark.toFixed(pDec)})
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-black/40 px-3 py-2 font-mono text-[11px] text-zinc-400">
+              <span>
+                Serbest Bakiye: <strong className="text-white">${seat.balance.toFixed(1)}</strong> ·
+                İstatistik: <strong className="text-emerald-300">{seat.wins}W</strong> /{" "}
+                <strong className="text-rose-300">{seat.losses}L</strong> (Liq: {seat.liquidations})
+              </span>
+              <span className="text-[10px] text-cyan-300">
+                {symbol.replace("USDT", "")} Canlı: ${currentPrice > 0 ? currentPrice.toFixed(dec) : "—"}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

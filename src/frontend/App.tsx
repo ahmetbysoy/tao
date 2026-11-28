@@ -36,7 +36,32 @@ import { NotificationFeed } from "./components/NotificationFeed";
 import { DebtLedger, LedgerEntry } from "./components/DebtLedger";
 import { LoanModal } from "./components/LoanModal";
 import { TerminalSkeleton } from "./components/TerminalSkeleton";
+import { PatronCareerPanel } from "./components/PatronCareerPanel";
+import { PlayerSeatDesk } from "./components/PlayerSeatDesk";
 import { cinematicDirector } from "./utils/cinematicDirector";
+import {
+  loadPatronCareer,
+  PatronCareerState,
+  recordPatronAction,
+  subscribePatronCareer,
+} from "./utils/patronCareer";
+import {
+  checkPlayerLiquidations,
+  closePlayerPosition,
+  computePlayerSeatTotals,
+  loadPlayerSeat,
+  openPlayerPosition,
+  PlayerSeatState,
+  savePlayerSeat,
+  SeatSide,
+  SeatSymbol,
+  STARTING_SEAT_BALANCE,
+} from "./utils/playerSeat";
+import {
+  connectKahvehaneRoom,
+  RoomReactionEvent,
+  RoomReactionKind,
+} from "./utils/kahvehanePresence";
 
 // FAZ G2: Route-level React.lazy code-splitting for heavy secondary panels
 const MahalleKupasi = React.lazy(() =>
@@ -233,6 +258,18 @@ export default function App() {
   );
   const [fitilStats, setFitilStats] = useState<FitilStats>(() => loadFitilStats());
   const cancelledRoundsRef = useRef<number>(0);
+
+  // Wave 4B & 4C: Patron Career, 6th Seat Live Arena & Realtime Kahvehane Presence
+  const [patronCareer, setPatronCareer] = useState<PatronCareerState>(() => loadPatronCareer());
+  const [playerSeat, setPlayerSeat] = useState<PlayerSeatState>(() => loadPlayerSeat());
+  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [roomReactions, setRoomReactions] = useState<RoomReactionEvent[]>([]);
+  const roomCtrlRef = useRef<ReturnType<typeof connectKahvehaneRoom> | null>(null);
+  const clientIdRef = useRef<string>(
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `k-${crypto.randomUUID().slice(0, 12)}`
+      : `k-${Date.now().toString(36)}`
+  );
 
   // Controls & settings (Hayri + Ece + Visual Revolution CRT & Command FX Matrix)
   const [sfxOn, setSfxOn] = useState<boolean>(() => isSfxEnabled());
@@ -904,6 +941,7 @@ export default function App() {
     playCashRegister();
     setSlotFlashKey((k) => k + 1);
     triggerKahvehaneFx("collect", trader.id, amount);
+    recordPatronAction("collect_debt", 1);
     speakStreetEvent("tefeci", "debt_pressure", amount + bal);
     pushCommand(
       "COLLECT_DEBT",
@@ -1087,6 +1125,176 @@ export default function App() {
     [tefeciProfit, totalOwed, totalTraderEquity, totalUnrealizedPnl]
   );
 
+  // Wave 4B: Subscribe to Patron Career updates & celebrate mission / rank unlocks
+  useEffect(() => {
+    return subscribePatronCareer((res) => {
+      setPatronCareer(res.state);
+      if (res.rankedUpTo) {
+        playCashRegister();
+        confetti({ particleCount: 55, spread: 68, origin: { y: 0.7 } });
+        addToast(
+          `Rütbe Atladın: ${res.rankedUpTo.title}!`,
+          `Tefeci kariyerin ${res.state.xp} XP'ye ulaştı. Yeni rütbe mührün açıldı!`,
+          "gold"
+        );
+      } else if (res.completedMissionTitle) {
+        addToast(
+          "Günlük Görev Tamamlandı!",
+          `${res.completedMissionTitle} (+${res.xpEarned} XP)`,
+          "success"
+        );
+      }
+    });
+  }, [addToast]);
+
+  // Wave 4C: Connect to real Supabase Realtime Kahvehane Presence & Reactions room
+  useEffect(() => {
+    if (!entered) return;
+    const ctrl = connectKahvehaneRoom({
+      clientId: clientIdRef.current,
+      nickname: playerSeat.nickname || "Misafir Reis",
+      onPresence: (snap) => setOnlineCount(snap.onlineCount),
+      onReaction: (ev) => {
+        setRoomReactions((prev) => [ev, ...prev].slice(0, 6));
+      },
+    });
+    roomCtrlRef.current = ctrl;
+    const prune = window.setInterval(() => {
+      const cutoff = Date.now() - 4500;
+      setRoomReactions((prev) => prev.filter((r) => r.createdAtMs > cutoff));
+    }, 1000);
+    return () => {
+      window.clearInterval(prune);
+      ctrl.disconnect();
+      roomCtrlRef.current = null;
+    };
+  }, [entered]);
+
+  // Wave 4C: Real-price isolated liquidation monitor for 6th Seat player positions
+  useEffect(() => {
+    if (playerSeat.positions.length === 0) return;
+    const { next, liquidated } = checkPlayerLiquidations(playerSeat, livePrices);
+    if (liquidated.length > 0) {
+      savePlayerSeat(next);
+      setPlayerSeat(next);
+      playLiquidationSiren();
+      hapticLong();
+      speakStreetEvent("tefeci", "liquidation", livePrices.BTCUSDT || 60000, true);
+      liquidated.forEach((pos) => {
+        addToast(
+          `6. Koltuk LİKİT! (${pos.symbol})`,
+          `${pos.side} ${pos.leverage}x pozisyonun $${pos.liquidationPrice.toFixed(2)} seviyesinde patladı.`,
+          "danger"
+        );
+      });
+    }
+  }, [livePrices, playerSeat, addToast]);
+
+  const playerSeatTotals = useMemo(
+    () => computePlayerSeatTotals(playerSeat, livePrices),
+    [playerSeat, livePrices]
+  );
+
+  const playerSeatSummary = useMemo(
+    () => ({
+      seated: playerSeat.seated,
+      nickname: playerSeat.nickname,
+      totalEquity: playerSeatTotals.totalEquity,
+      openPnl: playerSeatTotals.openPnl,
+      openCount: playerSeat.positions.length,
+    }),
+    [playerSeat.seated, playerSeat.nickname, playerSeat.positions.length, playerSeatTotals]
+  );
+
+  const handleSitAtTable = useCallback(
+    (nickname: string) => {
+      const cleanNick = nickname.trim().slice(0, 18) || "Misafir Reis";
+      const next: PlayerSeatState = {
+        ...playerSeat,
+        seated: true,
+        nickname: cleanNick,
+      };
+      savePlayerSeat(next);
+      setPlayerSeat(next);
+      roomCtrlRef.current?.updateNickname(cleanNick);
+      playCashRegister();
+      speakStreetEvent("tefeci", "enter_neighborhood", Date.now());
+      addToast(
+        "6. Koltuğa Oturdun!",
+        `${cleanNick}, $${next.balance.toFixed(0)} ile 5 AI botla canlı Binance fiyatında yarışıyorsun.`,
+        "gold"
+      );
+    },
+    [playerSeat, addToast]
+  );
+
+  const handleOpenPlayerTrade = useCallback(
+    (params: { symbol: SeatSymbol; side: SeatSide; leverage: number; marginUsdt: number }) => {
+      const livePrice = livePrices[params.symbol] ?? 0;
+      const res = openPlayerPosition(playerSeat, { ...params, livePrice });
+      if (res.error || !res.opened) {
+        addToast("İşlem Açılamadı", res.error ?? "Geçersiz emir.", "danger");
+        return;
+      }
+      savePlayerSeat(res.next);
+      setPlayerSeat(res.next);
+      playTradeOpen();
+      addToast(
+        `6. Koltuk: ${params.side} ${params.leverage}x Açıldı`,
+        `${params.symbol} @ $${livePrice.toFixed(params.symbol === "SOLUSDT" ? 3 : 2)} · Liq: $${res.opened.liquidationPrice.toFixed(2)}`,
+        "info"
+      );
+    },
+    [playerSeat, livePrices, addToast]
+  );
+
+  const handleClosePlayerPosition = useCallback(
+    (positionId: string) => {
+      const pos = playerSeat.positions.find((p) => p.id === positionId);
+      if (!pos) return;
+      const mark = livePrices[pos.symbol] ?? pos.entryPrice;
+      const res = closePlayerPosition(playerSeat, positionId, mark);
+      savePlayerSeat(res.next);
+      setPlayerSeat(res.next);
+      if (res.closedPnl > 0) {
+        playCashRegister();
+        recordPatronAction("player_profit", 1);
+      } else {
+        playClick();
+      }
+      addToast(
+        res.closedPnl >= 0 ? "6. Koltuk Kârla Kapandı!" : "6. Koltuk Pozisyon Kapandı",
+        `${pos.symbol} ${pos.side} · Net: ${res.closedPnl >= 0 ? "+" : ""}$${res.closedPnl.toFixed(2)}`,
+        res.closedPnl >= 0 ? "success" : "danger"
+      );
+    },
+    [playerSeat, livePrices, addToast]
+  );
+
+  const handleResetPlayerSeat = useCallback(() => {
+    const next: PlayerSeatState = {
+      ...playerSeat,
+      balance: STARTING_SEAT_BALANCE,
+      positions: [],
+    };
+    savePlayerSeat(next);
+    setPlayerSeat(next);
+    playCashRegister();
+    addToast(
+      "Koltuk Bakiyesi Yenilendi",
+      `6. koltuk kasana yeniden $${STARTING_SEAT_BALANCE} sanal bakiye yüklendi.`,
+      "gold"
+    );
+  }, [playerSeat, addToast]);
+
+  const handleSendRoomReaction = useCallback(
+    (kind: RoomReactionKind) => {
+      playClick();
+      roomCtrlRef.current?.sendReaction(kind, playerSeat.nickname || "Misafir");
+    },
+    [playerSeat.nickname]
+  );
+
   if (!entered) {
     return (
       <>
@@ -1119,6 +1327,7 @@ export default function App() {
       }}
       onSendEnforcer={(debt) => {
         triggerKahvehaneFx("enforcer", debt.traderId);
+        recordPatronAction("send_enforcer", 1);
         pushCommand(
           "SEND_ENFORCER",
           debt.traderId,
@@ -1136,6 +1345,7 @@ export default function App() {
         const amount =
           Math.round(Math.min(debt.traderBalance * 0.5, debt.owedUsdt) * 100) / 100;
         triggerKahvehaneFx("collect", debt.traderId, amount);
+        recordPatronAction("collect_debt", 1);
         pushCommand(
           "COLLECT_DEBT",
           debt.traderId,
@@ -1174,6 +1384,7 @@ export default function App() {
       onForceClose={(pos) => {
         playClick();
         setSlotFlashKey((k) => k + 1);
+        recordPatronAction("force_close", 1);
         pushCommand(
           "FORCE_CLOSE",
           pos.traderId,
@@ -1212,6 +1423,7 @@ export default function App() {
       onSendEnforcer={(debtId, traderId, nickname) => {
         playEnforcerKnock();
         triggerKahvehaneFx("enforcer", traderId);
+        recordPatronAction("send_enforcer", 1);
         speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
           priority: 0,
           eventKind: "enforcer",
@@ -1248,6 +1460,7 @@ export default function App() {
       onSendEnforcer={(debtId, traderId, nickname) => {
         playEnforcerKnock();
         triggerKahvehaneFx("enforcer", traderId);
+        recordPatronAction("send_enforcer", 1);
         speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
           priority: 0,
           eventKind: "enforcer",
@@ -1279,6 +1492,7 @@ export default function App() {
       onSendEnforcerTo={(tid, nickname) => {
         playEnforcerKnock();
         triggerKahvehaneFx("enforcer", tid);
+        recordPatronAction("send_enforcer", 1);
         speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
           priority: 0,
           eventKind: "enforcer",
@@ -1773,6 +1987,36 @@ export default function App() {
               livePrices={livePrices}
               tefeciProfit={tefeciProfit}
               fxEvents={kahvehaneFxEvents}
+              playerSeat={playerSeatSummary}
+              onlineCount={onlineCount}
+              reactions={roomReactions}
+              onSendReaction={handleSendRoomReaction}
+            />
+
+            <PlayerSeatDesk
+              seat={playerSeat}
+              livePrices={livePrices}
+              binanceConnected={binanceConnected}
+              traders={traders}
+              openPnlByTrader={openPnlByTrader}
+              onSitToggle={handleSitAtTable}
+              onOpenTrade={handleOpenPlayerTrade}
+              onClosePosition={handleClosePlayerPosition}
+              onResetBalance={handleResetPlayerSeat}
+            />
+
+            <PatronCareerPanel
+              career={patronCareer}
+              nickname={playerSeat.nickname}
+              tefeciProfit={tefeciProfit}
+              fitilPoints={fitilStats.points}
+              fitilWins={fitilStats.wins}
+              fitilLosses={fitilStats.losses}
+              fitilBestStreak={fitilStats.bestStreak}
+              playerSeatEquity={playerSeatTotals.totalEquity}
+              playerSeatPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
+              btcPrice={livePrices.BTCUSDT ?? 0}
+              onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
             />
 
             <TraderRacetrackGauge
@@ -1851,6 +2095,10 @@ export default function App() {
               livePrices={livePrices}
               tefeciProfit={tefeciProfit}
               fxEvents={kahvehaneFxEvents}
+              playerSeat={playerSeatSummary}
+              onlineCount={onlineCount}
+              reactions={roomReactions}
+              onSendReaction={handleSendRoomReaction}
             />
             <TraderRacetrackGauge
               traders={traders}
@@ -2049,6 +2297,7 @@ export default function App() {
         onClose={() => setLoanModalOpen(false)}
         onSubmit={({ traderId, nickname, principal, interestRate, durationSec }) => {
           playCashRegister();
+          recordPatronAction("issue_senet", 1);
           speakAs(
             "tefeci",
             `${nickname}'e ${principal} dolar verdim. Vadesinde ödeyemezsen sonunu sen düşün.`
