@@ -59,7 +59,7 @@ class DynamicEdgeTtsAdapterImpl implements TtsProviderAdapter {
     const timer = window.setTimeout(() => controller.abort(), 4500);
 
     try {
-      const resp = await fetch(`${SUPABASE_URL}/functions/v1/tefeci-worker/tts`, {
+      const resp = await fetch(`${SUPABASE_URL}/functions/v1/tefeci-tts`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
