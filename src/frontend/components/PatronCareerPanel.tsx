@@ -13,6 +13,7 @@ import { CharacterAvatar } from "./CharacterAvatar";
 interface PatronCareerPanelProps {
   career: PatronCareerState;
   nickname: string;
+  avatarSrc?: string;
   tefeciProfit: number;
   fitilPoints: number;
   fitilWins: number;
@@ -30,6 +31,7 @@ interface PatronCareerPanelProps {
 export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
   career,
   nickname,
+  avatarSrc,
   tefeciProfit,
   fitilPoints,
   fitilWins,
@@ -51,6 +53,7 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
     try {
       const ok = await exportPatronReportCardPng({
         nickname: nickname || "Patron Reis",
+        avatarSrc,
         career,
         tefeciProfit,
         fitilPoints,

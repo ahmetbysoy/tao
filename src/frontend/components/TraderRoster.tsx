@@ -3,6 +3,7 @@ import {
   BadgePlus,
   Banknote,
   ChevronRight,
+  FileText,
   Flame,
   Gauge,
   ShieldAlert,
@@ -30,6 +31,7 @@ interface TraderRosterProps {
   onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
   onTriggerTradeFor: (traderId: TraderVoiceId, nickname: string) => void;
   onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
 const MOOD_STYLE: Record<
@@ -98,6 +100,7 @@ interface SwipeableTraderCardProps {
   onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
   onTriggerTradeFor: (traderId: TraderVoiceId, nickname: string) => void;
   onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
 const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
@@ -111,6 +114,7 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
   onSendEnforcerTo,
   onTriggerTradeFor,
   onCollectFromTrader,
+  onOpenDossier,
 }) => {
   const [swipeX, setSwipeX] = useState(0);
   const [swiping, setSwiping] = useState(false);
@@ -266,11 +270,27 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
                 </span>
               </div>
             </div>
-            <span
-              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-black uppercase ${moodCfg.badge}`}
-            >
-              {moodCfg.label}
-            </span>
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-black uppercase ${moodCfg.badge}`}
+              >
+                {moodCfg.label}
+              </span>
+              {onOpenDossier && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    onOpenDossier(t.id);
+                  }}
+                  title={`${t.nickname} tam istihbarat dosyasını aç`}
+                  className="inline-flex min-h-[26px] cursor-pointer items-center gap-1 rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+                >
+                  <FileText className="h-2.5 w-2.5" />
+                  Dosya
+                </button>
+              )}
+            </div>
           </div>
 
           {canCollect && (
@@ -429,6 +449,7 @@ export const TraderRoster: React.FC<TraderRosterProps> = ({
   onSendEnforcerTo,
   onTriggerTradeFor,
   onCollectFromTrader,
+  onOpenDossier,
 }) => {
   return (
     <section className="space-y-3">
@@ -466,6 +487,7 @@ export const TraderRoster: React.FC<TraderRosterProps> = ({
               onSendEnforcerTo={onSendEnforcerTo}
               onTriggerTradeFor={onTriggerTradeFor}
               onCollectFromTrader={onCollectFromTrader}
+              onOpenDossier={onOpenDossier}
             />
           );
         })}

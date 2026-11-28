@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Flame, Layers, ShieldAlert, Sparkles, Users, Volume2 } from "lucide-react";
+import { FileText, Flame, Layers, ShieldAlert, Sparkles, Users, Volume2 } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
@@ -14,6 +14,7 @@ import { AmbientParticlePool } from "../utils/particlePool";
 import { voiceBus } from "../utils/voiceBus";
 import { cinematicDirector } from "../utils/cinematicDirector";
 import { useCanvasLifecycle } from "../utils/useCanvasLifecycle";
+import { PlayerAvatarId } from "../utils/playerSeat";
 import {
   ROOM_REACTIONS,
   RoomReactionEvent,
@@ -32,6 +33,7 @@ export interface KahvehaneFxEvent {
 export interface KahvehanePlayerSeatSummary {
   seated: boolean;
   nickname: string;
+  avatarId?: PlayerAvatarId;
   totalEquity: number;
   openPnl: number;
   openCount: number;
@@ -56,6 +58,7 @@ interface IsometricKahvehaneCanvasProps {
   onlineCount?: number;
   reactions?: RoomReactionEvent[];
   onSendReaction?: (kind: RoomReactionKind) => void;
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
 interface SeatConfig {
@@ -97,6 +100,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   onlineCount = 1,
   reactions = [],
   onSendReaction,
+  onOpenDossier,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lifecycle = useCanvasLifecycle(canvasRef, {
@@ -137,17 +141,21 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     holdUntilMs: 0,
   });
 
-  // FAZ C3: Seat reaction shake & deterministic inter-character banter bubbles
+  // FAZ C3 + TODO-005: Seat reaction shake, focus beacon & deterministic inter-character banter bubbles
   const reactionRef = useRef<{
     seatShake: Record<string, number>;
     banter: { seatId: string; text: string; untilMs: number } | null;
     regimeFlashUntilMs: number;
     regimeColor: "crimson" | "emerald" | "amber";
+    focusSeatId: string | null;
+    focusUntilMs: number;
   }>({
     seatShake: {},
     banter: null,
     regimeFlashUntilMs: 0,
     regimeColor: "amber",
+    focusSeatId: null,
+    focusUntilMs: 0,
   });
 
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
@@ -204,8 +212,14 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       if (targetSeat && cinematicDirector.getQuality() !== "low") {
         cameraRef.current.targetX = targetSeat.nx;
         cameraRef.current.targetY = targetSeat.ny;
-        cameraRef.current.targetZoom = 1.16;
-        cameraRef.current.holdUntilMs = now + 2200;
+        cameraRef.current.targetZoom = cue.kind === "focus_seat" ? 1.2 : 1.16;
+        cameraRef.current.holdUntilMs = now + (cue.kind === "focus_seat" ? 3200 : 2200);
+      }
+      if (cue.kind === "focus_seat" && cue.traderId) {
+        reactionRef.current.focusSeatId = cue.traderId;
+        reactionRef.current.focusUntilMs = now + 3200;
+        reactionRef.current.regimeColor = "amber";
+        reactionRef.current.regimeFlashUntilMs = now + 1400;
       }
       if (cue.kind === "liquidation" && cue.traderId) {
         reactionRef.current.seatShake[cue.traderId] = now + 900;
@@ -301,6 +315,10 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       "tefeci_collect",
       "cirak",
       "cirak_raid",
+      "player_baron",
+      "player_sniper",
+      "player_kabadayi",
+      "player_kahin",
     ];
     keys.forEach((key) => {
       if (avatarImagesRef.current[key]) return;
@@ -858,16 +876,35 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           : "#e4e4e7";
         ctx.textAlign = "center";
         ctx.fillText(pillText, sx, py + 12);
+
+        // TODO-005: Golden crosshair beacon when focused from 4-Zone Command Strip
+        if (
+          reactionRef.current.focusSeatId === seat.id &&
+          reactionRef.current.focusUntilMs > now
+        ) {
+          const rem01 = Math.min(1, (reactionRef.current.focusUntilMs - now) / 3200);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(sx, sy, avatarR + 10 + (1 - rem01) * 8, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(251, 191, 36, ${(0.85 * rem01).toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.restore();
+        }
       });
 
-      // 4B. Wave 4C: Live 6th Seat ("SEN") rendered at top-center of the Kahvehane table
+      // 4B. Wave 4C + TODO-006: Live 6th Seat ("SEN") with selectable player portrait medallion
       const livePlayer = stateRef.current.playerSeat;
       if (livePlayer?.seated) {
         const px = width * 0.5;
         const py = height * 0.165;
-        const pr = 21;
+        const pr = 23;
         const pPnl = livePlayer.openPnl;
         const pColor = pPnl > 0 ? "#34d399" : pPnl < 0 ? "#fb7185" : "#22d3ee";
+        const avatarKey = livePlayer.avatarId ?? "player_baron";
+        const playerImg =
+          avatarImagesRef.current[avatarKey] ?? avatarImagesRef.current.player_baron;
 
         // Outer neon ring
         ctx.beginPath();
@@ -876,18 +913,36 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         ctx.lineWidth = 2;
         ctx.stroke();
 
+        // Circular portrait medallion (fallback to cyan medallion while loading)
+        ctx.save();
         ctx.beginPath();
         ctx.arc(px, py, pr, 0, Math.PI * 2);
         ctx.fillStyle = "#082f49";
         ctx.fill();
+        if (playerImg && playerImg.complete && playerImg.naturalWidth > 0) {
+          ctx.clip();
+          ctx.drawImage(playerImg, px - pr, py - pr, pr * 2, pr * 2);
+        }
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
         ctx.strokeStyle = pColor;
         ctx.lineWidth = 2.6;
         ctx.stroke();
 
-        ctx.font = "900 11px ui-monospace, SFMono-Regular, monospace";
+        // Top mini "SEN" badge pill on the medallion rim
+        ctx.fillStyle = "rgba(8, 47, 73, 0.94)";
+        ctx.beginPath();
+        ctx.roundRect(px - 16, py - pr - 7, 32, 13, 4);
+        ctx.fill();
+        ctx.strokeStyle = pColor;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = "900 8px ui-monospace, SFMono-Regular, monospace";
         ctx.fillStyle = "#ecfeff";
         ctx.textAlign = "center";
-        ctx.fillText("SEN", px, py + 4);
+        ctx.fillText("SEN", px, py - pr + 2);
 
         const pTag = `${livePlayer.nickname.slice(0, 10)} · $${livePlayer.totalEquity.toFixed(0)}${
           livePlayer.openCount > 0 ? ` (${pPnl >= 0 ? "+" : ""}$${pPnl.toFixed(0)})` : ""
@@ -987,7 +1042,24 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         }
       });
 
-      // 6. Market-Reactive Room Ambient Lighting Wash (FAZ B2)
+      // 6. Live Market-Reactive Overhead Brass Lantern Lighting + Event Wash (FAZ B2 + TODO-005)
+      if (quality !== "low") {
+        const netRoomPnl = Object.values(pnlMap).reduce((acc, v) => acc + v, 0);
+        const lanternFlicker = 0.86 + Math.sin(tick * 2.4) * 0.14;
+        const lanternRgb =
+          netRoomPnl >= 35
+            ? "52, 211, 153"
+            : netRoomPnl <= -35
+            ? "239, 68, 68"
+            : "245, 158, 11";
+        const lanternAlpha = (netRoomPnl <= -35 || netRoomPnl >= 35 ? 0.11 : 0.085) * lanternFlicker;
+        const lanternGrad = ctx.createRadialGradient(cx, cy * 0.72, 16, cx, cy, width * 0.56);
+        lanternGrad.addColorStop(0, `rgba(${lanternRgb}, ${lanternAlpha.toFixed(3)})`);
+        lanternGrad.addColorStop(1, `rgba(${lanternRgb}, 0)`);
+        ctx.fillStyle = lanternGrad;
+        ctx.fillRect(0, 0, width, height);
+      }
+
       const regimeFlashActive = reactionRef.current.regimeFlashUntilMs > now;
       if (regimeFlashActive && quality !== "low") {
         const rem = (reactionRef.current.regimeFlashUntilMs - now) / 2400;
@@ -1188,13 +1260,28 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setSelectedTrader(null)}
-              className="min-h-[36px] shrink-0 cursor-pointer rounded-lg border border-zinc-700 px-2 font-mono text-[10px] text-zinc-400 hover:text-white"
-            >
-              ×
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onOpenDossier && selectedTrader.id !== "tefeci" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    onOpenDossier(selectedTrader.id);
+                  }}
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 font-mono text-[10px] font-black text-amber-100 uppercase hover:bg-amber-500/30 active:scale-95"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Dosya
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedTrader(null)}
+                className="min-h-[36px] shrink-0 cursor-pointer rounded-lg border border-zinc-700 px-2 font-mono text-[10px] text-zinc-400 hover:text-white"
+              >
+                ×
+              </button>
+            </div>
           </div>
         )}
       </div>

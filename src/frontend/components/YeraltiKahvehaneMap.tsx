@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from "react";
+import { m } from "framer-motion";
 import {
   Coffee,
   Coins,
+  Crosshair,
+  FileText,
   Flame,
   Landmark,
   Skull,
@@ -15,6 +18,7 @@ import { speakStreetEvent, StreetEventKind, TraderVoiceId } from "../utils/tts";
 import { SimulationDisclaimerBanner } from "./SimulationDisclaimerBanner";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { resolveTraderExpression } from "../utils/avatars";
+import { cinematicDirector } from "../utils/cinematicDirector";
 
 export type KahvehaneZoneId =
   | "likidasyon_cukuru"
@@ -36,6 +40,7 @@ interface YeraltiKahvehaneMapProps {
   binanceConnected: boolean;
   openPnlByTrader: Record<string, number>;
   recentLiqTraders: Record<string, number>;
+  onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
 const ZONE_META: Record<
@@ -135,6 +140,7 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
   binanceConnected,
   openPnlByTrader,
   recentLiqTraders,
+  onOpenDossier,
 }) => {
   const [lastShout, setLastShout] = useState<{
     speakerId: TraderVoiceId;
@@ -235,6 +241,12 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
       Math.abs(openPnl) * 10 +
       Number(tr.balance || 0);
     const delivery = speakStreetEvent(voiceId, kind, seed, true);
+    // TODO-005: Bridge 4-Zone Command Strip directly to 2.5D Kahvehane Camera Rig
+    cinematicDirector.emit({
+      kind: "focus_seat",
+      traderId: voiceId,
+      label: zone,
+    });
     setLastShout({
       speakerId: voiceId,
       speaker: tr.nickname,
@@ -252,11 +264,11 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
               Yeraltı Kahvehanesi &amp; Döviz Bürosu
             </h2>
             <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-              4 CANLI BÖLGE
+              4 CANLI BÖLGE · 2.5D SENKRON
             </span>
           </div>
           <p className="mt-0.5 text-[11px] text-zinc-400">
-            Beş karakter gerçek piyasa verisine göre masalar arasında yer değiştirir — AI sesiyle konuşması için karaktere dokun.
+            Beş karakter gerçek piyasa verisine göre masalar arasında kayar — dokun: 2.5D kamerayı odakla &amp; AI sesle konuştur.
           </p>
         </div>
 
@@ -389,8 +401,11 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
                       });
 
                       return (
-                        <button
+                        <m.button
                           key={trader.id}
+                          layout
+                          layoutId={`zone-trader-${trader.id}`}
+                          transition={{ type: "spring", stiffness: 360, damping: 28 }}
                           type="button"
                           onClick={() => handleTapTrader(trader, zoneId, openPnl)}
                           className={`group flex min-h-[48px] cursor-pointer items-center gap-2 rounded-xl border bg-black/80 px-2.5 py-1.5 text-left backdrop-blur-md transition hover:bg-zinc-900/95 active:scale-95 ${metaTag.accent}`}
@@ -405,6 +420,7 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 text-xs font-black text-white">
                               <span className="truncate">{trader.nickname}</span>
+                              <Crosshair className="h-3 w-3 text-amber-300/75 transition group-hover:text-amber-300" />
                               <Volume2 className="h-3 w-3 text-amber-400 opacity-80 transition group-hover:opacity-100" />
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums">
@@ -430,7 +446,7 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
                               )}
                             </div>
                           </div>
-                        </button>
+                        </m.button>
                       );
                     })
                   )}
@@ -461,6 +477,19 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
               </div>
               <p className="mt-0.5 font-semibold text-amber-50">&ldquo;{lastShout.text}&rdquo;</p>
             </div>
+            {onOpenDossier && lastShout.speakerId !== "tefeci" && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  onOpenDossier(lastShout.speakerId);
+                }}
+                className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 font-mono text-[10px] font-black text-amber-100 uppercase hover:bg-amber-500/30 active:scale-95"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Dosya
+              </button>
+            )}
           </div>
         )}
         <SimulationDisclaimerBanner compact />

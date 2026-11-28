@@ -12,6 +12,9 @@ import {
 import {
   computePlayerPositionPnl,
   computePlayerSeatTotals,
+  getPlayerAvatarSrc,
+  PLAYER_AVATAR_OPTIONS,
+  PlayerAvatarId,
   PlayerSeatState,
   SeatSide,
   SeatSymbol,
@@ -28,6 +31,7 @@ interface PlayerSeatDeskProps {
   traders: TraderRow[];
   openPnlByTrader: Record<string, number>;
   onSitToggle: (nickname: string) => void;
+  onChangeAvatar: (avatarId: PlayerAvatarId) => void;
   onOpenTrade: (params: {
     symbol: SeatSymbol;
     side: SeatSide;
@@ -53,6 +57,7 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
   traders,
   openPnlByTrader,
   onSitToggle,
+  onChangeAvatar,
   onOpenTrade,
   onClosePosition,
   onResetBalance,
@@ -78,19 +83,34 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
 
   const currentPrice = livePrices[symbol] ?? 0;
   const dec = symbol === "SOLUSDT" ? 3 : 2;
+  const activeAvatarOption =
+    PLAYER_AVATAR_OPTIONS.find((opt) => opt.id === seat.avatarId) ??
+    PLAYER_AVATAR_OPTIONS[0];
 
   return (
     <section className="rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-[#07131a] via-zinc-950 to-zinc-950 p-4 shadow-xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/60 bg-cyan-500/15 text-cyan-300">
-            <UserCheck className="h-5 w-5" />
+        <div className="flex items-center gap-3">
+          <div
+            className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 bg-zinc-950 shadow-lg ${activeAvatarOption.ringClass}`}
+          >
+            <img
+              src={getPlayerAvatarSrc(seat.avatarId)}
+              alt={activeAvatarOption.label}
+              className="h-full w-full object-cover"
+            />
+            <span className="absolute right-0 bottom-0 left-0 bg-black/75 py-0.5 text-center font-mono text-[8px] font-black tracking-wider text-cyan-200 uppercase">
+              SEN
+            </span>
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-display text-sm font-black tracking-wider text-cyan-200 uppercase">
                 6. Koltuk — Masaya Sen de Otur
               </h3>
+              <span className="rounded border border-cyan-500/35 bg-cyan-950/50 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200 uppercase">
+                {activeAvatarOption.label}
+              </span>
               {seat.seated && (
                 <span className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200">
                   <Trophy className="h-3 w-3" />#{myRank} / 6 Masa Sırası
@@ -156,6 +176,44 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
             </button>
           </div>
         )}
+      </div>
+
+      {/* TODO-006: Selectable 6th Seat Portrait Medallion Strip (synced to 2.5D Table & PNG Karne) */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/90 bg-black/45 px-2.5 py-2">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider text-zinc-400 uppercase">
+          <UserCheck className="h-3.5 w-3.5 text-cyan-400" />
+          6. Koltuk Portreni Seç:
+        </span>
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
+          {PLAYER_AVATAR_OPTIONS.map((opt) => {
+            const selected = seat.avatarId === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  hapticShort();
+                  onChangeAvatar(opt.id);
+                }}
+                className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-2 py-1 text-left transition active:scale-95 ${
+                  selected
+                    ? `${opt.ringClass} bg-cyan-950/45 text-white ring-1`
+                    : "border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                }`}
+              >
+                <img
+                  src={opt.src}
+                  alt={opt.label}
+                  className="h-7 w-7 shrink-0 rounded-md object-cover"
+                />
+                <span className="font-mono text-[10px] font-black leading-tight">
+                  {opt.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {seat.seated && (

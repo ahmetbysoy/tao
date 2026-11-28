@@ -6,6 +6,64 @@
 
 export type SeatSymbol = "BTCUSDT" | "ETHUSDT" | "SOLUSDT";
 export type SeatSide = "LONG" | "SHORT";
+export type PlayerAvatarId =
+  | "player_baron"
+  | "player_sniper"
+  | "player_kabadayi"
+  | "player_kahin";
+
+export interface PlayerAvatarOption {
+  id: PlayerAvatarId;
+  label: string;
+  role: string;
+  src: string;
+  ringClass: string;
+}
+
+export const PLAYER_AVATAR_OPTIONS: PlayerAvatarOption[] = [
+  {
+    id: "player_baron",
+    label: "Gece Baronu",
+    role: "Soğukkanlı Stratejist",
+    src: "/avatars/player_baron.webp",
+    ringClass: "border-amber-400/80 ring-amber-400/40",
+  },
+  {
+    id: "player_sniper",
+    label: "Fitil Keskin",
+    role: "Gece Avcısı",
+    src: "/avatars/player_sniper.webp",
+    ringClass: "border-cyan-400/80 ring-cyan-400/40",
+  },
+  {
+    id: "player_kabadayi",
+    label: "Mahalle Ağası",
+    role: "Kasa Hakimi",
+    src: "/avatars/player_kabadayi.webp",
+    ringClass: "border-red-400/80 ring-red-400/40",
+  },
+  {
+    id: "player_kahin",
+    label: "Tahta Kâhini",
+    role: "Emir Defteri Kâhini",
+    src: "/avatars/player_kahin.webp",
+    ringClass: "border-emerald-400/80 ring-emerald-400/40",
+  },
+];
+
+export function isValidPlayerAvatarId(val: unknown): val is PlayerAvatarId {
+  return (
+    val === "player_baron" ||
+    val === "player_sniper" ||
+    val === "player_kabadayi" ||
+    val === "player_kahin"
+  );
+}
+
+export function getPlayerAvatarSrc(id?: PlayerAvatarId): string {
+  const safeId: PlayerAvatarId = isValidPlayerAvatarId(id) ? id : "player_baron";
+  return `/avatars/${safeId}.webp`;
+}
 
 export interface PlayerSeatPosition {
   id: string;
@@ -21,6 +79,7 @@ export interface PlayerSeatPosition {
 export interface PlayerSeatState {
   seated: boolean;
   nickname: string;
+  avatarId: PlayerAvatarId;
   balance: number;
   realizedPnl: number;
   wins: number;
@@ -204,6 +263,7 @@ export function loadPlayerSeat(): PlayerSeatState {
   const def: PlayerSeatState = {
     seated: false,
     nickname: "Misafir Reis",
+    avatarId: "player_baron",
     balance: STARTING_SEAT_BALANCE,
     realizedPnl: 0,
     wins: 0,
@@ -219,6 +279,7 @@ export function loadPlayerSeat(): PlayerSeatState {
     return {
       seated: Boolean(p.seated),
       nickname: typeof p.nickname === "string" && p.nickname.trim() ? p.nickname.slice(0, 20) : def.nickname,
+      avatarId: isValidPlayerAvatarId(p.avatarId) ? p.avatarId : def.avatarId,
       balance: Number.isFinite(Number(p.balance)) ? Math.max(0, Number(p.balance)) : STARTING_SEAT_BALANCE,
       realizedPnl: Number.isFinite(Number(p.realizedPnl)) ? Number(p.realizedPnl) : 0,
       wins: Math.max(0, Number(p.wins ?? 0) || 0),

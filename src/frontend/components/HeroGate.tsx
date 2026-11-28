@@ -34,14 +34,58 @@ const PREVIEW_TRADERS: Array<{
   id: TraderVoiceId;
   name: string;
   tag: string;
+  motto: string;
   color: string;
+  accentText: string;
 }> = [
-  { id: "selo", name: "Selo Roket", tag: "75x Tilt · AI Ses", color: "text-rose-300 border-rose-500/45 bg-rose-950/45" },
-  { id: "mehmet", name: "Fitilci Mehmet", tag: "50x Fitil · AI Ses", color: "text-amber-300 border-amber-500/45 bg-amber-950/45" },
-  { id: "nuri", name: "Fonlama Nuri", tag: "25x Funding · AI Ses", color: "text-cyan-300 border-cyan-500/45 bg-cyan-950/45" },
-  { id: "kemal", name: "Tahta Kemal", tag: "20x OBI · AI Ses", color: "text-emerald-300 border-emerald-500/45 bg-emerald-950/45" },
-  { id: "sevil", name: "Madam Sevil", tag: "10x Disiplin · AI Ses", color: "text-violet-300 border-violet-500/45 bg-violet-950/45" },
-  { id: "tefeci", name: "Tefeci Reis", tag: "Senet Patronu · AI Ses", color: "text-orange-300 border-orange-500/45 bg-orange-950/45" },
+  {
+    id: "selo",
+    name: "Selo Roket",
+    tag: "75x Tilt · AI Ses",
+    motto: "Stop korkakların işidir, bas 75x'i ya köşk ya çukur!",
+    color: "text-rose-300 border-rose-500/45 bg-rose-950/45",
+    accentText: "text-rose-300",
+  },
+  {
+    id: "mehmet",
+    name: "Fitilci Mehmet",
+    tag: "50x Fitil · AI Ses",
+    motto: "İğne fitili nerede patlarsa ben tersinden orada avlarım.",
+    color: "text-amber-300 border-amber-500/45 bg-amber-950/45",
+    accentText: "text-amber-300",
+  },
+  {
+    id: "nuri",
+    name: "Fonlama Nuri",
+    tag: "25x Funding · AI Ses",
+    motto: "Kalabalık aynı yöne yığılırsa fonlama onları kurutur.",
+    color: "text-cyan-300 border-cyan-500/45 bg-cyan-950/45",
+    accentText: "text-cyan-300",
+  },
+  {
+    id: "kemal",
+    name: "Tahta Kemal",
+    tag: "20x OBI · AI Ses",
+    motto: "Sahte duvarı saniyesinde okurum, tahta yalan söylemez.",
+    color: "text-emerald-300 border-emerald-500/45 bg-emerald-950/45",
+    accentText: "text-emerald-300",
+  },
+  {
+    id: "sevil",
+    name: "Madam Sevil",
+    tag: "10x Disiplin · AI Ses",
+    motto: "Disiplinli bekleyen kazanır; acele eden masada kalır.",
+    color: "text-violet-300 border-violet-500/45 bg-violet-950/45",
+    accentText: "text-violet-300",
+  },
+  {
+    id: "tefeci",
+    name: "Tefeci Reis",
+    tag: "Senet Patronu · AI Ses",
+    motto: "Yeraltı kahvehanesine hoş geldin reis, senetler masada hazır.",
+    color: "text-orange-300 border-orange-500/45 bg-orange-950/45",
+    accentText: "text-orange-300",
+  },
 ];
 
 export const HeroGate: React.FC<HeroGateProps> = ({
@@ -54,11 +98,16 @@ export const HeroGate: React.FC<HeroGateProps> = ({
   // Efe BANNER: Mandatory hard confirmation gate before entering the simulation
   const [riskAccepted, setRiskAccepted] = useState(false);
   const [speakingId, setSpeakingId] = useState<TraderVoiceId | null>(null);
+  const [featuredId, setFeaturedId] = useState<TraderVoiceId>("tefeci");
   const [entering, setEntering] = useState(false);
   const [parallax, setParallax] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
   useEffect(() => {
-    return voiceBus.subscribe((s) => setSpeakingId(s.speaking ? s.speaker : null));
+    return voiceBus.subscribe((s) => {
+      const sp = s.speaking ? s.speaker : null;
+      setSpeakingId(sp);
+      if (sp) setFeaturedId(sp);
+    });
   }, []);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -68,6 +117,7 @@ export const HeroGate: React.FC<HeroGateProps> = ({
     setParallax({ x: nx * -16, y: ny * -10 });
   };
 
+  // TODO-004: 420ms cinematic door-dive entry into the underground terminal
   const handleEnterDive = () => {
     if (!riskAccepted || entering) return;
     stopSpeaking();
@@ -79,11 +129,12 @@ export const HeroGate: React.FC<HeroGateProps> = ({
     setEntering(true);
     window.setTimeout(() => {
       onEnter();
-    }, 340);
+    }, 420);
   };
 
   const handleAuditionClick = (id: TraderVoiceId) => {
     hapticShort();
+    setFeaturedId(id);
     if (speakingId === id) {
       stopSpeaking();
     } else {
@@ -91,18 +142,22 @@ export const HeroGate: React.FC<HeroGateProps> = ({
     }
   };
 
+  const featuredTrader =
+    PREVIEW_TRADERS.find((t) => t.id === featuredId) ?? PREVIEW_TRADERS[5];
+  const featuredSpeaking = speakingId === featuredTrader.id;
+
   return (
     <div
       onPointerMove={handlePointerMove}
-      className={`relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#050608] px-4 py-8 text-center transition-all duration-300 ${
-        entering ? "scale-[1.06] opacity-0" : "scale-100 opacity-100"
+      className={`relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#050608] px-4 py-8 text-center transition-all duration-[420ms] ease-out ${
+        entering ? "scale-[1.12] opacity-0 brightness-125" : "scale-100 opacity-100"
       }`}
     >
-      {/* FAZ A1 + A2: Full-Bleed Bespoke Istanbul Underground Kahvehane Backdrop with GPU Parallax */}
+      {/* TODO-004 Plane 1 (Far 0.65x): Full-Bleed Istanbul Underground Kahvehane Backdrop */}
       <picture
-        className="pointer-events-none absolute -inset-4 transition-transform duration-200 ease-out will-change-transform"
+        className="pointer-events-none absolute -inset-6 transition-transform duration-200 ease-out will-change-transform"
         style={{
-          transform: `translate3d(${parallax.x.toFixed(1)}px, ${parallax.y.toFixed(1)}px, 0) scale(1.04)`,
+          transform: `translate3d(${(parallax.x * 0.65).toFixed(1)}px, ${(parallax.y * 0.65).toFixed(1)}px, 0) scale(1.05)`,
         }}
       >
         <source media="(max-width: 767px)" srcSet="/scenes/hero-kahvehane-bg-mobile.webp" />
@@ -111,16 +166,45 @@ export const HeroGate: React.FC<HeroGateProps> = ({
           alt=""
           loading="eager"
           decoding="async"
-          className="h-full w-full object-cover opacity-55"
+          className="h-full w-full object-cover opacity-58"
         />
       </picture>
 
-      {/* Atmospheric vignette + dark readability veil */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(5,6,8,0.45)_0%,rgba(5,6,8,0.88)_65%,rgba(5,6,8,0.98)_100%)]" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-[#050608]/95" />
+      {/* TODO-004 Plane 2 (Mid 1.05x): Atmospheric Streetlamp & Neon Rain Haze Orbs */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-6 transition-transform duration-200 ease-out will-change-transform"
+        style={{
+          transform: `translate3d(${(parallax.x * 1.05).toFixed(1)}px, ${(parallax.y * 1.05).toFixed(1)}px, 0)`,
+        }}
+      >
+        <div className="absolute top-[8%] left-[12%] h-72 w-72 rounded-full bg-amber-500/18 blur-[90px]" />
+        <div className="absolute top-[16%] right-[10%] h-80 w-80 rounded-full bg-red-600/16 blur-[100px]" />
+        <div className="absolute bottom-[10%] left-[42%] h-64 w-64 rounded-full bg-cyan-500/10 blur-[95px]" />
+      </div>
 
-      {/* Lightweight pooled amber lantern motes & tea steam (unmounts cleanly on entry) */}
-      <HeroAmbientCanvas />
+      {/* Atmospheric vignette + dark readability veil */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(5,6,8,0.38)_0%,rgba(5,6,8,0.84)_64%,rgba(5,6,8,0.97)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/50 via-black/42 to-[#050608]/95" />
+
+      {/* TODO-004 Plane 3 (Near 1.35x): Subtle Foreground Rain + Lantern Motes + Tea Steam */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-4 transition-transform duration-200 ease-out will-change-transform"
+        style={{
+          transform: `translate3d(${(parallax.x * 1.35).toFixed(1)}px, ${(parallax.y * 1.35).toFixed(1)}px, 0)`,
+        }}
+      >
+        <HeroAmbientCanvas rain />
+      </div>
+
+      {/* Golden door-dive light bloom flash on terminal entry */}
+      {entering && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-50 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.45)_0%,rgba(220,38,38,0.22)_45%,transparent_80%)] transition-opacity duration-300"
+        />
+      )}
 
       <m.div
         initial={{ opacity: 0, y: 16 }}
@@ -205,14 +289,68 @@ export const HeroGate: React.FC<HeroGateProps> = ({
           </p>
         </div>
 
-        {/* Interactive 6-Character AI Voice Showcase */}
-        <div className="space-y-2">
+        {/* TODO-004: Selected Character Live 3-Frame Lip-Sync Spotlight Stage */}
+        <div className="mx-auto max-w-2xl space-y-2.5">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-500/45 bg-gradient-to-r from-black/80 via-[#160d07]/85 to-black/80 p-3.5 text-left shadow-2xl backdrop-blur-md sm:flex-row">
+            <div className="relative shrink-0">
+              <CharacterAvatar
+                traderId={featuredTrader.id}
+                alt={featuredTrader.name}
+                sizeClass="h-16 w-16 sm:h-20 sm:w-20"
+                roundedClass="rounded-2xl"
+                className="shadow-[0_0_24px_rgba(245,158,11,0.3)]"
+              />
+            </div>
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <span className="font-display text-sm font-black tracking-wider text-white uppercase sm:text-base">
+                  {featuredTrader.name}
+                </span>
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${featuredTrader.color}`}
+                >
+                  {featuredTrader.tag}
+                </span>
+                {featuredSpeaking && (
+                  <span className="rounded bg-amber-500/25 px-1.5 py-0.5 font-mono text-[9px] font-black text-amber-200 uppercase">
+                    LIP-SYNC CANLI
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-200 italic">
+                &ldquo;{featuredTrader.motto}&rdquo;
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleAuditionClick(featuredTrader.id)}
+              className={`inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 font-mono text-[11px] font-black uppercase transition active:scale-95 ${
+                featuredSpeaking
+                  ? "border-amber-300 bg-amber-500/25 text-amber-100"
+                  : "border-amber-500/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+              }`}
+            >
+              {featuredSpeaking ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  Durdur
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Sesi Dinle
+                </>
+              )}
+            </button>
+          </div>
+
           <div className="font-mono text-[10px] font-bold tracking-widest text-amber-300/90 uppercase">
-            Karakterin üstüne tıkla — Türkçe AI sesini anında dinle
+            Karakterin üstüne tıkla — Sahneye al &amp; Türkçe AI sesini anında dinle
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {PREVIEW_TRADERS.map((t) => {
               const playing = speakingId === t.id;
+              const selected = featuredId === t.id;
               return (
                 <button
                   key={t.id}
@@ -220,7 +358,9 @@ export const HeroGate: React.FC<HeroGateProps> = ({
                   onClick={() => handleAuditionClick(t.id)}
                   className={`group flex min-h-[54px] cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-[11px] shadow-lg backdrop-blur-md transition hover:-translate-y-0.5 active:scale-[0.98] ${
                     playing
-                      ? "border-amber-300 bg-amber-950/70 ring-1 ring-amber-400/60"
+                      ? "border-amber-300 bg-amber-950/75 ring-1 ring-amber-400/70"
+                      : selected
+                      ? `${t.color} ring-1 ring-white/30`
                       : t.color
                   }`}
                 >

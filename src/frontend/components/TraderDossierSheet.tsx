@@ -1,0 +1,494 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  BadgePlus,
+  Banknote,
+  Crosshair,
+  FileText,
+  Flame,
+  Gauge,
+  Play,
+  ShieldAlert,
+  Skull,
+  Square,
+  TrendingDown,
+  TrendingUp,
+  Volume2,
+  Zap,
+} from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { DebtRow, PositionRow, TraderRow } from "../utils/supabase";
+import {
+  previewCharacterVoice,
+  stopSpeaking,
+  TraderVoiceId,
+} from "../utils/tts";
+import {
+  isTraderInFearVisualState,
+  resolveTraderExpression,
+} from "../utils/avatars";
+import { voiceBus } from "../utils/voiceBus";
+import { hapticMedium, hapticShort } from "../utils/haptics";
+import { ReplaySymbol } from "../utils/candleReplay";
+
+interface TraderDossierSheetProps {
+  open: boolean;
+  trader: TraderRow | null;
+  debts: DebtRow[];
+  positions: PositionRow[];
+  livePrices: Record<string, number>;
+  openPnl: number;
+  onClose: () => void;
+  onOpenLoanFor: (traderId: TraderVoiceId) => void;
+  onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
+  onTriggerTradeFor: (traderId: TraderVoiceId, nickname: string) => void;
+  onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
+  onInspectTrade?: (symbol: ReplaySymbol, timeSec: number) => void;
+}
+
+const TRADER_DNA: Record<
+  string,
+  {
+    accentClass: string;
+    badgeClass: string;
+    strategy: string;
+    humanFlaw: string;
+    signatureLine: string;
+  }
+> = {
+  selo: {
+    accentClass: "border-rose-500/45",
+    badgeClass: "border-rose-500/45 bg-rose-500/15 text-rose-200",
+    strategy: "Yüksek kaldıraçlı momentum avcısı (75x). Ani trend kırılımlarında agresif girer.",
+    humanFlaw: "FOMO & Tilt İntikamı — Üst üste zarar sonrası kaldıracı artırıp stop koymayı reddeder.",
+    signatureLine: "Stop koyan korkaktır reis, ya köşk ya likidasyon çukuru!",
+  },
+  mehmet: {
+    accentClass: "border-amber-500/45",
+    badgeClass: "border-amber-500/45 bg-amber-500/15 text-amber-200",
+    strategy: "Likidasyon iğnesi & fitil tersine sıçrama uzmanı (50x).",
+    humanFlaw: "Düşen Bıçak Tuzağı — Keskin düşüşlerde erken tepki long'u deneyip ikinci fitilde sıkışabilir.",
+    signatureLine: "İğne fitili nerede patlarsa ben orada pusudayım.",
+  },
+  nuri: {
+    accentClass: "border-cyan-500/45",
+    badgeClass: "border-cyan-500/45 bg-cyan-500/15 text-cyan-200",
+    strategy: "Gerçek Funding Rate & kalabalık karşıtı pozisyonlama (25x).",
+    humanFlaw: "Erken Kontraryen Sıkışması — Trend devam ederken aşırı fonlamaya karşı çok erken ters pozisyon açar.",
+    signatureLine: "Kalabalık aynı tarafa dolduysa fonlama onları kurutur.",
+  },
+  kemal: {
+    accentClass: "border-emerald-500/45",
+    badgeClass: "border-emerald-500/45 bg-emerald-500/15 text-emerald-200",
+    strategy: "Binance depth20 Emir Defteri (OBI) & duvar kırılımı okuyucusu (20x).",
+    humanFlaw: "Spoof Duvar Yanılgısı — Sahte alım/satım duvarları aniden çekildiğinde ters rüzgâr yiyebilir.",
+    signatureLine: "Tahta yalan söylemez, hacim nereye akarsa ben oradayım.",
+  },
+  sevil: {
+    accentClass: "border-violet-500/45",
+    badgeClass: "border-violet-500/45 bg-violet-500/15 text-violet-200",
+    strategy: "Disiplinli Bollinger ortalamaya dönüş & dar risk yönetimi (10x).",
+    humanFlaw: "Nadir Aşırı Güven — Uzun galibiyet serisinde pozisyon büyüklüğünü bir tık esnetebilir.",
+    signatureLine: "Disiplinli bekleyen kazanır; masada panik yapan öder.",
+  },
+};
+
+/**
+ * TODO-007: Interactive Character Dossier Sheet.
+ * 128px live 3-frame lip-sync portrait, instant Turkish AI voice preview,
+ * strategy DNA / human-flaw breakdown, live & recent positions, and 1-click Patron levers.
+ */
+export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
+  open,
+  trader,
+  debts,
+  positions,
+  livePrices,
+  openPnl,
+  onClose,
+  onOpenLoanFor,
+  onSendEnforcerTo,
+  onTriggerTradeFor,
+  onCollectFromTrader,
+  onInspectTrade,
+}) => {
+  const [speakingId, setSpeakingId] = useState<TraderVoiceId | null>(null);
+
+  useEffect(() => {
+    return voiceBus.subscribe((st) =>
+      setSpeakingId(st.speaking ? st.speaker : null)
+    );
+  }, []);
+
+  const traderDebts = useMemo(() => {
+    if (!trader) return [];
+    return debts.filter(
+      (d) =>
+        d.trader_id === trader.id &&
+        (d.status === "aktif" || d.status === "gecikti")
+    );
+  }, [debts, trader]);
+
+  const activeDebtAmount = useMemo(
+    () =>
+      traderDebts.reduce(
+        (sum, d) => sum + Math.max(0, d.principal - d.total_repaid),
+        0
+      ),
+    [traderDebts]
+  );
+
+  const openPositions = useMemo(() => {
+    if (!trader) return [];
+    return positions.filter(
+      (p) => p.trader_id === trader.id && p.status === "open"
+    );
+  }, [positions, trader]);
+
+  const recentClosed = useMemo(() => {
+    if (!trader) return [];
+    return positions
+      .filter((p) => p.trader_id === trader.id && p.status !== "open")
+      .sort((a, b) => (b.closed_at_ms ?? b.opened_at_ms) - (a.closed_at_ms ?? a.opened_at_ms))
+      .slice(0, 5);
+  }, [positions, trader]);
+
+  if (!trader) {
+    return (
+      <BottomSheet
+        open={false}
+        title="Karakter Dosyası"
+        onClose={onClose}
+      >
+        <div />
+      </BottomSheet>
+    );
+  }
+
+  const dna = TRADER_DNA[trader.id] ?? TRADER_DNA.selo;
+  const isSpeaking = speakingId === trader.id;
+  const isFearVisual = isTraderInFearVisualState(trader);
+  const expression = resolveTraderExpression({ trader, openPnl });
+  const totalTrades = trader.win_count + trader.loss_count;
+  const winRate =
+    totalTrades > 0 ? Math.round((trader.win_count / totalTrades) * 100) : 0;
+  const primaryDebt = traderDebts[0];
+  const canCollect =
+    Boolean(primaryDebt) && trader.balance >= 20 && activeDebtAmount > 1;
+
+  const handleVoiceToggle = () => {
+    hapticShort();
+    if (isSpeaking) {
+      stopSpeaking();
+    } else {
+      previewCharacterVoice(trader.id);
+    }
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      title={`${trader.nickname} — İstihbarat Dosyası`}
+      subtitle={`${trader.archetype} · Maks ${trader.max_leverage}x Kaldıraç`}
+      icon={<FileText className="h-5 w-5 text-amber-400" />}
+      accentClass={dna.accentClass}
+      maxWidthClass="sm:max-w-2xl"
+      onClose={onClose}
+    >
+      <div className="space-y-4">
+        {/* Hero Portrait + Voice Audition + Status */}
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-zinc-800/90 bg-gradient-to-br from-[#140e0a] via-zinc-950 to-black p-4 sm:flex-row sm:items-start">
+          <div className="relative shrink-0">
+            <CharacterAvatar
+              traderId={trader.id}
+              alt={trader.nickname}
+              expression={expression}
+              fear={isFearVisual}
+              sizeClass="h-28 w-28 sm:h-32 sm:w-32"
+              roundedClass="rounded-2xl"
+              showExpressionBadge
+              className="shadow-[0_0_28px_rgba(245,158,11,0.22)]"
+            />
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+              <span
+                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-black uppercase ${dna.badgeClass}`}
+              >
+                {trader.archetype}
+              </span>
+              <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-200 uppercase">
+                RUH HALİ: {trader.mood}
+              </span>
+              {trader.fear_trades_remaining > 0 && (
+                <span className="rounded border border-yellow-400/70 bg-yellow-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-yellow-200 uppercase">
+                  KORKU MODU ({trader.fear_trades_remaining} İŞLEM 1/2x)
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs leading-relaxed text-amber-100/90 italic">
+              &ldquo;{dna.signatureLine}&rdquo;
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:justify-start">
+              <button
+                type="button"
+                onClick={handleVoiceToggle}
+                className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border px-3.5 font-mono text-[11px] font-black uppercase transition active:scale-95 ${
+                  isSpeaking
+                    ? "border-amber-300 bg-amber-500/25 text-amber-100"
+                    : "border-amber-500/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                }`}
+              >
+                {isSpeaking ? (
+                  <>
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                    Sesi Durdur (Lip-Sync Aktif)
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <Volume2 className="h-3.5 w-3.5" />
+                    AI Sesini Dinle
+                  </>
+                )}
+              </button>
+              <span className="font-mono text-[10px] text-zinc-400">
+                Son Sinyal: <strong className="text-zinc-200">{trader.last_signal || "Beklemede"}</strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 4 Telemetry Metrics */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="rounded-xl border border-zinc-800 bg-black/60 p-3 font-mono">
+            <div className="text-[9px] text-zinc-500 uppercase">Serbest Bakiye</div>
+            <div className="mt-0.5 text-base font-black text-white">
+              <AnimatedNumber value={trader.balance} prefix="$" decimals={0} />
+            </div>
+            <div
+              className={`mt-0.5 text-[10px] font-bold ${
+                openPnl >= 0 ? "text-emerald-400" : "text-rose-400"
+              }`}
+            >
+              Açık: {openPnl >= 0 ? "+" : ""}${openPnl.toFixed(1)}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-black/60 p-3 font-mono">
+            <div className="text-[9px] text-zinc-500 uppercase">Win Rate &amp; Liq</div>
+            <div className="mt-0.5 text-base font-black text-emerald-300">%{winRate}</div>
+            <div className="mt-0.5 text-[10px] text-zinc-400">
+              {trader.win_count}W / {trader.loss_count}L ·{" "}
+              <span className="text-red-400">{trader.liquidation_count} Liq</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-black/60 p-3 font-mono">
+            <div className="text-[9px] text-zinc-500 uppercase">Aktif Senet Borcu</div>
+            <div className="mt-0.5 text-base font-black text-amber-400">
+              ${Math.round(activeDebtAmount).toLocaleString("en-US")}
+            </div>
+            <div className="mt-0.5 text-[10px] text-zinc-400">
+              {traderDebts.length} aktif senet
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-black/60 p-3 font-mono">
+            <div className="text-[9px] text-zinc-500 uppercase">Realized PnL</div>
+            <div
+              className={`mt-0.5 text-base font-black ${
+                trader.realized_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
+              }`}
+            >
+              {trader.realized_pnl >= 0 ? "+" : ""}${trader.realized_pnl.toFixed(0)}
+            </div>
+            <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-zinc-400">
+              <Gauge className="h-3 w-3 text-amber-400" />
+              Maks {trader.max_leverage}x
+            </div>
+          </div>
+        </div>
+
+        {/* Strategy DNA & Human Flaw */}
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/45 p-3">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] font-black text-cyan-300 uppercase">
+              <Crosshair className="h-3.5 w-3.5" />
+              Strateji DNA
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+              {dna.strategy}
+            </p>
+          </div>
+          <div className="rounded-xl border border-red-900/50 bg-red-950/20 p-3">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] font-black text-rose-300 uppercase">
+              <Flame className="h-3.5 w-3.5" />
+              İnsan Kusuru (Psikolojik Zafiyet)
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+              {dna.humanFlaw}
+            </p>
+          </div>
+        </div>
+
+        {/* Live Open Positions */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between font-mono text-[10px] font-black text-zinc-400 uppercase">
+            <span>Açık Pozisyonlar ({openPositions.length})</span>
+            <span>Gerçek Binance Mark Fiyatı</span>
+          </div>
+          {openPositions.length === 0 ? (
+            <div className="rounded-xl border border-zinc-800/80 bg-black/40 px-3 py-2.5 font-mono text-xs text-zinc-500">
+              Şu an açık pozisyonu yok — Çay Ocağında yeni sinyal bekliyor.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {openPositions.map((pos) => {
+                const mark = livePrices[pos.symbol] || pos.entry_price;
+                const delta =
+                  pos.side === "LONG"
+                    ? (mark - pos.entry_price) * pos.qty
+                    : (pos.entry_price - mark) * pos.qty;
+                const dec = pos.symbol === "SOLUSDT" ? 3 : 2;
+                return (
+                  <div
+                    key={pos.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/60 px-3 py-2 font-mono text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      {pos.side === "LONG" ? (
+                        <TrendingUp className="h-4 w-4 text-emerald-400" />
+                      ) : (
+                        <TrendingDown className="h-4 w-4 text-rose-400" />
+                      )}
+                      <span className="font-black text-white">
+                        {pos.symbol.replace("USDT", "")} {pos.side} {pos.leverage}x
+                      </span>
+                      <span className="text-[10px] text-zinc-400">
+                        Giriş ${pos.entry_price.toFixed(dec)} · Liq ${pos.liquidation_price.toFixed(dec)}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-black tabular-nums ${
+                        delta >= 0 ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {delta >= 0 ? "+" : ""}${delta.toFixed(2)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Closed Trades */}
+        {recentClosed.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] font-black text-zinc-400 uppercase">
+              Son {recentClosed.length} Kapanan İşlem
+            </div>
+            <div className="space-y-1">
+              {recentClosed.map((pos) => {
+                const isLiq = pos.status === "liquidated";
+                const sym = (["BTCUSDT", "ETHUSDT", "SOLUSDT"].includes(pos.symbol)
+                  ? pos.symbol
+                  : "BTCUSDT") as ReplaySymbol;
+                return (
+                  <div
+                    key={pos.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-2.5 py-1.5 font-mono text-[11px]"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      {isLiq && <Skull className="h-3.5 w-3.5 shrink-0 text-red-400" />}
+                      <span className="font-bold text-zinc-200">
+                        {pos.symbol.replace("USDT", "")} {pos.side} {pos.leverage}x
+                      </span>
+                      <span className="truncate text-[10px] text-zinc-500">
+                        {pos.reason_entry || pos.log_reason}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-black tabular-nums ${
+                          pos.pnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {pos.pnl >= 0 ? "+" : ""}${pos.pnl.toFixed(1)}
+                      </span>
+                      {onInspectTrade && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticShort();
+                            onClose();
+                            onInspectTrade(sym, Math.floor(pos.opened_at_ms / 1000));
+                          }}
+                          className="cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 hover:bg-sky-500/20"
+                        >
+                          Grafik
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 1-Click Patron Action Dock */}
+        <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3 sm:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => {
+              hapticShort();
+              onClose();
+              onOpenLoanFor(trader.id);
+            }}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-3 text-xs font-black text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+          >
+            <BadgePlus className="h-4 w-4" /> Borç Ver
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              hapticMedium();
+              onSendEnforcerTo(trader.id, trader.nickname);
+            }}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-fuchsia-500/45 bg-fuchsia-500/15 px-3 text-xs font-black text-fuchsia-200 transition hover:bg-fuchsia-500/25 active:scale-95"
+          >
+            <ShieldAlert className="h-4 w-4" /> Çırak Sal
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              hapticShort();
+              onTriggerTradeFor(trader.id, trader.nickname);
+            }}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-500/45 bg-red-500/15 px-3 text-xs font-black text-red-200 transition hover:bg-red-500/25 active:scale-95"
+          >
+            <Zap className="h-4 w-4" /> Kışkırt
+          </button>
+          <button
+            type="button"
+            disabled={!canCollect}
+            onClick={() => {
+              if (!primaryDebt || !canCollect) return;
+              hapticMedium();
+              onCollectFromTrader(trader, primaryDebt);
+            }}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-3 text-xs font-black text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Banknote className="h-4 w-4" /> Tahsil Et
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+};

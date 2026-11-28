@@ -229,6 +229,7 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
 
 export interface PatronReportCardInput {
   nickname: string;
+  avatarSrc?: string;
   career: PatronCareerState;
   tefeciProfit: number;
   fitilPoints: number;
@@ -256,11 +257,13 @@ export async function exportPatronReportCardPng(
   const ctx = canvas.getContext("2d");
   if (!ctx) return false;
 
-  const [deskImg, bossImg, sealImg] = await Promise.all([
+  const [deskImg, playerImg, fallbackBossImg, sealImg] = await Promise.all([
     loadImg("/scenes/senet-desk-texture.webp"),
+    loadImg(input.avatarSrc || "/avatars/tefeci_collect.webp"),
     loadImg("/avatars/tefeci_collect.webp"),
     loadImg("/ui/senet-wax-seal.webp"),
   ]);
+  const bossImg = playerImg ?? fallbackBossImg;
 
   // 1. Background texture + mahogany noir vignette
   ctx.fillStyle = "#06070a";

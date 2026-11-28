@@ -36,6 +36,7 @@ import { LivePnL, OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
 import { DebtLedger, LedgerEntry } from "./components/DebtLedger";
 import { LoanModal } from "./components/LoanModal";
+import { TraderDossierSheet } from "./components/TraderDossierSheet";
 import { TerminalSkeleton } from "./components/TerminalSkeleton";
 import { PatronCareerPanel } from "./components/PatronCareerPanel";
 import { PlayerSeatDesk } from "./components/PlayerSeatDesk";
@@ -51,8 +52,10 @@ import {
   checkPlayerLiquidations,
   closePlayerPosition,
   computePlayerSeatTotals,
+  getPlayerAvatarSrc,
   loadPlayerSeat,
   openPlayerPosition,
+  PlayerAvatarId,
   PlayerSeatState,
   savePlayerSeat,
   SeatSide,
@@ -1197,15 +1200,42 @@ export default function App() {
     [playerSeat, livePrices]
   );
 
+  const [dossierTraderId, setDossierTraderId] = useState<TraderVoiceId | null>(null);
+
+  const dossierTrader = useMemo(
+    () => (dossierTraderId ? traders.find((t) => t.id === dossierTraderId) ?? null : null),
+    [dossierTraderId, traders]
+  );
+
   const playerSeatSummary = useMemo(
     () => ({
       seated: playerSeat.seated,
       nickname: playerSeat.nickname,
+      avatarId: playerSeat.avatarId,
       totalEquity: playerSeatTotals.totalEquity,
       openPnl: playerSeatTotals.openPnl,
       openCount: playerSeat.positions.length,
     }),
-    [playerSeat.seated, playerSeat.nickname, playerSeat.positions.length, playerSeatTotals]
+    [
+      playerSeat.seated,
+      playerSeat.nickname,
+      playerSeat.avatarId,
+      playerSeat.positions.length,
+      playerSeatTotals,
+    ]
+  );
+
+  const handleChangePlayerAvatar = useCallback(
+    (avatarId: PlayerAvatarId) => {
+      const next: PlayerSeatState = {
+        ...playerSeat,
+        avatarId,
+      };
+      savePlayerSeat(next);
+      setPlayerSeat(next);
+      playClick();
+    },
+    [playerSeat]
   );
 
   const handleSitAtTable = useCallback(
@@ -1517,6 +1547,10 @@ export default function App() {
       }}
       onTriggerTradeFor={(tid, nickname) => handleTriggerPulse(tid, nickname)}
       onCollectFromTrader={handleCollectFromTrader}
+      onOpenDossier={(tid) => {
+        playClick();
+        setDossierTraderId(tid);
+      }}
     />
   );
 
@@ -2102,6 +2136,10 @@ export default function App() {
               onlineCount={onlineCount}
               reactions={roomReactions}
               onSendReaction={handleSendRoomReaction}
+              onOpenDossier={(tid) => {
+                playClick();
+                setDossierTraderId(tid);
+              }}
             />
             <YeraltiKahvehaneMap
               traders={traders}
@@ -2112,6 +2150,10 @@ export default function App() {
               binanceConnected={binanceConnected}
               openPnlByTrader={openPnlByTrader}
               recentLiqTraders={flashingTraderIds}
+              onOpenDossier={(tid) => {
+                playClick();
+                setDossierTraderId(tid);
+              }}
             />
             <PlayerSeatDesk
               seat={playerSeat}
@@ -2120,6 +2162,7 @@ export default function App() {
               traders={traders}
               openPnlByTrader={openPnlByTrader}
               onSitToggle={handleSitAtTable}
+              onChangeAvatar={handleChangePlayerAvatar}
               onOpenTrade={handleOpenPlayerTrade}
               onClosePosition={handleClosePlayerPosition}
               onResetBalance={handleResetPlayerSeat}
@@ -2214,6 +2257,7 @@ export default function App() {
             <PatronCareerPanel
               career={patronCareer}
               nickname={playerSeat.nickname}
+              avatarSrc={getPlayerAvatarSrc(playerSeat.avatarId)}
               tefeciProfit={tefeciProfit}
               fitilPoints={fitilStats.points}
               fitilWins={fitilStats.wins}
@@ -2358,6 +2402,38 @@ export default function App() {
           onExportMarkdown={handleExportLedgerMd}
         />
       </BottomSheet>
+
+      {/* TODO-007: Interactive Trader Character Dossier Sheet */}
+      <TraderDossierSheet
+        open={Boolean(dossierTrader)}
+        trader={dossierTrader}
+        debts={debtRows}
+        positions={positionRows}
+        livePrices={livePrices}
+        openPnl={dossierTrader ? openPnlByTrader[dossierTrader.id] ?? 0 : 0}
+        onClose={() => setDossierTraderId(null)}
+        onOpenLoanFor={(tid) => {
+          playClick();
+          setLoanModalTrader(tid);
+          setLoanModalOpen(true);
+        }}
+        onSendEnforcerTo={(tid, nickname) => {
+          playEnforcerKnock();
+          triggerKahvehaneFx("enforcer", tid);
+          recordPatronAction("send_enforcer", 1);
+          speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
+            priority: 0,
+            eventKind: "enforcer",
+          });
+          pushCommand("SEND_ENFORCER", tid, `Çırak ${nickname}'in kapısına gönderildi!`, {
+            trader_id: tid,
+          });
+          addToast("Çırak Gönderildi", `${nickname} korku moduna geçiyor!`, "gold");
+        }}
+        onTriggerTradeFor={(tid, nickname) => handleTriggerPulse(tid, nickname)}
+        onCollectFromTrader={handleCollectFromTrader}
+        onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
+      />
 
       {/* Bottom-Sheet Loan Modal (Hayri) */}
       <LoanModal
