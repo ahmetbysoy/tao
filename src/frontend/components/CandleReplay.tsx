@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Calendar,
   ChevronLeft,
   ChevronRight,
   FastForward,
@@ -24,24 +25,53 @@ import {
   fetchHistoricalCandles,
   openReplayPosition,
 } from "../utils/candleReplay";
-import { EventRow, MarketFundingRow } from "../utils/supabase";
+import { EventRow, MarketFundingRow, PositionRow } from "../utils/supabase";
+import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { ChartLegend } from "./ChartPrimitives";
 
 const SYMBOLS: ReplaySymbol[] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
 const INTERVALS: ReplayInterval[] = ["1m", "5m", "15m", "1h"];
 const SPEEDS = [1, 2, 4, 8] as const;
 const LEVERAGES = [5, 10, 25, 50] as const;
 
+type DayReplayPreset = "live" | "today24h" | "yesterday24h" | "twoDaysAgo24h";
+
+const DAY_PRESETS: Array<{ key: DayReplayPreset; label: string }> = [
+  { key: "live", label: "Son Mumlar" },
+  { key: "today24h", label: "Bugün (24s)" },
+  { key: "yesterday24h", label: "Dün (Tam Gün)" },
+  { key: "twoDaysAgo24h", label: "2 Gün Önce (24s)" },
+];
+
 interface CandleReplayProps {
   events?: EventRow[];
   fundingSnapshots?: MarketFundingRow[];
+  positions?: PositionRow[];
+  liveLiquidations?: LiveLiquidationItem[];
 }
 
 interface SyncedReplayEvent {
   candleIdx: number;
   event: EventRow;
+}
+
+interface SyncedTradeMarker {
+  candleIdx: number;
+  position: PositionRow;
+  kind: "OPEN" | "CLOSE" | "LIQ";
+}
+
+interface SyncedLiqMarker {
+  candleIdx: number;
+  item: LiveLiquidationItem;
+}
+
+interface ReplayOiPoint {
+  tsMs: number;
+  oiUsd: number;
 }
 
 function formatTs(tsMs: number): string {
@@ -60,13 +90,17 @@ function formatTs(tsMs: number): string {
  * - Before vs After Event Forensics Comparison Card (-5 candles vs Current vs +5 candles)
  * - Interactive Virtual "Ne Olurdu?" Position Simulator using real evaluateReplayCandle
  */
-export const CandleReplay: React.FC<CandleReplayProps> = ({
+const CandleReplayInner: React.FC<CandleReplayProps> = ({
   events = [],
   fundingSnapshots = [],
+  positions = [],
+  liveLiquidations = [],
 }) => {
   const [symbol, setSymbol] = useState<ReplaySymbol>("BTCUSDT");
   const [interval, setIntervalOpt] = useState<ReplayInterval>("1m");
+  const [dayPreset, setDayPreset] = useState<DayReplayPreset>("live");
   const [candles, setCandles] = useState<HistoricalCandle[]>([]);
+  const [oiSeries, setOiSeries] = useState<ReplayOiPoint[]>([]);
   const [source, setSource] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,13 +119,35 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
 
   const timerRef = useRef<number | null>(null);
 
-  const loadCandles = async (sym: ReplaySymbol, iv: ReplayInterval) => {
+  const loadCandles = async (
+    sym: ReplaySymbol,
+    iv: ReplayInterval,
+    preset: DayReplayPreset = dayPreset
+  ) => {
     setLoading(true);
     setPlaying(false);
     setError(null);
     setPosition(null);
     try {
-      const res = await fetchHistoricalCandles(sym, iv, 120);
+      let res;
+      if (preset === "live") {
+        res = await fetchHistoricalCandles(sym, iv, 120);
+      } else {
+        // Full 24h Trading Day reconstruction: 96 x 15m candles
+        const now = new Date();
+        const utcStartToday = Date.UTC(
+          now.getUTCFullYear(),
+          now.getUTCMonth(),
+          now.getUTCDate()
+        );
+        const dayOffset =
+          preset === "today24h" ? 0 : preset === "yesterday24h" ? 1 : 2;
+        const endTimeMs =
+          preset === "today24h"
+            ? Date.now()
+            : utcStartToday - (dayOffset - 1) * 86_400_000 - 1;
+        res = await fetchHistoricalCandles(sym, "15m", 96, endTimeMs);
+      }
       setCandles(res.candles);
       setSource(res.source);
       setCursor(Math.min(35, Math.max(0, res.candles.length - 1)));
@@ -101,11 +157,36 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
     } finally {
       setLoading(false);
     }
+
+    // Fetch real historical OI series (OKX / Binance) for Replay OI telemetry
+    try {
+      const ccy = sym.replace("USDT", "");
+      const oiRes = await fetch(
+        `https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=${ccy}&period=5m`,
+        { cache: "no-store" }
+      );
+      if (oiRes.ok) {
+        const json = await oiRes.json();
+        if (Array.isArray(json?.data)) {
+          const parsed = json.data
+            .map((r: string[]) => ({
+              tsMs: Number(r[0]),
+              oiUsd: Number(r[1]),
+            }))
+            .filter((p: ReplayOiPoint) => Number.isFinite(p.tsMs) && p.oiUsd > 0)
+            .sort((a: ReplayOiPoint, b: ReplayOiPoint) => a.tsMs - b.tsMs);
+          setOiSeries(parsed);
+        }
+      }
+    } catch {
+      // Optional OI enrichment gracefully skipped
+    }
   };
 
   useEffect(() => {
-    loadCandles(symbol, interval);
-  }, [symbol, interval]);
+    loadCandles(symbol, interval, dayPreset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol, interval, dayPreset]);
 
   // Map real historical Supabase events onto the loaded candle time range
   const syncedEvents = useMemo<SyncedReplayEvent[]>(() => {
@@ -129,6 +210,98 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
     }
     return matched.sort((a, b) => a.candleIdx - b.candleIdx);
   }, [candles, events]);
+
+  // FAZ 5: Synced Trader Trades (OPEN / CLOSE / LIQ) mapped onto loaded replay candles
+  const syncedTrades = useMemo<SyncedTradeMarker[]>(() => {
+    if (candles.length === 0 || positions.length === 0) return [];
+    const firstMs = candles[0].ts;
+    const lastMs = candles[candles.length - 1].ts + 3_600_000;
+    const out: SyncedTradeMarker[] = [];
+
+    const findIdx = (tsMs: number) => {
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < candles.length; i++) {
+        const diff = Math.abs(candles[i].ts - tsMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    };
+
+    for (const p of positions) {
+      if (p.symbol !== symbol) continue;
+      const openTs = Number(p.opened_at_ms ?? 0);
+      if (openTs >= firstMs && openTs <= lastMs) {
+        out.push({ candleIdx: findIdx(openTs), position: p, kind: "OPEN" });
+      }
+      const closeTs = Number(p.closed_at_ms ?? 0);
+      if (p.status !== "open" && closeTs >= firstMs && closeTs <= lastMs) {
+        out.push({
+          candleIdx: findIdx(closeTs),
+          position: p,
+          kind: p.status === "liquidated" ? "LIQ" : "CLOSE",
+        });
+      }
+    }
+    return out.sort((a, b) => a.candleIdx - b.candleIdx);
+  }, [candles, positions, symbol]);
+
+  // FAZ 5: Synced Real Binance Liquidations mapped onto loaded replay candles
+  const syncedLiqs = useMemo<SyncedLiqMarker[]>(() => {
+    if (candles.length === 0 || liveLiquidations.length === 0) return [];
+    const firstMs = candles[0].ts;
+    const lastMs = candles[candles.length - 1].ts + 3_600_000;
+    const out: SyncedLiqMarker[] = [];
+    for (const item of liveLiquidations) {
+      if (item.symbol !== symbol) continue;
+      if (item.timestampMs < firstMs || item.timestampMs > lastMs) continue;
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < candles.length; i++) {
+        const diff = Math.abs(candles[i].ts - item.timestampMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      out.push({ candleIdx: bestIdx, item });
+    }
+    return out;
+  }, [candles, liveLiquidations, symbol]);
+
+  // FAZ 5: Full-Day 24h Trading Session Summary
+  const daySummary = useMemo(() => {
+    if (candles.length < 2) return null;
+    const first = candles[0];
+    const last = candles[candles.length - 1];
+    const high = Math.max(...candles.map((c) => c.high));
+    const low = Math.min(...candles.map((c) => c.low));
+    const vol = candles.reduce((s, c) => s + c.volume, 0);
+    const chgPct = first.open > 0 ? ((last.close - first.open) / first.open) * 100 : 0;
+    return {
+      startStr: new Date(first.ts).toLocaleString("tr-TR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      endStr: new Date(last.ts).toLocaleString("tr-TR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      open: first.open,
+      close: last.close,
+      high,
+      low,
+      vol,
+      chgPct,
+    };
+  }, [candles]);
 
   // Playback timer
   useEffect(() => {
@@ -229,6 +402,23 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
   }, [candles, cursor, currentCandle, syncedEvents]);
 
   const activeFunding = fundingSnapshots.find((f) => f.symbol === symbol);
+
+  // Nearest real OI point synced to replay cursor timestamp
+  const cursorOi = useMemo(() => {
+    if (!currentCandle || oiSeries.length === 0) return null;
+    let best = oiSeries[0];
+    let bestDiff = Math.abs(oiSeries[0].tsMs - currentCandle.ts);
+    for (let i = 1; i < oiSeries.length; i++) {
+      const d = Math.abs(oiSeries[i].tsMs - currentCandle.ts);
+      if (d < bestDiff) {
+        best = oiSeries[i];
+        bestDiff = d;
+      }
+    }
+    const baseOi = oiSeries[0].oiUsd || 1;
+    const deltaPct = ((best.oiUsd - baseOi) / baseOi) * 100;
+    return { oiUsd: best.oiUsd, deltaPct };
+  }, [currentCandle, oiSeries]);
 
   const openOutcome =
     position && currentCandle ? evaluateReplayCandle(position, currentCandle) : null;
@@ -334,10 +524,11 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
               type="button"
               onClick={() => {
                 hapticShort();
+                setDayPreset("live");
                 setIntervalOpt(iv);
               }}
               className={`min-h-[34px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-bold transition ${
-                interval === iv
+                dayPreset === "live" && interval === iv
                   ? "border-amber-400/70 bg-amber-500/20 text-amber-200"
                   : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
               }`}
@@ -346,6 +537,62 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* FAZ 5: Full Trading Day (24h) Reconstruction Selector + Session Summary */}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-2.5 py-2 font-mono text-[10px] tabular-nums">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 font-bold text-zinc-300 uppercase">
+            <Calendar className="h-3.5 w-3.5 text-sky-400" />
+            Gün Yeniden Oluşturma:
+          </span>
+          {DAY_PRESETS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => {
+                hapticShort();
+                setDayPreset(p.key);
+              }}
+              className={`min-h-[28px] cursor-pointer rounded-md border px-2 font-bold transition ${
+                dayPreset === p.key
+                  ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200"
+                  : "border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        {daySummary && (
+          <div className="flex flex-wrap items-center gap-3 text-zinc-400">
+            <span>
+              {daySummary.startStr} → {daySummary.endStr}
+            </span>
+            <span className={daySummary.chgPct >= 0 ? "font-bold text-emerald-400" : "font-bold text-rose-400"}>
+              Dönem {daySummary.chgPct >= 0 ? "+" : ""}
+              {daySummary.chgPct.toFixed(2)}%
+            </span>
+            <span>
+              H:${daySummary.high.toFixed(decimals)} / L:${daySummary.low.toFixed(decimals)}
+            </span>
+            <span className="text-sky-300">
+              {syncedTrades.length} İşlem · {syncedLiqs.length} Liq
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Legend */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <ChartLegend
+          items={[
+            { label: "Simülasyon Olayı", color: "#f59e0b" },
+            { label: "Trader İşlemi", color: "#a78bfa" },
+            { label: "Binance Likidasyon", color: "#ef4444" },
+          ]}
+        />
       </div>
 
       {/* Candle Chart SVG with Synced Event Markers */}
@@ -406,6 +653,8 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
               const bodyTop = Math.min(yOpen, yClose);
               const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
               const hasSyncedEvent = syncedEvents.some((se) => se.candleIdx === globalIdx);
+              const hasSyncedTrade = syncedTrades.some((st) => st.candleIdx === globalIdx);
+              const hasSyncedLiq = syncedLiqs.some((sl) => sl.candleIdx === globalIdx);
 
               return (
                 <g key={c.ts}>
@@ -422,6 +671,12 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
                       />
                       <circle cx={x} cy={14} r={3.5} fill="#f59e0b" />
                     </>
+                  )}
+                  {hasSyncedTrade && (
+                    <circle cx={x} cy={24} r={3.2} fill="#a78bfa" />
+                  )}
+                  {hasSyncedLiq && (
+                    <circle cx={x} cy={chartH - 14} r={3.4} fill="#ef4444" />
                   )}
                   <line x1={x} y1={yHigh} x2={x} y2={yLow} stroke={color} strokeWidth={1.2} />
                   <rect
@@ -582,12 +837,20 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
               <GitCompare className="h-3.5 w-3.5 text-sky-400" />
               Olay Öncesi / Anı / Sonrası Forensics (-5 Mum → An → +5 Mum)
             </span>
-            {activeFunding && (
-              <span className="text-zinc-400">
-                Funding {(Number(activeFunding.funding_rate) * 10_000).toFixed(2)} bps · OBI{" "}
-                {Number(activeFunding.imbalance).toFixed(2)}
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-3 text-zinc-400">
+              {activeFunding && (
+                <span>
+                  Funding {(Number(activeFunding.funding_rate) * 10_000).toFixed(2)} bps · OBI{" "}
+                  {Number(activeFunding.imbalance).toFixed(2)}
+                </span>
+              )}
+              {cursorOi && (
+                <span className="text-sky-300">
+                  OI {formatCompactUsd(cursorOi.oiUsd)} ({cursorOi.deltaPct >= 0 ? "+" : ""}
+                  {cursorOi.deltaPct.toFixed(2)}%)
+                </span>
+              )}
+            </div>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded border border-zinc-800 bg-black/60 p-2">
@@ -771,3 +1034,5 @@ export const CandleReplay: React.FC<CandleReplayProps> = ({
     </section>
   );
 };
+
+export const CandleReplay = React.memo(CandleReplayInner);

@@ -262,3 +262,41 @@ def analyze_trade_decisions(positions: Sequence[dict]) -> List[dict]:
             }
         )
     return sorted(result, key=lambda x: -x["count"])
+
+
+def compute_liquidation_cluster_timeline(
+    items: Sequence[dict],
+    slices: int = 8,
+) -> List[dict]:
+    """Chronological liquidation cluster evolution mirror of MarketLiquidationMap."""
+    if not items or slices < 1:
+        return []
+    min_ts = min(int(it["timestamp_ms"]) for it in items)
+    max_ts = max(int(it["timestamp_ms"]) for it in items)
+    span = max(8_000, max_ts - min_ts)
+    step = span / slices
+    timeline = [
+        {
+            "start_ms": min_ts + i * step,
+            "end_ms": min_ts + (i + 1) * step,
+            "long_usd": 0.0,
+            "short_usd": 0.0,
+            "count": 0,
+            "peak_price": 0.0,
+        }
+        for i in range(slices)
+    ]
+    max_per_slice = [0.0] * slices
+    for it in items:
+        idx = min(slices - 1, max(0, int((int(it["timestamp_ms"]) - min_ts) / step)))
+        notional = float(it.get("notional_usdt", 0.0))
+        if it.get("liquidated_side") == "LONG":
+            timeline[idx]["long_usd"] += notional
+        else:
+            timeline[idx]["short_usd"] += notional
+        timeline[idx]["count"] += 1
+        if notional >= max_per_slice[idx]:
+            max_per_slice[idx] = notional
+            timeline[idx]["peak_price"] = float(it.get("price", 0.0))
+    return timeline
+

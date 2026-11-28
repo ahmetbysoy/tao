@@ -4,6 +4,7 @@ import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { ReplaySymbol } from "../utils/candleReplay";
 import { bucketMarketLiquidations } from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { ChartLegend, ChartStatePanel, UnifiedChartTooltip } from "./ChartPrimitives";
 import { hapticShort } from "../utils/haptics";
 
 interface MarketLiquidationMapProps {
@@ -30,12 +31,13 @@ const MarketLiquidationMapInner: React.FC<MarketLiquidationMapProps> = ({
 }) => {
   const [scope, setScope] = useState<"symbol" | "ALL">("symbol");
   const [windowKey, setWindowKey] = useState<TimeWindowKey>("all");
+  const [hoverSliceIdx, setHoverSliceIdx] = useState<number | null>(null);
 
   const nowMs = Date.now();
   const markPrice = livePrices[symbol] ?? 0;
   const decimals = symbol === "SOLUSDT" ? 3 : 2;
 
-  const { buckets, totalLongUsd, totalShortUsd, matchedCount } = useMemo(() => {
+  const { buckets, totalLongUsd, totalShortUsd, matchedCount, clusterTimeline } = useMemo(() => {
     const cutoff =
       windowKey === "all" ? 0 : nowMs - Number(windowKey) * 1000;
     const timeFiltered = items.filter((it) => it.timestampMs >= cutoff);
@@ -62,11 +64,57 @@ const MarketLiquidationMapInner: React.FC<MarketLiquidationMapProps> = ({
           })
         : [];
 
+    // FAZ 2.2: Chronological Liquidation Cluster Evolution (8 time slices)
+    const sliceCount = 8;
+    const timeline: Array<{
+      startMs: number;
+      endMs: number;
+      longUsd: number;
+      shortUsd: number;
+      count: number;
+      peakPrice: number;
+    }> = [];
+    if (scoped.length > 0) {
+      let minTs = scoped[0].timestampMs;
+      let maxTs = scoped[0].timestampMs;
+      for (const it of scoped) {
+        if (it.timestampMs < minTs) minTs = it.timestampMs;
+        if (it.timestampMs > maxTs) maxTs = it.timestampMs;
+      }
+      const span = Math.max(8_000, maxTs - minTs);
+      const step = span / sliceCount;
+      for (let i = 0; i < sliceCount; i++) {
+        timeline.push({
+          startMs: minTs + i * step,
+          endMs: minTs + (i + 1) * step,
+          longUsd: 0,
+          shortUsd: 0,
+          count: 0,
+          peakPrice: 0,
+        });
+      }
+      const maxPerSlice = new Array<number>(sliceCount).fill(0);
+      for (const it of scoped) {
+        const idx = Math.min(
+          sliceCount - 1,
+          Math.max(0, Math.floor((it.timestampMs - minTs) / step))
+        );
+        if (it.liquidatedSide === "LONG") timeline[idx].longUsd += it.notionalUsdt;
+        else timeline[idx].shortUsd += it.notionalUsdt;
+        timeline[idx].count += 1;
+        if (it.notionalUsdt >= maxPerSlice[idx]) {
+          maxPerSlice[idx] = it.notionalUsdt;
+          timeline[idx].peakPrice = it.price;
+        }
+      }
+    }
+
     return {
       buckets: bucketed,
       totalLongUsd: longSum,
       totalShortUsd: shortSum,
       matchedCount: scoped.length,
+      clusterTimeline: timeline,
     };
   }, [items, symbol, scope, windowKey, markPrice, nowMs]);
 
@@ -318,6 +366,111 @@ const MarketLiquidationMapInner: React.FC<MarketLiquidationMapProps> = ({
               </div>
             );
           })
+        )}
+      </div>
+
+      {/* FAZ 2.2: Chronological Liquidation Cluster Evolution Strip */}
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-2.5">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-bold text-zinc-300 uppercase">
+            Zaman İçinde Likidasyon Kümesi Evrimi
+          </span>
+          <ChartLegend
+            items={[
+              { label: "Long Liq", color: "#f43f5e" },
+              { label: "Short Liq", color: "#10b981" },
+            ]}
+          />
+        </div>
+        {clusterTimeline.length === 0 ? (
+          <ChartStatePanel
+            variant={binanceConnected ? "empty" : "disconnected"}
+            heightClass="min-h-[64px]"
+            title={
+              binanceConnected
+                ? "Zaman evrimi için canlı likidasyon kümeleri birikiyor"
+                : "Binance !forceOrder@arr akışı kopuk"
+            }
+          />
+        ) : (
+          <div className="relative">
+            {hoverSliceIdx !== null && clusterTimeline[hoverSliceIdx] && (
+              <div className="mb-2">
+                <UnifiedChartTooltip
+                  title={`${new Date(clusterTimeline[hoverSliceIdx].startMs).toLocaleTimeString("tr-TR")} – ${new Date(clusterTimeline[hoverSliceIdx].endMs).toLocaleTimeString("tr-TR")}`}
+                  provenance="GERÇEK PİYASA"
+                  rows={[
+                    {
+                      label: "Long Likidasyon",
+                      value: formatCompactUsd(clusterTimeline[hoverSliceIdx].longUsd),
+                      color: "#fb7185",
+                    },
+                    {
+                      label: "Short Likidasyon",
+                      value: formatCompactUsd(clusterTimeline[hoverSliceIdx].shortUsd),
+                      color: "#34d399",
+                    },
+                    {
+                      label: "Olay / Zirve Fiyat",
+                      value: `${clusterTimeline[hoverSliceIdx].count} olay · $${clusterTimeline[hoverSliceIdx].peakPrice.toFixed(decimals)}`,
+                    },
+                  ]}
+                />
+              </div>
+            )}
+            <div
+              className="grid h-14 grid-cols-8 items-end gap-1"
+              onMouseLeave={() => setHoverSliceIdx(null)}
+            >
+              {(() => {
+                const maxTot = Math.max(
+                  1,
+                  ...clusterTimeline.map((s) => s.longUsd + s.shortUsd)
+                );
+                return clusterTimeline.map((s, idx) => {
+                  const tot = s.longUsd + s.shortUsd;
+                  const hPct = tot > 0 ? Math.max(12, (tot / maxTot) * 100) : 4;
+                  const longPct = tot > 0 ? (s.longUsd / tot) * 100 : 50;
+                  return (
+                    <button
+                      key={s.startMs}
+                      type="button"
+                      onMouseEnter={() => setHoverSliceIdx(idx)}
+                      onClick={() => {
+                        hapticShort();
+                        onFocusTimestamp?.(Math.floor(s.endMs / 1000));
+                      }}
+                      className="flex h-full cursor-pointer flex-col items-center justify-end gap-0.5 rounded bg-zinc-900/50 p-0.5 transition hover:bg-zinc-800/70"
+                    >
+                      <div
+                        className="flex w-full flex-col justify-end overflow-hidden rounded-sm"
+                        style={{ height: `${hPct}%` }}
+                      >
+                        {s.shortUsd > 0 && (
+                          <div
+                            className="w-full bg-emerald-500/85"
+                            style={{ height: `${100 - longPct}%` }}
+                          />
+                        )}
+                        {s.longUsd > 0 && (
+                          <div
+                            className="w-full bg-rose-500/85"
+                            style={{ height: `${longPct}%` }}
+                          />
+                        )}
+                      </div>
+                      <span className="font-mono text-[8px] text-zinc-500 tabular-nums">
+                        {new Date(s.endMs).toLocaleTimeString("tr-TR", {
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })}
+                      </span>
+                    </button>
+                  );
+                });
+              })()}
+            </div>
+          </div>
         )}
       </div>
 

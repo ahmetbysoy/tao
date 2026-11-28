@@ -11,6 +11,7 @@ import {
   filterEconomicTimelineEvents,
 } from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { ChartLegend, UnifiedChartTooltip } from "./ChartPrimitives";
 import { hapticShort } from "../utils/haptics";
 
 interface EconomicSimulationSuiteProps {
@@ -21,6 +22,7 @@ interface EconomicSimulationSuiteProps {
   openPnlByTrader: Record<string, number>;
   tefeciProfit: number;
   onFocusTimestamp?: (timeSec: number) => void;
+  crosshairTimeSec?: number | null;
 }
 
 const FLOW_COLORS: Record<string, string> = {
@@ -44,6 +46,7 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
   openPnlByTrader,
   tefeciProfit,
   onFocusTimestamp,
+  crosshairTimeSec = null,
 }) => {
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [hoverSnapIdx, setHoverSnapIdx] = useState<number | null>(null);
@@ -104,11 +107,17 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
       ts: s.ts_ms,
       tefeci: Number(s.tefeci_profit ?? 0),
       debt: Number(s.total_debt_owed ?? 0),
+      equity: Number(s.total_trader_equity ?? 0),
     }));
+    const liveTotalEq = traders.reduce(
+      (s, t) => s + Number(t.balance ?? 0) + (openPnlByTrader[t.id] ?? 0),
+      0
+    );
     pts.push({
       ts: Date.now(),
       tefeci: tefeciProfit,
       debt: flowSummary.totalOutstanding,
+      equity: liveTotalEq,
     });
     if (pts.length === 1) {
       pts.unshift({ ...pts[0], ts: pts[0].ts - 5000 });
@@ -118,7 +127,7 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
       ...pts.map((p) => Math.max(p.tefeci, p.debt))
     );
     return { pts, maxVal };
-  }, [orderedSnapshots, tefeciProfit, flowSummary.totalOutstanding]);
+  }, [orderedSnapshots, tefeciProfit, flowSummary.totalOutstanding, traders, openPnlByTrader]);
 
   // Per-trader compound interest evolution summary
   const debtEvolutionRows = useMemo(() => {
@@ -370,73 +379,156 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
             <TrendingUp className="h-3.5 w-3.5 text-amber-400" />
             Tefeci Kasası Büyümesi vs Toplam Borç Evrimi
           </span>
-          {(() => {
-            const activePt =
-              hoverSnapIdx !== null && vaultSeries.pts[hoverSnapIdx]
-                ? vaultSeries.pts[hoverSnapIdx]
-                : vaultSeries.pts[vaultSeries.pts.length - 1];
-            return (
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-amber-300">
-                  ● Tefeci Kârı: <strong>${activePt.tefeci.toFixed(1)}</strong>
-                </span>
-                <span className="text-rose-300">
-                  ● Açık Borç: <strong>${activePt.debt.toFixed(1)}</strong>
-                </span>
-                <span className="text-zinc-500">
-                  {new Date(activePt.ts).toLocaleTimeString("tr-TR")}
-                </span>
-              </div>
-            );
-          })()}
+          <ChartLegend
+            items={[
+              { label: "Tefeci Kârı", color: "#f59e0b" },
+              { label: "Açık Borç", color: "#fb7185" },
+            ]}
+          />
         </div>
 
-        <svg
-          viewBox="0 0 680 120"
-          className="h-[120px] w-full select-none"
-          onMouseLeave={() => setHoverSnapIdx(null)}
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            setHoverSnapIdx(Math.round(frac * (vaultSeries.pts.length - 1)));
-          }}
-        >
-          {[0.25, 0.5, 0.75].map((f) => (
-            <line
-              key={f}
-              x1={8}
-              y1={12 + f * 96}
-              x2={672}
-              y2={12 + f * 96}
-              stroke="#18181b"
-              strokeDasharray="3 4"
-            />
-          ))}
-          {(() => {
-            const { pts, maxVal } = vaultSeries;
-            const toX = (i: number) => 8 + (i / Math.max(1, pts.length - 1)) * 664;
-            const toY = (v: number) => 108 - (v / maxVal) * 94;
-            const tefeciPath = pts
-              .map((p, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(p.tefeci).toFixed(1)}`)
-              .join(" ");
-            const debtPath = pts
-              .map((p, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(p.debt).toFixed(1)}`)
-              .join(" ");
-            const idx = hoverSnapIdx ?? pts.length - 1;
-            const hx = toX(idx);
-            return (
-              <>
+        {(() => {
+          const { pts, maxVal } = vaultSeries;
+          let syncedIdx: number | null = hoverSnapIdx;
+          if (syncedIdx === null && crosshairTimeSec !== null && pts.length > 1) {
+            const targetMs = crosshairTimeSec * 1000;
+            let bIdx = 0;
+            let bDiff = Math.abs(pts[0].ts - targetMs);
+            for (let i = 1; i < pts.length; i++) {
+              const d = Math.abs(pts[i].ts - targetMs);
+              if (d < bDiff) {
+                bDiff = d;
+                bIdx = i;
+              }
+            }
+            if (bDiff <= 60 * 60_000) syncedIdx = bIdx;
+          }
+          const activeIdx = syncedIdx ?? pts.length - 1;
+          const activePt = pts[activeIdx];
+          const toX = (i: number) => 8 + (i / Math.max(1, pts.length - 1)) * 664;
+          const toY = (v: number) => 108 - (v / maxVal) * 94;
+          const tefeciPath = pts
+            .map((p, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(p.tefeci).toFixed(1)}`)
+            .join(" ");
+          const debtPath = pts
+            .map((p, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(p.debt).toFixed(1)}`)
+            .join(" ");
+          const hx = toX(activeIdx);
+
+          return (
+            <div className="space-y-1.5">
+              {syncedIdx !== null && activePt && (
+                <UnifiedChartTooltip
+                  title={new Date(activePt.ts).toLocaleString("tr-TR")}
+                  provenance="SİMÜLASYON"
+                  rows={[
+                    { label: "Tefeci Kârı", value: `$${activePt.tefeci.toFixed(1)}`, color: "#fbbf24" },
+                    { label: "Toplam Açık Borç", value: `$${activePt.debt.toFixed(1)}`, color: "#fb7185" },
+                    { label: "Toplam Trader Özkaynağı", value: `$${activePt.equity.toFixed(0)}`, color: "#34d399" },
+                  ]}
+                />
+              )}
+              <svg
+                viewBox="0 0 680 120"
+                className="h-[120px] w-full select-none"
+                onMouseLeave={() => setHoverSnapIdx(null)}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  setHoverSnapIdx(Math.round(frac * (pts.length - 1)));
+                }}
+              >
+                {[0.25, 0.5, 0.75].map((f) => (
+                  <line
+                    key={f}
+                    x1={8}
+                    y1={12 + f * 96}
+                    x2={672}
+                    y2={12 + f * 96}
+                    stroke="#18181b"
+                    strokeDasharray="3 4"
+                  />
+                ))}
                 <path d={debtPath} fill="none" stroke="#fb7185" strokeWidth="2" />
                 <path d={tefeciPath} fill="none" stroke="#f59e0b" strokeWidth="2.2" />
-                {hoverSnapIdx !== null && (
-                  <line x1={hx} y1={10} x2={hx} y2={110} stroke="#475569" strokeDasharray="2 3" />
+                {syncedIdx !== null && (
+                  <line x1={hx} y1={10} x2={hx} y2={110} stroke="#94a3b8" strokeDasharray="2 3" />
                 )}
-                <circle cx={hx} cy={toY(pts[idx].tefeci)} r="3.5" fill="#f59e0b" />
-                <circle cx={hx} cy={toY(pts[idx].debt)} r="3.5" fill="#fb7185" />
-              </>
-            );
-          })()}
-        </svg>
+                <circle cx={hx} cy={toY(activePt.tefeci)} r="3.5" fill="#f59e0b" />
+                <circle cx={hx} cy={toY(activePt.debt)} r="3.5" fill="#fb7185" />
+              </svg>
+            </div>
+          );
+        })()}
+      </div>
+
+      {/* FAZ 4.2: Inter-Trader Economic Share & Relative Capital Shifts */}
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-3 font-mono text-[11px] tabular-nums">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <span className="font-bold text-zinc-300 uppercase">
+            Trader&apos;lar Arası Ekonomik Hareketler · Göreli Sermaye Payı &amp; Net Kayan Değer
+          </span>
+          <span className="text-zinc-500">Başlangıç $1,000 referansına göre sermaye transferi</span>
+        </div>
+        {(() => {
+          const rows = traders.map((t) => {
+            const eq = Math.max(0, Number(t.balance) + (openPnlByTrader[t.id] ?? 0));
+            const debtOwed = debts
+              .filter((d) => d.trader_id === t.id && (d.status === "aktif" || d.status === "gecikti"))
+              .reduce((s, d) => s + Number(d.principal ?? 0), 0);
+            const netWorth = eq - debtOwed;
+            const deltaFromStart = netWorth - 1000;
+            return { id: t.id, nickname: t.nickname, eq, debtOwed, netWorth, deltaFromStart };
+          });
+          const totalEq = Math.max(1, rows.reduce((s, r) => s + r.eq, 0));
+          const sorted = [...rows].sort((a, b) => b.netWorth - a.netWorth);
+          return (
+            <div className="space-y-2">
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-zinc-900">
+                {sorted.map((r) => (
+                  <div
+                    key={r.id}
+                    title={`${r.nickname}: %${((r.eq / totalEq) * 100).toFixed(1)} pay`}
+                    style={{
+                      width: `${Math.max(3, (r.eq / totalEq) * 100)}%`,
+                      backgroundColor: FLOW_COLORS[r.id] ?? "#94a3b8",
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-5">
+                {sorted.map((r) => (
+                  <div
+                    key={r.id}
+                    className="rounded border border-zinc-800/80 bg-black/50 px-2 py-1.5 text-[10px]"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="truncate font-bold"
+                        style={{ color: FLOW_COLORS[r.id] ?? "#e4e4e7" }}
+                      >
+                        {r.nickname.split(" ")[0]}
+                      </span>
+                      <span className="text-zinc-400">
+                        %{((r.eq / totalEq) * 100).toFixed(0)}
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-0.5 font-black ${
+                        r.deltaFromStart >= 0 ? "text-emerald-400" : "text-rose-400"
+                      }`}
+                    >
+                      {r.deltaFromStart >= 0 ? "+" : ""}${r.deltaFromStart.toFixed(0)} net
+                    </div>
+                    <div className="text-[9px] text-zinc-500">
+                      Net Değer ${r.netWorth.toFixed(0)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Debt Evolution & Compounding Table */}

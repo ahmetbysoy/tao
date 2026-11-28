@@ -49,9 +49,9 @@ export const DarkPatternAlerts: React.FC<DarkPatternAlertsProps> = ({
   return (
     <section className="space-y-2.5">
       {whalePanicActive && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-red-500 bg-gradient-to-r from-red-950 via-red-900/70 to-amber-950/80 px-4 py-3 shadow-[0_0_40px_rgba(220,38,38,0.65)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/80 bg-gradient-to-r from-red-950/90 via-zinc-950 to-amber-950/60 px-4 py-3 shadow-lg">
           <div className="flex items-center gap-2.5">
-            <Skull className="h-5 w-5 shrink-0 animate-bounce text-red-400" />
+            <Skull className="h-5 w-5 shrink-0 text-red-400" />
             <div>
               <div className="font-display text-xs font-black tracking-[0.2em] text-red-300 uppercase">
                 BALİNA PATLADI // FOMO PANİK MODU AKTİF
@@ -62,7 +62,7 @@ export const DarkPatternAlerts: React.FC<DarkPatternAlertsProps> = ({
               </div>
             </div>
           </div>
-          <span className="rounded bg-red-600 px-2.5 py-1 font-mono text-[10px] font-black text-white uppercase animate-pulse">
+          <span className="rounded bg-red-600 px-2.5 py-1 font-mono text-[10px] font-black text-white uppercase">
             $1M+ LİKİDASYON
           </span>
         </div>
@@ -70,7 +70,7 @@ export const DarkPatternAlerts: React.FC<DarkPatternAlertsProps> = ({
 
       <div className="flex items-center justify-between">
         <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-red-400 uppercase">
-          <AlertTriangle className="h-4 w-4 animate-pulse text-red-500" />
+          <AlertTriangle className="h-4 w-4 text-red-500" />
           Aktif Senetler &amp; Acil Tahsilat Masası ({urgent.length})
         </h2>
         <span className="font-mono text-[11px] text-zinc-500">
@@ -104,7 +104,7 @@ export const DarkPatternAlerts: React.FC<DarkPatternAlertsProps> = ({
                     <span
                       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-black uppercase ${
                         overdue
-                          ? "bg-red-600 text-white animate-pulse"
+                          ? "bg-red-600 text-white"
                           : isCritical
                           ? "bg-amber-500/20 text-amber-300"
                           : "bg-zinc-800 text-zinc-300"

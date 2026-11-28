@@ -306,7 +306,7 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
           {canCollect && (
             <div className="mt-2 flex items-center justify-between rounded-md border border-emerald-500/20 bg-emerald-950/20 px-2 py-1 font-mono text-[10px] text-emerald-300/90">
               <span className="inline-flex items-center gap-1">
-                <ChevronRight className="h-3 w-3 animate-pulse" />
+                <ChevronRight className="h-3 w-3" />
                 Sağa kaydır: TAHSİL ET
               </span>
               <span className="font-bold">~${estCollect.toFixed(0)}</span>
@@ -319,7 +319,7 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
               <div className="hazard-tape-banner h-1.5 w-full" />
               <div className="flex items-center justify-between bg-amber-950/55 px-2 py-1 text-[10px] font-black text-yellow-200">
                 <span className="inline-flex items-center gap-1">
-                  <ShieldAlert className="h-3 w-3 animate-pulse text-yellow-400" />
+                  <ShieldAlert className="h-3 w-3 text-yellow-400" />
                   ÇIRAK KAPIDA · KORKU MODU
                 </span>
                 <span className="font-mono">

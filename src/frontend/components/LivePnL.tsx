@@ -250,9 +250,9 @@ export const LivePnL: React.FC<LivePnLProps> = ({
                       Likidasyon Riski
                     </span>
                     <span
-                      className={`font-bold ${
+                      className={`font-bold tabular-nums ${
                         liqDangerPct >= 65
-                          ? "text-red-400 animate-pulse"
+                          ? "text-red-400"
                           : liqDangerPct >= 30
                           ? "text-amber-400"
                           : "text-emerald-400"

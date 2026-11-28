@@ -191,12 +191,11 @@ const TraderRacetrackGaugeInner: React.FC<TraderRacetrackGaugeProps> = ({
                   className="absolute inset-y-0 left-0 w-[18%] bg-gradient-to-r from-red-950/55 to-transparent"
                 />
 
-                {/* Neon Thruster Trail */}
+                {/* Clean Data Progress Bar (FAZ 6 reduced neon) */}
                 <div
-                  className={`h-full rounded-full bg-gradient-to-r ${lane.bar} opacity-85 transition-all duration-500 ease-out`}
+                  className={`h-full rounded-full bg-gradient-to-r ${lane.bar} opacity-90 transition-all duration-300 ease-out`}
                   style={{
                     width: `${r.progressPct}%`,
-                    boxShadow: `0 0 18px ${lane.glow}`,
                   }}
                 />
 

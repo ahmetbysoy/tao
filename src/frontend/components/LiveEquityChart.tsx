@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { LineChart, Sparkles } from "lucide-react";
 import { EquitySnapshotRow } from "../utils/supabase";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { UnifiedChartTooltip } from "./ChartPrimitives";
 
 type ChartMetric = "trader_equity" | "unrealized_pnl" | "tefeci_profit" | "debt_owed";
 
@@ -13,6 +14,7 @@ interface LiveEquityChartProps {
     total_trader_equity: number;
     total_unrealized_pnl: number;
   };
+  crosshairTimeSec?: number | null;
 }
 
 const METRIC_META: Record<
@@ -52,6 +54,7 @@ const METRIC_META: Record<
 const LiveEquityChartInner: React.FC<LiveEquityChartProps> = ({
   snapshots,
   livePoint,
+  crosshairTimeSec = null,
 }) => {
   const [metric, setMetric] = useState<ChartMetric>("trader_equity");
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -117,10 +120,31 @@ const LiveEquityChartInner: React.FC<LiveEquityChartProps> = ({
       : null;
 
   const meta = METRIC_META[metric];
+
+  // FAZ 7: Sync crosshair timestamp from main candlestick chart if not locally hovering
+  let resolvedHoverIdx: number | null = hoverIndex;
+  if (resolvedHoverIdx === null && crosshairTimeSec !== null && series.length > 1) {
+    const targetMs = crosshairTimeSec * 1000;
+    let bestIdx = 0;
+    let bestDiff = Math.abs(series[0].ts - targetMs);
+    for (let i = 1; i < series.length; i++) {
+      const d = Math.abs(series[i].ts - targetMs);
+      if (d < bestDiff) {
+        bestDiff = d;
+        bestIdx = i;
+      }
+    }
+    if (bestDiff <= 60 * 60_000) resolvedHoverIdx = bestIdx;
+  }
+
   const activeCoord =
-    hoverIndex !== null && coords[hoverIndex]
-      ? coords[hoverIndex]
+    resolvedHoverIdx !== null && coords[resolvedHoverIdx]
+      ? coords[resolvedHoverIdx]
       : coords[coords.length - 1];
+  const activeSeriesRow =
+    resolvedHoverIdx !== null && series[resolvedHoverIdx]
+      ? series[resolvedHoverIdx]
+      : null;
   const firstVal = values[0] ?? 0;
   const lastVal = values[values.length - 1] ?? 0;
   const diff = lastVal - firstVal;
@@ -183,11 +207,38 @@ const LiveEquityChartInner: React.FC<LiveEquityChartProps> = ({
         </div>
       </div>
 
-      {/* Responsive interactive SVG chart */}
+      {/* Unified Institutional Tooltip when hovering or crosshair-synced */}
+      {activeSeriesRow && (
+        <div className="mb-2">
+          <UnifiedChartTooltip
+            title={new Date(activeSeriesRow.ts).toLocaleTimeString("tr-TR")}
+            provenance="SİMÜLASYON"
+            rows={[
+              {
+                label: "Mahalle Özsermayesi",
+                value: `$${activeSeriesRow.trader_equity.toFixed(1)}`,
+                color: "#34d399",
+              },
+              {
+                label: "Canlı PnL",
+                value: `${activeSeriesRow.unrealized_pnl >= 0 ? "+" : ""}$${activeSeriesRow.unrealized_pnl.toFixed(1)}`,
+                color: "#22d3ee",
+              },
+              {
+                label: "Tefeci Kârı / Borç",
+                value: `+$${activeSeriesRow.tefeci_profit.toFixed(1)} / $${activeSeriesRow.debt_owed.toFixed(0)}`,
+                color: "#fbbf24",
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {/* Responsive interactive SVG chart (desktop mouse + mobile touch scrub) */}
       <div className="relative w-full overflow-hidden rounded-lg border border-zinc-900 bg-[#040507] p-1">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-48 w-full select-none sm:h-52"
+          className="h-48 w-full touch-pan-y select-none sm:h-52"
           onMouseLeave={() => setHoverIndex(null)}
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -196,6 +247,15 @@ const LiveEquityChartInner: React.FC<LiveEquityChartProps> = ({
             const idx = Math.round(ratio * (coords.length - 1));
             setHoverIndex(idx);
           }}
+          onTouchMove={(e) => {
+            const touch = e.touches[0];
+            if (!touch) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relX = ((touch.clientX - rect.left) / rect.width) * width;
+            const ratio = Math.max(0, Math.min(1, (relX - padX) / (width - padX * 2)));
+            setHoverIndex(Math.round(ratio * (coords.length - 1)));
+          }}
+          onTouchEnd={() => setHoverIndex(null)}
         >
           <defs>
             <linearGradient id="grad-emerald" x1="0" y1="0" x2="0" y2="1">
@@ -257,12 +317,12 @@ const LiveEquityChartInner: React.FC<LiveEquityChartProps> = ({
             strokeLinecap="round"
           />
 
-          {/* Hover vertical line */}
-          {hoverIndex !== null && coords[hoverIndex] && (
+          {/* Hover / Crosshair-Synced vertical line */}
+          {resolvedHoverIdx !== null && coords[resolvedHoverIdx] && (
             <line
-              x1={coords[hoverIndex].x}
+              x1={coords[resolvedHoverIdx].x}
               y1={padY}
-              x2={coords[hoverIndex].x}
+              x2={coords[resolvedHoverIdx].x}
               y2={height - padY}
               stroke="rgba(255,255,255,0.22)"
               strokeDasharray="2 3"

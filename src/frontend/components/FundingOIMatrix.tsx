@@ -9,12 +9,14 @@ import {
   computePearsonCorrelation,
 } from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { ChartLegend, ChartStatePanel, UnifiedChartTooltip } from "./ChartPrimitives";
 
 interface FundingOIMatrixProps {
   symbol: ReplaySymbol;
   fundingSnapshots: MarketFundingRow[];
   livePrices: Record<string, number>;
   candles?: HistoricalCandle[];
+  crosshairTimeSec?: number | null;
 }
 
 interface LiveOiEntry {
@@ -58,12 +60,14 @@ const FundingOIMatrixInner: React.FC<FundingOIMatrixProps> = ({
   fundingSnapshots,
   livePrices,
   candles = [],
+  crosshairTimeSec = null,
 }) => {
   const [oiMap, setOiMap] = useState<Record<string, LiveOiEntry>>({});
   const [fundingHistory, setFundingHistory] = useState<FundingHistPoint[]>([]);
   const [oiHistory, setOiHistory] = useState<OiHistPoint[]>([]);
   const [oiStatus, setOiStatus] = useState<"loading" | "live" | "unavailable">("loading");
   const [fetching, setFetching] = useState(false);
+  const [hoverCorrIdx, setHoverCorrIdx] = useState<number | null>(null);
 
   const activeCfg = SYMBOLS.find((s) => s.symbol === symbol) ?? SYMBOLS[0];
 
@@ -444,6 +448,163 @@ const FundingOIMatrixInner: React.FC<FundingOIMatrixProps> = ({
             </svg>
           )}
         </div>
+      </div>
+
+      {/* FAZ 2.4 + FAZ 7: Price vs Open Interest Correlation & Divergence Overlay Chart (Crosshair-Synced) */}
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-2.5">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-bold text-zinc-300 uppercase">
+            Fiyat / Open Interest Korelasyon &amp; Ayrışma Grafiği (Normalize Δ%)
+          </span>
+          <ChartLegend
+            items={[
+              { label: "Fiyat Δ%", color: "#f59e0b" },
+              { label: "Open Interest Δ%", color: "#38bdf8" },
+              { label: `${corrLabel}`, color: "#a78bfa", value: corrValue.toFixed(2) },
+            ]}
+          />
+        </div>
+
+        {(() => {
+          if (oiHistory.length < 3 || candles.length < 3) {
+            return (
+              <ChartStatePanel
+                variant={oiStatus === "loading" ? "loading" : "empty"}
+                heightClass="min-h-[96px]"
+                title="Fiyat / Open Interest hizalama serisi hazırlanıyor"
+                description="Gerçek mumlar ve 5dk Open Interest serisi hizalandığında normalleştirilmiş korelasyon eğrisi görünür."
+              />
+            );
+          }
+
+          const baseOi = oiHistory[0].oiUsd || 1;
+          const aligned = oiHistory.map((pt) => {
+            let best = candles[0];
+            let bestDiff = Math.abs(candles[0].ts - pt.tsMs);
+            for (let i = 1; i < candles.length; i++) {
+              const diff = Math.abs(candles[i].ts - pt.tsMs);
+              if (diff < bestDiff) {
+                best = candles[i];
+                bestDiff = diff;
+              }
+            }
+            return {
+              tsMs: pt.tsMs,
+              oiUsd: pt.oiUsd,
+              price: best.close,
+            };
+          });
+          const basePrice = aligned[0]?.price || 1;
+          const series = aligned.map((a) => ({
+            tsMs: a.tsMs,
+            pricePct: ((a.price - basePrice) / basePrice) * 100,
+            oiPct: ((a.oiUsd - baseOi) / baseOi) * 100,
+            price: a.price,
+            oiUsd: a.oiUsd,
+          }));
+          const maxAbs = Math.max(
+            0.15,
+            ...series.flatMap((s) => [Math.abs(s.pricePct), Math.abs(s.oiPct)])
+          );
+          const toX = (i: number) => 8 + (i / Math.max(1, series.length - 1)) * 644;
+          const toY = (pct: number) => 55 - (pct / maxAbs) * 44;
+
+          const priceLine = series
+            .map((s, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(s.pricePct).toFixed(1)}`)
+            .join(" ");
+          const oiLine = series
+            .map((s, i) => `${i === 0 ? "M" : "L"} ${toX(i).toFixed(1)} ${toY(s.oiPct).toFixed(1)}`)
+            .join(" ");
+
+          // Synchronized index from chart crosshair OR local mouse hover
+          let syncedIdx: number | null = hoverCorrIdx;
+          if (syncedIdx === null && crosshairTimeSec !== null) {
+            const targetMs = crosshairTimeSec * 1000;
+            let bIdx = 0;
+            let bDiff = Math.abs(series[0].tsMs - targetMs);
+            for (let i = 1; i < series.length; i++) {
+              const d = Math.abs(series[i].tsMs - targetMs);
+              if (d < bDiff) {
+                bDiff = d;
+                bIdx = i;
+              }
+            }
+            if (bDiff <= 20 * 60_000) syncedIdx = bIdx;
+          }
+
+          const activePt = syncedIdx !== null ? series[syncedIdx] : null;
+          return (
+            <div className="space-y-1.5">
+              {activePt && (
+                <UnifiedChartTooltip
+                  title={`${new Date(activePt.tsMs).toLocaleTimeString("tr-TR")} · ${activeCfg.label}`}
+                  provenance="GERÇEK PİYASA"
+                  rows={[
+                    {
+                      label: "Fiyat Değişimi",
+                      value: `${activePt.pricePct >= 0 ? "+" : ""}${activePt.pricePct.toFixed(2)}% ($${activePt.price.toFixed(symbol === "SOLUSDT" ? 3 : 2)})`,
+                      color: "#fbbf24",
+                    },
+                    {
+                      label: "Open Interest Değişimi",
+                      value: `${activePt.oiPct >= 0 ? "+" : ""}${activePt.oiPct.toFixed(2)}% (${formatCompactUsd(activePt.oiUsd)})`,
+                      color: "#38bdf8",
+                    },
+                    {
+                      label: "Rejim / Ayrışma",
+                      value: divergence.label,
+                      color: "#c084fc",
+                    },
+                  ]}
+                />
+              )}
+              <svg
+                viewBox="0 0 660 110"
+                className="h-[108px] w-full select-none"
+                onMouseLeave={() => setHoverCorrIdx(null)}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  setHoverCorrIdx(Math.round(frac * (series.length - 1)));
+                }}
+              >
+                <line x1="8" y1="55" x2="652" y2="55" stroke="#27272a" strokeDasharray="3 4" />
+                <path d={priceLine} fill="none" stroke="#f59e0b" strokeWidth="2" />
+                <path d={oiLine} fill="none" stroke="#38bdf8" strokeWidth="2" />
+                {syncedIdx !== null && (
+                  <>
+                    <line
+                      x1={toX(syncedIdx)}
+                      y1="8"
+                      x2={toX(syncedIdx)}
+                      y2="102"
+                      stroke="#94a3b8"
+                      strokeDasharray="2 3"
+                    />
+                    <circle
+                      cx={toX(syncedIdx)}
+                      cy={toY(series[syncedIdx].pricePct)}
+                      r="3.5"
+                      fill="#f59e0b"
+                    />
+                    <circle
+                      cx={toX(syncedIdx)}
+                      cy={toY(series[syncedIdx].oiPct)}
+                      r="3.5"
+                      fill="#38bdf8"
+                    />
+                  </>
+                )}
+                <text x="10" y="14" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                  +{maxAbs.toFixed(2)}%
+                </text>
+                <text x="10" y="104" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                  -{maxAbs.toFixed(2)}%
+                </text>
+              </svg>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 3-Symbol Comparative Long/Short Pressure Matrix */}

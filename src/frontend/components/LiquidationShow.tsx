@@ -156,7 +156,7 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
                   }`}
                 >
                   {isWhale ? (
-                    <Skull className="h-3.5 w-3.5 shrink-0 animate-bounce text-red-400" />
+                    <Skull className="h-3.5 w-3.5 shrink-0 text-red-400" />
                   ) : isImpact ? (
                     <Flame className="h-3.5 w-3.5 shrink-0 text-orange-400" />
                   ) : null}

@@ -138,6 +138,7 @@ export default function App() {
   const [activeCandles, setActiveCandles] = useState<HistoricalCandle[]>([]);
   const [focusedTimeSec, setFocusedTimeSec] = useState<number | null>(null);
   const [crosshairTimeSec, setCrosshairTimeSec] = useState<number | null>(null);
+  const [chartSplitMode, setChartSplitMode] = useState<"65" | "75" | "100">("65");
   const [telemetryOpen, setTelemetryOpen] = useState<boolean>(false);
   const [wsMsgsPerSec, setWsMsgsPerSec] = useState<number>(0);
   const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
@@ -1434,6 +1435,33 @@ export default function App() {
                       İmleç: {new Date(crosshairTimeSec * 1000).toLocaleTimeString("tr-TR")}
                     </span>
                   )}
+                  {/* FAZ 1: Desktop Panel Layout Resizer (65/35 · 75/25 · 100% Odak) */}
+                  <div className="hidden items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-950 p-0.5 font-mono text-[9px] xl:inline-flex">
+                    {(
+                      [
+                        { id: "65", label: "65/35" },
+                        { id: "75", label: "75/25" },
+                        { id: "100", label: "Odak" },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          hapticShort();
+                          setChartSplitMode(m.id);
+                        }}
+                        title="Grafik / Yan Panel oranını yeniden boyutlandır"
+                        className={`min-h-[24px] cursor-pointer rounded px-1.5 font-bold transition ${
+                          chartSplitMode === m.id
+                            ? "bg-sky-500/20 text-sky-200"
+                            : "text-zinc-500 hover:text-zinc-300"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -1501,9 +1529,17 @@ export default function App() {
               )}
             </section>
 
-            {/* ROW 1 — ANALYTICAL CORE: Unified Quant Trading Chart (Left 8) + Separated Real & Sim Liquidation Maps (Right 4) */}
+            {/* ROW 1 — ANALYTICAL CORE: Resizable Unified Quant Chart + Separated Real & Sim Liquidation Maps */}
             <section className="grid gap-4 xl:grid-cols-12">
-              <div className="min-w-0 xl:col-span-8">
+              <div
+                className={`min-w-0 ${
+                  chartSplitMode === "100"
+                    ? "xl:col-span-12"
+                    : chartSplitMode === "75"
+                    ? "xl:col-span-9"
+                    : "xl:col-span-8"
+                }`}
+              >
                 <LiveCandlestickBoard
                   symbol={activeSymbol}
                   interval={activeInterval}
@@ -1520,7 +1556,15 @@ export default function App() {
                   onCandlesLoaded={setActiveCandles}
                 />
               </div>
-              <div className="min-w-0 space-y-4 xl:col-span-4">
+              <div
+                className={`min-w-0 space-y-4 ${
+                  chartSplitMode === "100"
+                    ? "grid gap-4 space-y-0 xl:col-span-12 xl:grid-cols-2"
+                    : chartSplitMode === "75"
+                    ? "xl:col-span-3"
+                    : "xl:col-span-4"
+                }`}
+              >
                 <MarketLiquidationMap
                   symbol={activeSymbol}
                   items={liquidations}
@@ -1552,6 +1596,7 @@ export default function App() {
                   fundingSnapshots={fundingSnapshots}
                   livePrices={livePrices}
                   candles={activeCandles}
+                  crosshairTimeSec={crosshairTimeSec}
                 />
               </div>
             </section>
@@ -1598,6 +1643,7 @@ export default function App() {
                 <LiveEquityChart
                   snapshots={snapshots}
                   livePoint={liveEquityPoint}
+                  crosshairTimeSec={crosshairTimeSec}
                 />
               </div>
               <div className="min-w-0 lg:col-span-4">
@@ -1616,6 +1662,7 @@ export default function App() {
               openPnlByTrader={openPnlByTrader}
               tefeciProfit={tefeciProfit}
               onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
+              crosshairTimeSec={crosshairTimeSec}
             />
 
             <IsometricKahvehaneCanvas
@@ -1823,6 +1870,8 @@ export default function App() {
             <CandleReplay
               events={events}
               fundingSnapshots={fundingSnapshots}
+              positions={positionRows}
+              liveLiquidations={liquidations}
             />
             {darkPatternDesk}
             {liquidationBanner}

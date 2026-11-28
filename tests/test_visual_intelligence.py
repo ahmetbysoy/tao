@@ -12,6 +12,7 @@ from src.backend.quant_analytics import (
     classify_oi_price_divergence,
     compute_bollinger_bands,
     compute_ema,
+    compute_liquidation_cluster_timeline,
     compute_max_drawdown_pct,
     compute_pearson_correlation,
     compute_profit_factor,
@@ -121,3 +122,20 @@ def test_bollinger_bands_and_trade_decision_attribution():
     assert summary["orderbook_flow"]["total_pnl"] == 30.0
     assert summary["tilt_flaw"]["count"] == 1
     assert summary["tilt_flaw"]["total_pnl"] == -85.0
+
+
+def test_liquidation_cluster_timeline_conserves_totals():
+    events = [
+        {"timestamp_ms": 1_000_000, "liquidated_side": "LONG", "notional_usdt": 150_000.0, "price": 62000.0},
+        {"timestamp_ms": 1_001_000, "liquidated_side": "LONG", "notional_usdt": 250_000.0, "price": 61900.0},
+        {"timestamp_ms": 1_016_000, "liquidated_side": "SHORT", "notional_usdt": 180_000.0, "price": 62500.0},
+    ]
+    tl = compute_liquidation_cluster_timeline(events, slices=8)
+    assert len(tl) == 8
+    assert math.isclose(sum(s["long_usd"] for s in tl), 400_000.0)
+    assert math.isclose(sum(s["short_usd"] for s in tl), 180_000.0)
+    assert sum(s["count"] for s in tl) == 3
+    assert tl[0]["count"] == 2
+    assert tl[0]["peak_price"] == 61900.0
+    assert tl[-1]["peak_price"] == 62500.0
+

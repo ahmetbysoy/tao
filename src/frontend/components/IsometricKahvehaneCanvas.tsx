@@ -143,13 +143,49 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
 
     let rafId = 0;
     let tick = 0;
+    let lastFrameMs = 0;
+    let isVisible = true;
+    const minFrameMs = prefersReduced ? 120 : 33; // 30fps cap (8fps reduced-motion)
 
-    const render = () => {
-      tick += prefersReduced ? 0.008 : 0.035;
+    let cachedWidth = Math.max(320, Math.round(canvas.clientWidth || 640));
+    let cachedHeight = Math.max(270, Math.round(canvas.clientHeight || 300));
+
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+            const cr = entries[0]?.contentRect;
+            if (!cr) return;
+            cachedWidth = Math.max(320, Math.round(cr.width));
+            cachedHeight = Math.max(270, Math.round(cr.height));
+          })
+        : null;
+    ro?.observe(canvas);
+
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = entries[0]?.isIntersecting ?? true;
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    io?.observe(canvas);
+
+    const render = (tsMs: number) => {
+      rafId = window.requestAnimationFrame(render);
+      if (!isVisible || (typeof document !== "undefined" && document.hidden)) {
+        return;
+      }
+      if (tsMs - lastFrameMs < minFrameMs) {
+        return;
+      }
+      lastFrameMs = tsMs;
+
+      tick += prefersReduced ? 0.01 : 0.055;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const width = Math.max(320, Math.round(rect.width));
-      const height = Math.max(270, Math.round(rect.height));
+      const width = cachedWidth;
+      const height = cachedHeight;
 
       if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
         canvas.width = width * dpr;
@@ -647,11 +683,14 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       });
 
       ctx.restore();
-      rafId = window.requestAnimationFrame(render);
     };
 
     rafId = window.requestAnimationFrame(render);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      io?.disconnect();
+    };
   }, []);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
