@@ -5,6 +5,7 @@ import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
 import { TraderVoiceId } from "../utils/tts";
 import { getTraderAvatarSrc, isTraderInFearVisualState } from "../utils/avatars";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface DebtNetworkGraphProps {
   traders: TraderRow[];
@@ -48,6 +49,9 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
       const activeDebts = debts.filter(
         (d) => d.trader_id === tr.id && (d.status === "aktif" || d.status === "gecikti")
       );
+      const totalRepaid = debts
+        .filter((d) => d.trader_id === tr.id)
+        .reduce((acc, d) => acc + Number(d.total_repaid ?? 0), 0);
       const totalOwed = activeDebts.reduce(
         (acc, d) => acc + Math.max(0, Number(d.principal) - Number(d.total_repaid ?? 0)),
         0
@@ -61,6 +65,8 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
       );
       const equity = Math.max(50, Number(tr.balance ?? 0) + (openPnlByTrader[tr.id] ?? 0));
       const stressRatio = Math.min(2.5, totalOwed / equity);
+      const coveragePct =
+        totalOwed > 0 ? Math.min(200, Math.round((equity / totalOwed) * 100)) : 200;
       const pos = NODE_POSITIONS[tr.id] ?? { x: 360, y: 260, color: "#a1a1aa" };
       const radius = Math.round(24 + Math.min(14, (totalOwed + equity) / 350));
 
@@ -68,6 +74,9 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
         trader: tr,
         primaryDebt: activeDebts[0] ?? null,
         totalOwed,
+        totalRepaid,
+        equity,
+        coveragePct,
         maxRate,
         overdue,
         stressRatio,
@@ -85,17 +94,17 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
     <section className="rounded-2xl border border-rose-500/35 bg-gradient-to-br from-[#12080d] via-zinc-950 to-zinc-950 p-3.5 shadow-2xl sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-rose-300 uppercase sm:text-base">
-            <Network className="h-4 w-4 text-rose-400" />
-            İntikam Defteri · Canlı Borç İlişkileri Ağı
-          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-rose-300 uppercase sm:text-base">
+              <Network className="h-4 w-4 text-rose-400" />
+              İntikam Defteri · Dinamik Borç İlişkileri Ağı
+            </h3>
+            <DataProvenanceBadge kind="simulation" sourceLabel="Canlı Borç Ağı" />
+          </div>
           <p className="mt-0.5 text-[11px] text-zinc-400">
-            Düğüm boyutu = Borç/Kasa hacmi · Lazer çizgisi kalınlaştıkça faiz ve gecikme baskısı artar.
+            Bağlantı kalınlığı = Borç + Faiz yükü · Akan parçacıklar = Aktif faiz/tahsilat akışı · Seçili düğüm = Ekonomik profil.
           </p>
         </div>
-        <span className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 font-mono text-[10px] font-bold text-rose-200">
-          İNTERAKTİF NODE GRAPH
-        </span>
       </div>
 
       {/* Interactive Network SVG */}
@@ -140,7 +149,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
             />
           )}
 
-          {/* Laser Edges connecting Tefeci Kasa -> Each Debtor */}
+          {/* Laser Edges connecting Tefeci Kasa -> Each Debtor (debt-scaled + animated flow pulses) */}
           {nodes.map((n) => {
             const hasDebt = n.totalOwed > 0;
             const edgeColor = !hasDebt
@@ -150,22 +159,35 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
               : n.maxRate >= 0.2
               ? "#f97316"
               : "#f59e0b";
-            const strokeW = hasDebt ? Math.min(6.5, 1.8 + n.maxRate * 14 + (n.overdue ? 1.5 : 0)) : 1.2;
+            const debtWeight = Math.min(3.5, n.totalOwed / 450);
+            const strokeW = hasDebt
+              ? Math.min(7.5, 1.6 + debtWeight + n.maxRate * 10 + (n.overdue ? 1.2 : 0))
+              : 1.2;
             const midX = (cx + n.x) / 2;
             const midY = (cy + n.y) / 2;
+            const pathId = `debt-path-${n.trader.id}`;
 
             return (
               <g key={`edge-${n.trader.id}`}>
-                <line
-                  x1={cx}
-                  y1={cy}
-                  x2={n.x}
-                  y2={n.y}
+                <path
+                  id={pathId}
+                  d={`M ${n.x} ${n.y} L ${cx} ${cy}`}
+                  fill="none"
                   stroke={edgeColor}
                   strokeWidth={strokeW}
                   strokeOpacity={hasDebt ? 0.85 : 0.35}
                   strokeDasharray={n.overdue ? "8 5" : undefined}
                 />
+                {/* Meaningful motion: capital interest/collection pulse flowing to Tefeci */}
+                {hasDebt && (
+                  <circle r={n.overdue ? 4 : 3} fill={n.overdue ? "#fca5a5" : "#fde68a"}>
+                    <animateMotion
+                      dur={n.overdue ? "1.6s" : "2.8s"}
+                      repeatCount="indefinite"
+                      path={`M ${n.x} ${n.y} L ${cx} ${cy}`}
+                    />
+                  </circle>
+                )}
                 {hasDebt && (
                   <g>
                     <rect
@@ -311,10 +333,29 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 text-[11px] text-zinc-400">
+              <div className="mt-0.5 text-[11px] text-zinc-400 tabular-nums">
                 Borç: <strong className="text-amber-300">${selectedNode.totalOwed.toFixed(2)}</strong> ·
+                Tahsil: <strong className="text-sky-300">${selectedNode.totalRepaid.toFixed(0)}</strong> ·
                 Faiz: <strong className="text-rose-300">%{(selectedNode.maxRate * 100).toFixed(1)}</strong> ·
-                Kasa: <strong className="text-emerald-300">${Number(selectedNode.trader.balance).toFixed(2)}</strong>
+                Özsermaye: <strong className="text-emerald-300">${selectedNode.equity.toFixed(0)}</strong>
+              </div>
+              <div className="mt-1.5 flex items-center gap-2 text-[10px]">
+                <span className="text-zinc-500">Özsermaye / Borç Karşılama:</span>
+                <div className="h-1.5 w-24 overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className={`h-full ${
+                      selectedNode.coveragePct < 80
+                        ? "bg-rose-500"
+                        : selectedNode.coveragePct < 130
+                        ? "bg-amber-400"
+                        : "bg-emerald-500"
+                    }`}
+                    style={{ width: `${Math.min(100, selectedNode.coveragePct / 2)}%` }}
+                  />
+                </div>
+                <span className="font-bold text-zinc-200">
+                  {selectedNode.totalOwed > 0 ? `%${selectedNode.coveragePct}` : "Borçsuz"}
+                </span>
               </div>
             </div>
           </div>

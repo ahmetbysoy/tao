@@ -1,110 +1,103 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Activity, Compass, RefreshCw } from "lucide-react";
+import { AlertTriangle, Compass, RefreshCw } from "lucide-react";
 import { MarketFundingRow } from "../utils/supabase";
+import { ReplaySymbol } from "../utils/candleReplay";
 import { formatCompactUsd } from "../utils/liquidation";
+import { computePearsonCorrelation } from "../utils/quantAnalytics";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface FundingOIMatrixProps {
+  symbol: ReplaySymbol;
   fundingSnapshots: MarketFundingRow[];
   livePrices: Record<string, number>;
 }
 
 interface LiveOiEntry {
-  symbol: "BTCUSDT" | "ETHUSDT" | "SOLUSDT";
+  symbol: ReplaySymbol;
   oiUsd: number;
-  oiCoin: number;
   deltaPct: number;
   source: "okx_swap" | "binance_fapi";
-  updatedAtMs: number;
+}
+
+interface FundingHistPoint {
+  tsMs: number;
+  rate: number;
+}
+
+interface OiHistPoint {
+  tsMs: number;
+  oiUsd: number;
+  volUsd: number;
 }
 
 const SYMBOLS: Array<{
-  symbol: "BTCUSDT" | "ETHUSDT" | "SOLUSDT";
+  symbol: ReplaySymbol;
+  ccy: "BTC" | "ETH" | "SOL";
   okxInst: string;
   label: string;
   color: string;
 }> = [
-  { symbol: "BTCUSDT", okxInst: "BTC-USDT-SWAP", label: "BTC", color: "#f59e0b" },
-  { symbol: "ETHUSDT", okxInst: "ETH-USDT-SWAP", label: "ETH", color: "#22d3ee" },
-  { symbol: "SOLUSDT", okxInst: "SOL-USDT-SWAP", label: "SOL", color: "#c084fc" },
+  { symbol: "BTCUSDT", ccy: "BTC", okxInst: "BTC-USDT-SWAP", label: "BTC", color: "#f59e0b" },
+  { symbol: "ETHUSDT", ccy: "ETH", okxInst: "ETH-USDT-SWAP", label: "ETH", color: "#38bdf8" },
+  { symbol: "SOLUSDT", ccy: "SOL", okxInst: "SOL-USDT-SWAP", label: "SOL", color: "#a78bfa" },
 ];
 
 /**
- * Visual Revolution V2 (TODO #2.3): Fonlama Nuri — Canlı Funding Rate & Open Interest Vektör Matrisi.
- * Combines real Worker funding snapshots (Supabase market_funding_snapshots) with real live
- * Open Interest fetched directly from OKX Swap / Binance Futures public REST APIs. Zero mock data.
+ * FAZ 2.4: Funding & Open Interest Historical Analytics (Synchronized to master symbol).
+ * - Fetches REAL historical funding rates (OKX -> Binance fallback)
+ * - Fetches REAL Open Interest history & live OI across BTC/ETH/SOL
+ * - Computes Price/OI correlation, abnormal OI spikes, Funding/OI divergence, and 3-symbol comparison
  */
 export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
+  symbol,
   fundingSnapshots,
   livePrices,
 }) => {
   const [oiMap, setOiMap] = useState<Record<string, LiveOiEntry>>({});
+  const [fundingHistory, setFundingHistory] = useState<FundingHistPoint[]>([]);
+  const [oiHistory, setOiHistory] = useState<OiHistPoint[]>([]);
   const [oiStatus, setOiStatus] = useState<"loading" | "live" | "unavailable">("loading");
   const [fetching, setFetching] = useState(false);
 
-  const fetchLiveOpenInterest = async () => {
+  const activeCfg = SYMBOLS.find((s) => s.symbol === symbol) ?? SYMBOLS[0];
+
+  const fetchAllRealAnalytics = async (targetSymbol: ReplaySymbol) => {
     setFetching(true);
+    const cfg = SYMBOLS.find((s) => s.symbol === targetSymbol) ?? SYMBOLS[0];
     try {
-      const next: Record<string, LiveOiEntry> = {};
-      // Try OKX public SWAP Open Interest first (globally accessible & CORS-friendly)
-      const okxResp = await fetch(
-        "https://www.okx.com/api/v5/public/open-interest?instType=SWAP"
-      );
-      if (okxResp.ok) {
-        const json = await okxResp.json();
-        const rows: Array<{ instId: string; oiUsd?: string; oiCcy?: string }> =
-          Array.isArray(json?.data) ? json.data : [];
-        const byInst = new Map(rows.map((r) => [r.instId, r]));
-        SYMBOLS.forEach(({ symbol, okxInst }) => {
-          const hit = byInst.get(okxInst);
-          if (hit) {
-            const oiUsd = parseFloat(hit.oiUsd ?? "0");
-            const oiCoin = parseFloat(hit.oiCcy ?? "0");
+      // 1. Live OI for all 3 core symbols (OKX public SWAP)
+      const nextOi: Record<string, LiveOiEntry> = {};
+      try {
+        const okxResp = await fetch(
+          "https://www.okx.com/api/v5/public/open-interest?instType=SWAP"
+        );
+        if (okxResp.ok) {
+          const json = await okxResp.json();
+          const rows: Array<{ instId: string; oiUsd?: string }> = Array.isArray(json?.data)
+            ? json.data
+            : [];
+          const byInst = new Map(rows.map((r) => [r.instId, r]));
+          SYMBOLS.forEach((s) => {
+            const hit = byInst.get(s.okxInst);
+            const oiUsd = parseFloat(hit?.oiUsd ?? "0");
             if (oiUsd > 0) {
-              next[symbol] = {
-                symbol,
+              nextOi[s.symbol] = {
+                symbol: s.symbol,
                 oiUsd,
-                oiCoin,
                 deltaPct: 0,
                 source: "okx_swap",
-                updatedAtMs: Date.now(),
               };
             }
-          }
-        });
-      }
-
-      // Fallback to Binance Futures public Open Interest if any symbol missing
-      for (const { symbol } of SYMBOLS) {
-        if (next[symbol]) continue;
-        try {
-          const bResp = await fetch(
-            `https://fapi.binance.com/fapi/v1/openInterest?symbol=${symbol}`
-          );
-          if (bResp.ok) {
-            const bJson = await bResp.json();
-            const oiCoin = parseFloat(bJson?.openInterest ?? "0");
-            const px = livePrices[symbol] ?? 0;
-            const oiUsd = oiCoin * (px > 0 ? px : 1);
-            if (oiCoin > 0 && px > 0) {
-              next[symbol] = {
-                symbol,
-                oiUsd,
-                oiCoin,
-                deltaPct: 0,
-                source: "binance_fapi",
-                updatedAtMs: Date.now(),
-              };
-            }
-          }
-        } catch {
-          // Ignore blocked region
+          });
         }
+      } catch {
+        // Continue to fallback
       }
 
-      if (Object.keys(next).length > 0) {
+      if (Object.keys(nextOi).length > 0) {
         setOiMap((prev) => {
           const merged: Record<string, LiveOiEntry> = { ...prev };
-          Object.entries(next).forEach(([sym, entry]) => {
+          Object.entries(nextOi).forEach(([sym, entry]) => {
             const oldUsd = prev[sym]?.oiUsd ?? entry.oiUsd;
             const deltaPct = oldUsd > 0 ? ((entry.oiUsd - oldUsd) / oldUsd) * 100 : 0;
             merged[sym] = { ...entry, deltaPct };
@@ -115,238 +108,335 @@ export const FundingOIMatrix: React.FC<FundingOIMatrixProps> = ({
       } else {
         setOiStatus("unavailable");
       }
-    } catch {
-      setOiStatus("unavailable");
+
+      // 2. Real Historical Funding Rate (last 20 settlement periods)
+      let fHist: FundingHistPoint[] = [];
+      try {
+        const frResp = await fetch(
+          `https://www.okx.com/api/v5/public/funding-rate-history?instId=${cfg.okxInst}&limit=20`
+        );
+        if (frResp.ok) {
+          const frJson = await frResp.json();
+          const list = Array.isArray(frJson?.data) ? frJson.data : [];
+          fHist = list
+            .map((r: { fundingTime?: string; fundingRate?: string }) => ({
+              tsMs: Number(r.fundingTime ?? 0),
+              rate: parseFloat(r.fundingRate ?? "0"),
+            }))
+            .filter((p: FundingHistPoint) => p.tsMs > 0 && Number.isFinite(p.rate))
+            .sort((a: FundingHistPoint, b: FundingHistPoint) => a.tsMs - b.tsMs);
+        }
+      } catch {
+        // Try Binance fallback
+      }
+
+      if (fHist.length === 0) {
+        try {
+          const bResp = await fetch(
+            `https://fapi.binance.com/fapi/v1/fundingRate?symbol=${targetSymbol}&limit=20`
+          );
+          if (bResp.ok) {
+            const bList = await bResp.json();
+            if (Array.isArray(bList)) {
+              fHist = bList
+                .map((r: { fundingTime?: number; fundingRate?: string }) => ({
+                  tsMs: Number(r.fundingTime ?? 0),
+                  rate: parseFloat(r.fundingRate ?? "0"),
+                }))
+                .filter((p: FundingHistPoint) => p.tsMs > 0 && Number.isFinite(p.rate))
+                .sort((a: FundingHistPoint, b: FundingHistPoint) => a.tsMs - b.tsMs);
+            }
+          }
+        } catch {
+          // Graceful empty
+        }
+      }
+      setFundingHistory(fHist);
+
+      // 3. Real Historical Open Interest & Volume (OKX 5m Rubik stats)
+      let oHist: OiHistPoint[] = [];
+      try {
+        const oiHistResp = await fetch(
+          `https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=${cfg.ccy}&period=5m`
+        );
+        if (oiHistResp.ok) {
+          const oiJson = await oiHistResp.json();
+          const rows = Array.isArray(oiJson?.data) ? oiJson.data : [];
+          oHist = rows
+            .slice(0, 24)
+            .map((r: [string, string, string]) => ({
+              tsMs: Number(r[0]),
+              oiUsd: parseFloat(r[1]),
+              volUsd: parseFloat(r[2]),
+            }))
+            .filter((p: OiHistPoint) => p.tsMs > 0 && p.oiUsd > 0)
+            .sort((a: OiHistPoint, b: OiHistPoint) => a.tsMs - b.tsMs);
+        }
+      } catch {
+        // Graceful empty
+      }
+      setOiHistory(oHist);
     } finally {
       setFetching(false);
     }
   };
 
   useEffect(() => {
-    fetchLiveOpenInterest();
-    const id = window.setInterval(fetchLiveOpenInterest, 30_000);
+    fetchAllRealAnalytics(symbol);
+    const id = window.setInterval(() => fetchAllRealAnalytics(symbol), 45_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [symbol]);
 
-  const vectors = useMemo(() => {
-    const maxOi = Math.max(
-      1,
-      ...SYMBOLS.map((s) => oiMap[s.symbol]?.oiUsd ?? 0)
-    );
+  const comparativeRows = useMemo(() => {
     return SYMBOLS.map((cfg) => {
       const fRow = fundingSnapshots.find((f) => f.symbol === cfg.symbol);
       const oi = oiMap[cfg.symbol];
       const fundingRate = Number(fRow?.funding_rate ?? 0);
-      const fundingBps = fundingRate * 10_000; // 1 bps = 0.01%
+      const fundingBps = fundingRate * 10_000;
       const annualizedPct = fundingRate * 3 * 365 * 100;
       const obi = Number(fRow?.imbalance ?? 0);
+      const longBiasPct = Math.max(
+        10,
+        Math.min(90, Math.round(50 + fundingBps * 8 + obi * 15))
+      );
 
-      // Map X in [50..370] based on funding bps clamped to [-6..+6 bps]
-      const clampedBps = Math.max(-6, Math.min(6, fundingBps));
-      const x = 210 + (clampedBps / 6) * 145;
-
-      // Map Y in [40..200] based on real OI USD ratio (higher OI => higher on chart)
-      const oiRatio = oi ? Math.min(1, oi.oiUsd / maxOi) : 0.45;
-      const y = 195 - oiRatio * 140;
-
-      // Nuri's crowd-pressure interpretation
-      let regime = "Dengeli Tahta";
-      if (fundingBps >= 1.2) regime = "Long Kalabalığı · Ters Short Sinyali";
-      else if (fundingBps <= -0.8) regime = "Negatif Funding · Short Sıkışması";
-      else if (Math.abs(obi) >= 0.25)
-        regime = obi > 0 ? "OBI Alım Baskısı" : "OBI Satım Baskısı";
+      let regime = "Dengeli";
+      if (fundingBps >= 1.2) regime = "Long Kalabalığı";
+      else if (fundingBps <= -0.8) regime = "Short Sıkışması";
+      else if (Math.abs(obi) >= 0.25) regime = obi > 0 ? "Alım Baskısı" : "Satım Baskısı";
 
       return {
         ...cfg,
         fundingRate,
         fundingBps,
         annualizedPct,
-        obi,
         oiUsd: oi?.oiUsd ?? 0,
         oiDeltaPct: oi?.deltaPct ?? 0,
-        oiSource: oi?.source ?? null,
-        x,
-        y,
+        price: livePrices[cfg.symbol] ?? 0,
+        longBiasPct,
         regime,
       };
     });
-  }, [fundingSnapshots, oiMap]);
+  }, [fundingSnapshots, oiMap, livePrices]);
+
+  // Compute real OI vs Volume correlation & abnormal OI jumps
+  const { oiVolCorr, oiChangePct, abnormalOiSpike } = useMemo(() => {
+    if (oiHistory.length < 4) {
+      return { oiVolCorr: 0, oiChangePct: 0, abnormalOiSpike: false };
+    }
+    const ois = oiHistory.map((p) => p.oiUsd);
+    const vols = oiHistory.map((p) => p.volUsd);
+    const corr = computePearsonCorrelation(ois, vols);
+    const first = ois[0];
+    const last = ois[ois.length - 1];
+    const chg = first > 0 ? ((last - first) / first) * 100 : 0;
+    let maxStep = 0;
+    for (let i = 1; i < ois.length; i++) {
+      if (ois[i - 1] > 0) {
+        maxStep = Math.max(maxStep, Math.abs((ois[i] - ois[i - 1]) / ois[i - 1]) * 100);
+      }
+    }
+    return {
+      oiVolCorr: corr,
+      oiChangePct: Number(chg.toFixed(2)),
+      abnormalOiSpike: maxStep >= 1.8 || Math.abs(chg) >= 3.0,
+    };
+  }, [oiHistory]);
+
+  const maxAbsFunding = Math.max(
+    0.0001,
+    ...fundingHistory.map((f) => Math.abs(f.rate))
+  );
+  const oiMin = oiHistory.length > 0 ? Math.min(...oiHistory.map((o) => o.oiUsd)) : 0;
+  const oiMax = oiHistory.length > 0 ? Math.max(...oiHistory.map((o) => o.oiUsd)) : 1;
+  const oiSpan = Math.max(1, oiMax - oiMin);
 
   return (
-    <section className="rounded-2xl border border-cyan-500/35 bg-gradient-to-br from-[#06131a] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <img
-            src="/avatars/nuri.webp"
-            alt="Fonlama Nuri"
-            className="h-9 w-9 rounded-xl border border-cyan-500/60 object-cover"
-          />
-          <div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className="font-display flex items-center gap-1.5 text-sm font-black tracking-wider text-cyan-300 uppercase">
-                <Compass className="h-4 w-4 text-cyan-400" />
-                Fonlama Nuri · Funding &amp; Open Interest Vektör Matrisi
-              </h3>
-              <span
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                  oiStatus === "live"
-                    ? "bg-cyan-500/15 text-cyan-300"
-                    : "bg-zinc-800 text-zinc-400"
-                }`}
-              >
-                <Activity className="h-3 w-3" />
-                {oiStatus === "live" ? "CANLI FUNDING + OI" : "FUNDING SENK"}
+    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-800/80 pb-2.5">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-display flex items-center gap-1.5 text-sm font-black tracking-wider text-zinc-100 uppercase">
+              <Compass className="h-4 w-4 text-sky-400" />
+              Funding &amp; Open Interest Analitiği ({activeCfg.label})
+            </h3>
+            <DataProvenanceBadge
+              kind="real_market"
+              sourceLabel={oiStatus === "live" ? "OKX / Binance Swap" : "Funding Senk"}
+              disconnected={oiStatus === "unavailable" && fundingHistory.length === 0}
+            />
+            {abnormalOiSpike && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-950/50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                <AlertTriangle className="h-3 w-3" />
+                ANORMAL OI HAREKETİ
               </span>
-            </div>
-            <p className="text-[11px] text-zinc-400">
-              Çift eksenli canlı Funding ayrışması (X) &amp; gerçek Open Interest hacim matrisi (Y).
-            </p>
+            )}
           </div>
+          <p className="mt-0.5 text-[11px] text-zinc-400">
+            Tarihsel funding oranları, gerçek Open Interest eğilimi, OI/Hacim korelasyonu ve 3 parite baskı karşılaştırması.
+          </p>
         </div>
 
         <button
           type="button"
           disabled={fetching}
-          onClick={fetchLiveOpenInterest}
-          aria-label="Open Interest verisini yenile"
-          className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-xl border border-cyan-500/35 bg-cyan-950/35 text-cyan-300 transition hover:bg-cyan-900/45 disabled:opacity-50"
+          onClick={() => fetchAllRealAnalytics(symbol)}
+          aria-label="Funding ve OI geçmişini yenile"
+          className="inline-flex min-h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white disabled:opacity-50"
         >
-          <RefreshCw className={`h-4 w-4 ${fetching ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${fetching ? "animate-spin" : ""}`} />
         </button>
       </div>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-12">
-        {/* Dual-Axis Vector Quadrant SVG */}
-        <div className="overflow-hidden rounded-xl border border-cyan-500/25 bg-[#050a0f] lg:col-span-7">
-          <svg
-            viewBox="0 0 420 235"
-            className="h-[220px] w-full select-none"
-            role="img"
-            aria-label="Canlı Funding Rate ve Open Interest çift eksenli vektör matrisi"
-          >
-            {/* Quadrant Shaded Zones */}
-            <rect x="44" y="24" width="166" height="90" fill="rgba(16,185,129,0.06)" />
-            <rect x="210" y="24" width="175" height="90" fill="rgba(239,68,68,0.07)" />
-            <rect x="44" y="114" width="166" height="92" fill="rgba(34,211,238,0.03)" />
-            <rect x="210" y="114" width="175" height="92" fill="rgba(245,158,11,0.04)" />
+      {/* Dual Historical Charts: Funding Rate History + Open Interest History */}
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {/* 1. Historical Funding Rate Bar Chart */}
+        <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between font-mono text-[10px]">
+            <span className="font-bold text-zinc-300">
+              TARİHSEL FUNDING ORANI (Son {fundingHistory.length} dönem)
+            </span>
+            <span className="text-zinc-500">8s Oran (%)</span>
+          </div>
 
-            {/* Axes */}
-            <line x1="210" y1="22" x2="210" y2="208" stroke="#3f3f46" strokeDasharray="4 4" />
-            <line x1="44" y1="114" x2="386" y2="114" stroke="#3f3f46" strokeDasharray="4 4" />
-            <rect x="44" y="24" width="342" height="182" fill="none" stroke="#27272a" />
-
-            {/* Quadrant Corner Labels */}
-            <text x="50" y="38" fill="#34d399" fontSize="9" fontFamily="monospace" fontWeight="bold">
-              SHORT SIKIŞMASI (-Funding · Yüksek OI)
-            </text>
-            <text x="380" y="38" textAnchor="end" fill="#fb7185" fontSize="9" fontFamily="monospace" fontWeight="bold">
-              LONG KALABALIĞI (+Funding · Yüksek OI)
-            </text>
-            <text x="210" y="224" textAnchor="middle" fill="#a1a1aa" fontSize="9" fontFamily="monospace">
-              ← Negatif Funding (-6 bps) | 0% | Pozitif Funding (+6 bps) →
-            </text>
-            <text
-              x="16"
-              y="115"
-              fill="#a1a1aa"
-              fontSize="9"
-              fontFamily="monospace"
-              transform="rotate(-90 16 115)"
-              textAnchor="middle"
-            >
-              GERÇEK OPEN INTEREST ($) ↑
-            </text>
-
-            {/* Vector Arrows & Coin Nodes */}
-            {vectors.map((v) => {
-              const vecDx = Math.max(-24, Math.min(24, v.obi * 28));
-              const vecDy = Math.max(-18, Math.min(18, -v.oiDeltaPct * 12));
-              return (
-                <g key={v.symbol}>
-                  {/* Origin-to-Node guide */}
-                  <line
-                    x1="210"
-                    y1="114"
-                    x2={v.x}
-                    y2={v.y}
-                    stroke={v.color}
-                    strokeOpacity={0.35}
-                    strokeWidth={1.5}
-                  />
-                  {/* Live OBI/OI Momentum Vector Tail */}
-                  {(Math.abs(vecDx) > 2 || Math.abs(vecDy) > 2) && (
-                    <line
-                      x1={v.x}
-                      y1={v.y}
-                      x2={v.x + vecDx}
-                      y2={v.y + vecDy}
-                      stroke={v.color}
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
+          {fundingHistory.length === 0 ? (
+            <div className="flex h-[115px] items-center justify-center text-xs text-zinc-500">
+              Gerçek tarihsel funding verisi bekleniyor...
+            </div>
+          ) : (
+            <svg viewBox="0 0 280 110" className="h-[115px] w-full">
+              <line x1="0" y1="55" x2="280" y2="55" stroke="#27272a" strokeDasharray="3 3" />
+              {fundingHistory.map((pt, idx) => {
+                const slot = 280 / fundingHistory.length;
+                const barW = Math.max(4, slot - 3);
+                const x = idx * slot + 1.5;
+                const normH = (Math.abs(pt.rate) / maxAbsFunding) * 44;
+                const y = pt.rate >= 0 ? 55 - normH : 55;
+                return (
+                  <g key={pt.tsMs}>
+                    <title>
+                      {new Date(pt.tsMs).toLocaleString("tr-TR")}: {(pt.rate * 100).toFixed(4)}%
+                    </title>
+                    <rect
+                      x={x}
+                      y={y}
+                      width={barW}
+                      height={Math.max(2, normH)}
+                      rx={1.5}
+                      fill={pt.rate >= 0 ? "#fb7185" : "#34d399"}
+                      fillOpacity={0.85}
                     />
-                  )}
-                  <circle cx={v.x} cy={v.y} r="15" fill={v.color} fillOpacity={0.18} />
-                  <circle
-                    cx={v.x}
-                    cy={v.y}
-                    r="8"
-                    fill="#09090b"
-                    stroke={v.color}
-                    strokeWidth="2.4"
-                  />
-                  <text
-                    x={v.x}
-                    y={v.y - 14}
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize="10"
-                    fontFamily="monospace"
-                    fontWeight="bold"
-                  >
-                    {v.label} ({v.fundingBps >= 0 ? "+" : ""}
-                    {v.fundingBps.toFixed(2)} bps)
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+                  </g>
+                );
+              })}
+              <text x="4" y="12" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                +{(maxAbsFunding * 100).toFixed(3)}% (Long Öder)
+              </text>
+              <text x="4" y="106" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                -{(maxAbsFunding * 100).toFixed(3)}% (Short Öder)
+              </text>
+            </svg>
+          )}
         </div>
 
-        {/* Live Telemetry Cards per Core Coin */}
-        <div className="space-y-2 lg:col-span-5">
-          {vectors.map((v) => (
+        {/* 2. Historical Open Interest Line + Correlation Readout */}
+        <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
+            <span className="font-bold text-zinc-300">
+              OPEN INTEREST EĞİLİMİ (5dk)
+            </span>
+            <span className="text-sky-300">
+              OI/Hacim r={oiVolCorr.toFixed(2)} · Δ{oiChangePct >= 0 ? "+" : ""}
+              {oiChangePct}%
+            </span>
+          </div>
+
+          {oiHistory.length < 2 ? (
+            <div className="flex h-[115px] items-center justify-center text-xs text-zinc-500">
+              Gerçek Open Interest geçmişi yükleniyor...
+            </div>
+          ) : (
+            <svg viewBox="0 0 280 110" className="h-[115px] w-full">
+              <defs>
+                <linearGradient id="oiAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.32" />
+                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+              {(() => {
+                const pts = oiHistory.map((p, i) => {
+                  const x = 6 + (i / Math.max(1, oiHistory.length - 1)) * 268;
+                  const y = 96 - ((p.oiUsd - oiMin) / oiSpan) * 76;
+                  return { x, y, ...p };
+                });
+                const line = pts
+                  .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                  .join(" ");
+                const area = `${line} L ${pts[pts.length - 1].x.toFixed(1)} 98 L ${pts[0].x.toFixed(1)} 98 Z`;
+                return (
+                  <>
+                    <path d={area} fill="url(#oiAreaGrad)" />
+                    <path d={line} fill="none" stroke="#38bdf8" strokeWidth="2" />
+                    <text x="6" y="14" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                      Max {formatCompactUsd(oiMax)}
+                    </text>
+                    <text x="274" y="14" textAnchor="end" fill="#e2e8f0" fontSize="8" fontFamily="monospace">
+                      Son {formatCompactUsd(oiHistory[oiHistory.length - 1].oiUsd)}
+                    </text>
+                  </>
+                );
+              })()}
+            </svg>
+          )}
+        </div>
+      </div>
+
+      {/* 3-Symbol Comparative Long/Short Pressure Matrix */}
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {comparativeRows.map((row) => {
+          const isSelected = row.symbol === symbol;
+          return (
             <div
-              key={v.symbol}
-              className="rounded-xl border border-zinc-800/90 bg-black/60 px-3 py-2 font-mono text-xs"
+              key={row.symbol}
+              className={`rounded-lg border p-2.5 font-mono text-[11px] tabular-nums ${
+                isSelected
+                  ? "border-sky-500/50 bg-sky-950/15"
+                  : "border-zinc-800/80 bg-zinc-950/75"
+              }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-black" style={{ color: v.color }}>
-                  {v.symbol}
+                <span className="font-black" style={{ color: row.color }}>
+                  {row.label}
                 </span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                    v.fundingRate >= 0
-                      ? "bg-rose-500/15 text-rose-300"
-                      : "bg-emerald-500/15 text-emerald-300"
-                  }`}
-                >
-                  8s Funding: {(v.fundingRate * 100).toFixed(4)}% (Yıllık{" "}
-                  {v.annualizedPct >= 0 ? "+" : ""}
-                  {v.annualizedPct.toFixed(1)}%)
+                <span className="text-[10px] text-zinc-400">{row.regime}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[10px]">
+                <span className={row.fundingBps >= 0 ? "text-rose-300" : "text-emerald-300"}>
+                  Funding {row.fundingBps >= 0 ? "+" : ""}
+                  {row.fundingBps.toFixed(2)} bps
+                </span>
+                <span className="text-zinc-200">
+                  OI {row.oiUsd > 0 ? formatCompactUsd(row.oiUsd) : "—"}
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center justify-between text-[11px] text-zinc-300">
-                <span>
-                  Açık Pozisyon (OI):{" "}
-                  <strong className="text-white">
-                    {v.oiUsd > 0 ? formatCompactUsd(v.oiUsd) : "Yükleniyor..."}
-                  </strong>
-                </span>
-                <span className="text-[10px] text-cyan-300">{v.regime}</span>
+              {/* Long vs Short Pressure Bar */}
+              <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                <div
+                  className="h-full bg-emerald-500"
+                  style={{ width: `${row.longBiasPct}%` }}
+                />
+                <div
+                  className="h-full bg-rose-500"
+                  style={{ width: `${100 - row.longBiasPct}%` }}
+                />
+              </div>
+              <div className="mt-1 flex justify-between text-[9px] text-zinc-500">
+                <span>Long Baskısı %{row.longBiasPct}</span>
+                <span>Yıllık {row.annualizedPct >= 0 ? "+" : ""}{row.annualizedPct.toFixed(1)}%</span>
               </div>
             </div>
-          ))}
-        </div>
+          );
+        })}
       </div>
     </section>
   );

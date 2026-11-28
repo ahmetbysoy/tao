@@ -1,803 +1,771 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
-  Award,
+  ChevronLeft,
+  ChevronRight,
   FastForward,
+  GitCompare,
   History,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   Skull,
-  StepForward,
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import {
-  calcReplayConsistency,
-  CandleSource,
-  closeReplayPosition,
-  evaluateReplayCandle,
-  fetchHistoricalCandles,
   HistoricalCandle,
-  openReplayPosition,
-  REPLAY_INTERVALS,
-  REPLAY_LEVERAGES,
   REPLAY_START_BALANCE,
-  REPLAY_SYMBOLS,
   ReplayInterval,
   ReplayPosition,
   ReplaySymbol,
-  ReplayTradeRecord,
+  closeReplayPosition,
+  evaluateReplayCandle,
+  fetchHistoricalCandles,
+  openReplayPosition,
 } from "../utils/candleReplay";
-import { hapticLong, hapticMedium, hapticShort } from "../utils/haptics";
-import {
-  playCashRegister,
-  playClick,
-  playLiquidationSiren,
-  playTradeOpen,
-  playWarningAlarm,
-} from "../utils/sfx";
-import { speakStreetEvent } from "../utils/tts";
-import { SimulationDisclaimerBanner } from "./SimulationDisclaimerBanner";
+import { EventRow, MarketFundingRow } from "../utils/supabase";
+import { hapticMedium, hapticShort } from "../utils/haptics";
+import { playClick } from "../utils/sfx";
+import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
-const VIEWPORT_WINDOW = 48;
-const SPEED_MS: Record<number, number> = {
-  1: 900,
-  2: 450,
-  4: 220,
-  8: 110,
-};
+const SYMBOLS: ReplaySymbol[] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+const INTERVALS: ReplayInterval[] = ["1m", "5m", "15m", "1h"];
+const SPEEDS = [1, 2, 4, 8] as const;
+const LEVERAGES = [5, 10, 25, 50] as const;
 
-export const CandleReplay: React.FC = () => {
+interface CandleReplayProps {
+  events?: EventRow[];
+  fundingSnapshots?: MarketFundingRow[];
+}
+
+interface SyncedReplayEvent {
+  candleIdx: number;
+  event: EventRow;
+}
+
+function formatTs(tsMs: number): string {
+  const d = new Date(tsMs);
+  return d.toLocaleTimeString("tr-TR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * FAZ 5: Event-Synchronized Candle Replay & Forensics Workbench.
+ * - 100% real Binance/OKX historical OHLCV candles (via fetchHistoricalCandles)
+ * - Synced historical simulation events (liquidations, trades, collections, whale alerts)
+ * - Event-level forward/backward stepping + 1-candle stepping + 1x/2x/4x/8x playback
+ * - Before vs After Event Forensics Comparison Card (-5 candles vs Current vs +5 candles)
+ * - Interactive Virtual "Ne Olurdu?" Position Simulator using real evaluateReplayCandle
+ */
+export const CandleReplay: React.FC<CandleReplayProps> = ({
+  events = [],
+  fundingSnapshots = [],
+}) => {
   const [symbol, setSymbol] = useState<ReplaySymbol>("BTCUSDT");
-  const [interval, setIntervalKey] = useState<ReplayInterval>("1m");
-  const [candleLimit, setCandleLimit] = useState<30 | 120>(120);
+  const [interval, setIntervalOpt] = useState<ReplayInterval>("1m");
   const [candles, setCandles] = useState<HistoricalCandle[]>([]);
-  const [source, setSource] = useState<CandleSource | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [source, setSource] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [cursor, setCursor] = useState<number>(12);
-  const [playing, setPlaying] = useState<boolean>(false);
-  const [speed, setSpeed] = useState<1 | 2 | 4 | 8>(2);
+  const [cursor, setCursor] = useState<number>(30);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(2);
 
-  // Isolated replay practice state (100% real historical candles, virtual practice balance)
-  const [balance, setBalance] = useState<number>(REPLAY_START_BALANCE);
+  // Virtual What-If Replay Position
+  const [virtualBalance, setVirtualBalance] = useState<number>(REPLAY_START_BALANCE);
   const [leverage, setLeverage] = useState<number>(10);
   const [position, setPosition] = useState<ReplayPosition | null>(null);
-  const [trades, setTrades] = useState<ReplayTradeRecord[]>([]);
-  const [highLevTrades, setHighLevTrades] = useState<number>(0);
-  const [lastBanner, setLastBanner] = useState<{ text: string; tone: "win" | "loss" | "liq" } | null>(
-    null
-  );
+  const [closedHistory, setClosedHistory] = useState<
+    Array<{ side: string; pnl: number; reason: string; price: number }>
+  >([]);
 
-  const tradeIdRef = useRef<number>(0);
+  const timerRef = useRef<number | null>(null);
 
-  const decimals = REPLAY_SYMBOLS.find((s) => s.key === symbol)?.decimals ?? 2;
-
-  const loadCandles = useCallback(async (sym: ReplaySymbol, iv: ReplayInterval, lim: 30 | 120) => {
-    setPlaying(false);
-    setPosition(null);
-    setLastBanner(null);
+  const loadCandles = async (sym: ReplaySymbol, iv: ReplayInterval) => {
     setLoading(true);
-    setErrorMsg(null);
+    setPlaying(false);
+    setError(null);
+    setPosition(null);
     try {
-      const res = await fetchHistoricalCandles(sym, iv, lim);
+      const res = await fetchHistoricalCandles(sym, iv, 120);
       setCandles(res.candles);
       setSource(res.source);
-      const startBars = lim === 30 ? 10 : 32;
-      setCursor(Math.min(startBars - 1, Math.max(0, res.candles.length - 1)));
-    } catch (err) {
+      setCursor(Math.min(35, Math.max(0, res.candles.length - 1)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Geçmiş mum verisi yüklenemedi.");
       setCandles([]);
-      setSource(null);
-      setErrorMsg(
-        err instanceof Error
-          ? `${err.message} — Sahte/sentetik mum üretilmedi.`
-          : "Gerçek mum verisi alınamadı — Sahte veri üretilmedi."
-      );
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    loadCandles(symbol, interval, candleLimit);
-  }, [symbol, interval, candleLimit, loadCandles]);
+    loadCandles(symbol, interval);
+  }, [symbol, interval]);
+
+  // Map real historical Supabase events onto the loaded candle time range
+  const syncedEvents = useMemo<SyncedReplayEvent[]>(() => {
+    if (candles.length === 0 || events.length === 0) return [];
+    const firstMs = candles[0].ts;
+    const lastMs = candles[candles.length - 1].ts + 3_600_000;
+    const matched: SyncedReplayEvent[] = [];
+    for (const ev of events) {
+      const ts = Date.parse(ev.created_at);
+      if (!Number.isFinite(ts) || ts < firstMs || ts > lastMs) continue;
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < candles.length; i++) {
+        const diff = Math.abs(candles[i].ts - ts);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      matched.push({ candleIdx: bestIdx, event: ev });
+    }
+    return matched.sort((a, b) => a.candleIdx - b.candleIdx);
+  }, [candles, events]);
+
+  // Playback timer
+  useEffect(() => {
+    if (!playing || candles.length === 0) {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      return;
+    }
+    const tickMs = Math.max(120, Math.round(700 / speed));
+    timerRef.current = window.setInterval(() => {
+      setCursor((prev) => {
+        if (prev >= candles.length - 1) {
+          setPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, tickMs);
+
+    return () => {
+      if (timerRef.current) window.clearInterval(timerRef.current);
+    };
+  }, [playing, speed, candles.length]);
 
   const currentCandle = candles[cursor] ?? null;
-  const atEnd = candles.length > 0 && cursor >= candles.length - 1;
 
-  // Evaluate active position whenever cursor advances onto a new real historical candle
-  const stepForward = useCallback(() => {
-    setCursor((prev) => {
-      if (candles.length === 0 || prev >= candles.length - 1) {
-        setPlaying(false);
-        return prev;
-      }
-      return prev + 1;
-    });
-  }, [candles.length]);
-
-  useEffect(() => {
-    if (!playing || atEnd || candles.length === 0) return;
-    const id = window.setInterval(() => {
-      stepForward();
-    }, SPEED_MS[speed]);
-    return () => window.clearInterval(id);
-  }, [playing, atEnd, speed, candles.length, stepForward]);
-
-  // Intrabar wick liquidation & end-of-series check
+  // Evaluate liquidation on every candle tick via real backend-mirrored engine
   useEffect(() => {
     if (!position || !currentCandle) return;
     if (cursor <= position.openedIndex) return;
-
     const outcome = evaluateReplayCandle(position, currentCandle);
     if (outcome.status === "liquidated") {
-      setPlaying(false);
-      tradeIdRef.current += 1;
-      const lossAmt = Math.abs(outcome.realizedPnl ?? position.isolatedMargin);
-      setTrades((prev) => [
+      setClosedHistory((h) => [
         {
-          id: tradeIdRef.current,
-          symbol: position.symbol,
           side: position.side,
-          leverage: position.leverage,
-          entryPrice: position.entryPrice,
-          exitPrice: outcome.exitPrice ?? position.liquidationPrice,
-          netPnl: -lossAmt,
-          liquidated: true,
+          pnl: outcome.realizedPnl ?? -position.isolatedMargin,
+          reason: "LİKİDASYON",
+          price: outcome.exitPrice ?? position.liquidationPrice,
         },
-        ...prev.slice(0, 19),
+        ...h.slice(0, 7),
       ]);
       setPosition(null);
-      hapticLong();
-      playLiquidationSiren();
-      speakStreetEvent("mehmet", "liquidation", currentCandle.close + lossAmt);
-      setLastBanner({
-        text: `FİTİL LİKİDE ETTİ! ${position.symbol} ${position.side} ${position.leverage}x · -$${lossAmt.toFixed(
-          2
-        )} (Liq $${position.liquidationPrice.toFixed(decimals)})`,
-        tone: "liq",
-      });
+      setPlaying(false);
     }
-  }, [cursor, currentCandle, position, decimals]);
+  }, [cursor, currentCandle, position]);
 
-  const liveEval = useMemo(() => {
-    if (!position || !currentCandle) return null;
-    return evaluateReplayCandle(position, currentCandle);
-  }, [position, currentCandle]);
+  const visibleStart = Math.max(0, cursor - 44);
+  const visibleCandles = useMemo(
+    () => candles.slice(visibleStart, cursor + 1),
+    [candles, visibleStart, cursor]
+  );
 
-  const handleOpen = (side: "LONG" | "SHORT") => {
-    if (!currentCandle || position || atEnd) return;
-    const margin = Math.min(200, Math.floor(balance * 0.25));
-    if (margin < 25) {
-      setLastBanner({
-        text: "Bakiye yetersiz — Yeni pratik için 'Başa Sar' ile sanal $1.000 bakiyeyi yenileyebilirsin.",
-        tone: "loss",
-      });
-      return;
-    }
-    hapticMedium();
-    playTradeOpen();
-    setLastBanner(null);
-    const nextPos = openReplayPosition({
-      symbol,
-      side,
-      entryPrice: currentCandle.close,
-      leverage,
-      isolatedMargin: margin,
-      openedIndex: cursor,
-    });
-    setBalance((b) => Number((b - margin).toFixed(2)));
-    if (leverage >= 50) {
-      setHighLevTrades((n) => n + 1);
-    }
-    setPosition(nextPos);
-  };
-
-  const handleClose = () => {
-    if (!position || !currentCandle) return;
-    const netPnl = closeReplayPosition(position, currentCandle.close);
-    const returned = Math.max(0, position.isolatedMargin + netPnl);
-    setBalance((b) => Number((b + returned).toFixed(2)));
-    tradeIdRef.current += 1;
-    setTrades((prev) => [
-      {
-        id: tradeIdRef.current,
-        symbol: position.symbol,
-        side: position.side,
-        leverage: position.leverage,
-        entryPrice: position.entryPrice,
-        exitPrice: currentCandle.close,
-        netPnl,
-        liquidated: false,
-      },
-      ...prev.slice(0, 19),
-    ]);
-    setPosition(null);
-
-    if (netPnl >= 0) {
-      hapticMedium();
-      playCashRegister();
-      speakStreetEvent("sevil", "big_profit", currentCandle.close + netPnl);
-      setLastBanner({
-        text: `Kârla Kapandı: +$${netPnl.toFixed(2)} (${position.symbol} ${position.side} ${position.leverage}x)`,
-        tone: "win",
-      });
-    } else {
-      hapticShort();
-      playWarningAlarm();
-      speakStreetEvent("selo", "big_loss", currentCandle.close + Math.abs(netPnl));
-      setLastBanner({
-        text: `Zararla Kapandı: -$${Math.abs(netPnl).toFixed(2)} (${position.symbol} ${position.side} ${position.leverage}x)`,
-        tone: "loss",
-      });
-    }
-  };
-
-  const handleRestart = () => {
+  // Event-level stepping
+  const jumpEvent = (dir: -1 | 1) => {
+    if (syncedEvents.length === 0) return;
     hapticShort();
     playClick();
     setPlaying(false);
-    setPosition(null);
-    setLastBanner(null);
-    setBalance(REPLAY_START_BALANCE);
-    setTrades([]);
-    setHighLevTrades(0);
-    const startBars = candleLimit === 30 ? 10 : 32;
-    setCursor(Math.min(startBars - 1, Math.max(0, candles.length - 1)));
+    if (dir === 1) {
+      const next = syncedEvents.find((se) => se.candleIdx > cursor);
+      if (next) setCursor(next.candleIdx);
+    } else {
+      const prevs = syncedEvents.filter((se) => se.candleIdx < cursor);
+      if (prevs.length > 0) setCursor(prevs[prevs.length - 1].candleIdx);
+    }
   };
 
-  // Consistency score (never raw profit!)
-  const stats = useMemo(() => {
-    const wins = trades.filter((t) => !t.liquidated && t.netPnl > 0).length;
-    const losses = trades.filter((t) => t.liquidated || t.netPnl <= 0).length;
-    const liquidations = trades.filter((t) => t.liquidated).length;
-    const total = wins + losses;
-    const accuracyPct = total > 0 ? Math.round((wins / total) * 100) : 0;
-    const { disciplineMultiplier, consistencyScore } = calcReplayConsistency({
-      wins,
-      losses,
-      liquidations,
-      highLeverageTrades: highLevTrades,
-    });
-    return { wins, losses, liquidations, total, accuracyPct, disciplineMultiplier, consistencyScore };
-  }, [trades, highLevTrades]);
+  // Before vs After Event Forensics Comparison (-5 candles vs Current vs +5 candles)
+  const forensics = useMemo(() => {
+    if (!currentCandle || candles.length === 0) return null;
+    const beforeCandle = candles[Math.max(0, cursor - 5)];
+    const afterCandle = candles[Math.min(candles.length - 1, cursor + 5)];
+    const preMovePct =
+      beforeCandle.close > 0
+        ? ((currentCandle.close - beforeCandle.close) / beforeCandle.close) * 100
+        : 0;
+    const postMovePct =
+      currentCandle.close > 0
+        ? ((afterCandle.close - currentCandle.close) / currentCandle.close) * 100
+        : 0;
+    const rangePct =
+      currentCandle.open > 0
+        ? ((currentCandle.high - currentCandle.low) / currentCandle.open) * 100
+        : 0;
+    const volRatio =
+      beforeCandle.volume > 0 ? currentCandle.volume / beforeCandle.volume : 1;
+    const eventsAtCursor = syncedEvents.filter(
+      (se) => Math.abs(se.candleIdx - cursor) <= 1
+    );
+    return {
+      beforeCandle,
+      afterCandle,
+      preMovePct,
+      postMovePct,
+      rangePct,
+      volRatio,
+      eventsAtCursor,
+    };
+  }, [candles, cursor, currentCandle, syncedEvents]);
 
-  // Visible slice strictly up to cursor (future candles NEVER rendered)
-  const visibleSlice = useMemo(() => {
-    if (candles.length === 0) return [];
-    const end = Math.min(candles.length, cursor + 1);
-    const start = Math.max(0, end - VIEWPORT_WINDOW);
-    return candles.slice(start, end);
-  }, [candles, cursor]);
+  const activeFunding = fundingSnapshots.find((f) => f.symbol === symbol);
 
-  const svgWidth = 720;
-  const svgHeight = 220;
-  const padX = 14;
-  const padY = 18;
+  const openOutcome =
+    position && currentCandle ? evaluateReplayCandle(position, currentCandle) : null;
 
-  const { minPx, maxPx } = useMemo(() => {
-    if (visibleSlice.length === 0) return { minPx: 0, maxPx: 1 };
-    let lo = Math.min(...visibleSlice.map((c) => c.low));
-    let hi = Math.max(...visibleSlice.map((c) => c.high));
-    if (position) {
-      lo = Math.min(lo, position.entryPrice, position.liquidationPrice);
-      hi = Math.max(hi, position.entryPrice, position.liquidationPrice);
+  const handleOpen = (side: "LONG" | "SHORT") => {
+    if (!currentCandle || position) return;
+    hapticMedium();
+    playClick();
+    const isolatedMargin = Math.min(200, Math.max(25, virtualBalance * 0.25));
+    if (virtualBalance < isolatedMargin) return;
+    setVirtualBalance((b) => Number((b - isolatedMargin).toFixed(2)));
+    setPosition(
+      openReplayPosition({
+        symbol,
+        side,
+        entryPrice: currentCandle.close,
+        leverage,
+        isolatedMargin,
+        openedIndex: cursor,
+      })
+    );
+  };
+
+  const handleManualClose = () => {
+    if (!position || !currentCandle) return;
+    hapticShort();
+    playClick();
+    const netPnl = closeReplayPosition(position, currentCandle.close);
+    setVirtualBalance((b) => Math.max(0, Number((b + position.isolatedMargin + netPnl).toFixed(2))));
+    setClosedHistory((h) => [
+      { side: position.side, pnl: netPnl, reason: "MANUEL KAPATMA", price: currentCandle.close },
+      ...h.slice(0, 7),
+    ]);
+    setPosition(null);
+  };
+
+  const decimals = symbol === "SOLUSDT" ? 3 : 2;
+  const chartW = 680;
+  const chartH = 215;
+
+  const { minP, maxP } = useMemo(() => {
+    if (visibleCandles.length === 0) return { minP: 0, maxP: 1 };
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const c of visibleCandles) {
+      if (c.low < lo) lo = c.low;
+      if (c.high > hi) hi = c.high;
     }
-    const pad = Math.max((hi - lo) * 0.1, hi * 0.0005);
-    return { minPx: lo - pad, maxPx: hi + pad };
-  }, [visibleSlice, position]);
+    const pad = (hi - lo) * 0.08 || hi * 0.002;
+    return { minP: lo - pad, maxP: hi + pad };
+  }, [visibleCandles]);
 
-  const priceToY = (p: number) => {
-    const span = Math.max(0.000001, maxPx - minPx);
-    return svgHeight - padY - ((p - minPx) / span) * (svgHeight - padY * 2);
+  const toY = (price: number) => {
+    const span = maxP - minP || 1;
+    return chartH - 18 - ((price - minP) / span) * (chartH - 34);
   };
 
   return (
-    <section className="space-y-4">
-      <div className="rounded-2xl border border-cyan-500/35 bg-gradient-to-br from-[#071018] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
-        {/* Header Row */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-cyan-300 uppercase sm:text-base">
-                <History className="h-4 w-4 text-cyan-400" />
-                Geçmiş Mum Tekrarı (Candle Replay)
-              </h2>
-              {source && (
-                <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-                  {source === "binance_fapi" ? "BINANCE FUTURES REST" : "OKX SWAP FALLBACK"}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              Gelecek mumlar gizli — gerçek borsa OHLCV mumlarında fitil likidasyonu ve disiplin pratiği yap.
-            </p>
+    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-800/80 pb-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-sky-300 uppercase sm:text-base">
+              <History className="h-4 w-4 text-sky-400" />
+              Geçmiş Mum Replay &amp; Olay Forensics Laboratuvarı
+            </h2>
+            <DataProvenanceBadge
+              kind="real_market"
+              sourceLabel={source ? `Mum: ${source}` : "Binance/OKX"}
+            />
+            <DataProvenanceBadge
+              kind="simulation"
+              sourceLabel={`${syncedEvents.length} Senkron Olay`}
+            />
           </div>
-
-          {/* Consistency Score & Virtual Practice Balance */}
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-            <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 px-3 py-1.5">
-              <div className="text-[9px] text-amber-300/80 uppercase">İstikrar Skoru</div>
-              <div className="flex items-center gap-1 text-sm font-black text-amber-300">
-                <Award className="h-3.5 w-3.5" />
-                {stats.consistencyScore}
-                <span className="text-[10px] font-normal text-zinc-400">
-                  (%{stats.accuracyPct} · {stats.disciplineMultiplier.toFixed(2)}x)
-                </span>
-              </div>
-            </div>
-            <div className="rounded-xl border border-zinc-800 bg-black/50 px-3 py-1.5">
-              <div className="text-[9px] text-zinc-500 uppercase">Sanal Kasa</div>
-              <div className="text-sm font-black text-white">${balance.toFixed(2)}</div>
-            </div>
-          </div>
+          <p className="mt-0.5 text-[11px] text-zinc-400">
+            Gerçek OHLCV geçmişini simülasyon olayları ile adım adım oynat, olay öncesi/sonrası etkiyi kıyasla ve sanal strateji dene.
+          </p>
         </div>
 
-        {/* Symbol & Interval Selector */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {REPLAY_SYMBOLS.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  playClick();
-                  setSymbol(s.key);
-                }}
-                className={`min-h-[44px] cursor-pointer rounded-xl border px-3 font-mono text-xs font-black transition active:scale-95 ${
-                  symbol === s.key
-                    ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-
-            <span className="mx-0.5 text-zinc-700">|</span>
-
-            {REPLAY_INTERVALS.map((iv) => (
-              <button
-                key={iv.key}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  playClick();
-                  setIntervalKey(iv.key);
-                }}
-                className={`min-h-[44px] cursor-pointer rounded-xl border px-2.5 font-mono text-xs font-bold transition active:scale-95 ${
-                  interval === iv.key
-                    ? "border-amber-400 bg-amber-500/20 text-amber-200"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {iv.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {([30, 120] as const).map((lim) => (
-              <button
-                key={lim}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  playClick();
-                  setCandleLimit(lim);
-                }}
-                className={`min-h-[44px] cursor-pointer rounded-xl border px-2.5 font-mono text-[11px] font-bold transition active:scale-95 ${
-                  candleLimit === lim
-                    ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {lim === 30 ? "Kısa Test (30)" : "Tam Seri (120)"}
-              </button>
-            ))}
-
+        <div className="flex flex-wrap items-center gap-1.5">
+          {SYMBOLS.map((s) => (
             <button
+              key={s}
               type="button"
-              disabled={loading}
               onClick={() => {
                 hapticShort();
-                playClick();
-                loadCandles(symbol, interval, candleLimit);
+                setSymbol(s);
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-200 transition hover:bg-zinc-800 active:scale-95 disabled:opacity-50"
+              className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 font-mono text-[11px] font-bold transition ${
+                symbol === s
+                  ? "border-sky-400/70 bg-sky-500/20 text-sky-200"
+                  : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+              }`}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Yenile
+              {s.replace("USDT", "")}
             </button>
-          </div>
+          ))}
+          {INTERVALS.map((iv) => (
+            <button
+              key={iv}
+              type="button"
+              onClick={() => {
+                hapticShort();
+                setIntervalOpt(iv);
+              }}
+              className={`min-h-[34px] cursor-pointer rounded-lg border px-2 font-mono text-[11px] font-bold transition ${
+                interval === iv
+                  ? "border-amber-400/70 bg-amber-500/20 text-amber-200"
+                  : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              {iv}
+            </button>
+          ))}
         </div>
+      </div>
 
-        {/* Mehmet FİTİLCİ: Real Exchange Rules Bar */}
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-800/80 bg-black/45 px-2.5 py-1.5 font-mono text-[10px] text-zinc-400">
-          <span>Borsa Kuralları:</span>
-          <span className="text-zinc-200">Taker Komisyon %0.04</span>
-          <span>•</span>
-          <span className="text-zinc-200">Bakım Marjini %0.50</span>
-          <span>•</span>
-          <span className="text-zinc-200">Mum-içi Fitil Likidasyonu Aktif</span>
-        </div>
-
-        {/* Error / Loading / Candlestick Chart */}
-        {errorMsg ? (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-red-500/50 bg-red-950/35 p-4 text-xs text-red-200">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
-            <span>{errorMsg}</span>
+      {/* Candle Chart SVG with Synced Event Markers */}
+      <div className="mt-3 rounded-lg border border-zinc-800/80 bg-[#05070c] p-2.5">
+        {loading ? (
+          <div className="flex h-[215px] items-center justify-center gap-2 font-mono text-xs text-zinc-400">
+            <RefreshCw className="h-4 w-4 animate-spin text-sky-400" />
+            Gerçek geçmiş mum verileri yükleniyor...
           </div>
-        ) : loading || visibleSlice.length === 0 ? (
-          <div className="mt-3 flex h-[220px] items-center justify-center rounded-xl border border-zinc-800 bg-black/50 font-mono text-xs text-zinc-400">
-            Gerçek borsa geçmiş mumları indiriliyor...
+        ) : error ? (
+          <div className="flex h-[215px] flex-col items-center justify-center gap-2 text-center font-mono text-xs text-rose-300">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => loadCandles(symbol, interval)}
+              className="rounded-lg border border-rose-500/50 bg-rose-950/40 px-3 py-1.5 text-rose-200"
+            >
+              Tekrar Dene
+            </button>
           </div>
         ) : (
-          <div className="mt-3 rounded-xl border border-zinc-800/90 bg-black/65 p-2.5">
-            {/* Current Candle OHLC Readout */}
-            {currentCandle && (
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-bold text-zinc-400">
-                    {new Date(currentCandle.ts).toLocaleTimeString("tr-TR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                  <span>
-                    A: <strong className="text-zinc-200">${currentCandle.open.toFixed(decimals)}</strong>
-                  </span>
-                  <span>
-                    Y: <strong className="text-emerald-400">${currentCandle.high.toFixed(decimals)}</strong>
-                  </span>
-                  <span>
-                    D: <strong className="text-red-400">${currentCandle.low.toFixed(decimals)}</strong>
-                  </span>
-                  <span>
-                    K:{" "}
-                    <strong
-                      className={
-                        currentCandle.close >= currentCandle.open
-                          ? "text-emerald-300"
-                          : "text-red-300"
-                      }
-                    >
-                      ${currentCandle.close.toFixed(decimals)}
-                    </strong>
-                  </span>
-                </div>
-                <span className="text-zinc-500">
-                  Mum {cursor + 1} / {candles.length}
-                </span>
-              </div>
+          <svg
+            viewBox={`0 0 ${chartW} ${chartH}`}
+            className="h-[215px] w-full overflow-visible"
+            role="img"
+            aria-label={`${symbol} ${interval} geçmiş mum replay grafiği`}
+          >
+            {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+              const y = 14 + frac * (chartH - 32);
+              const priceVal = maxP - frac * (maxP - minP);
+              return (
+                <g key={frac}>
+                  <line x1={0} y1={y} x2={chartW - 60} y2={y} stroke="#18181b" strokeWidth={1} />
+                  <text
+                    x={chartW - 56}
+                    y={y + 3}
+                    fill="#71717a"
+                    fontSize={9}
+                    fontFamily="monospace"
+                  >
+                    ${priceVal.toFixed(decimals)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {visibleCandles.map((c, idx) => {
+              const globalIdx = visibleStart + idx;
+              const slot = (chartW - 68) / Math.max(visibleCandles.length, 1);
+              const x = idx * slot + slot * 0.5;
+              const bodyW = Math.max(3, Math.min(10, slot * 0.65));
+              const isGreen = c.close >= c.open;
+              const color = isGreen ? "#10b981" : "#f43f5e";
+              const yHigh = toY(c.high);
+              const yLow = toY(c.low);
+              const yOpen = toY(c.open);
+              const yClose = toY(c.close);
+              const bodyTop = Math.min(yOpen, yClose);
+              const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
+              const hasSyncedEvent = syncedEvents.some((se) => se.candleIdx === globalIdx);
+
+              return (
+                <g key={c.ts}>
+                  {hasSyncedEvent && (
+                    <>
+                      <line
+                        x1={x}
+                        y1={12}
+                        x2={x}
+                        y2={chartH - 14}
+                        stroke="#f59e0b"
+                        strokeOpacity={0.35}
+                        strokeDasharray="2 2"
+                      />
+                      <circle cx={x} cy={14} r={3.5} fill="#f59e0b" />
+                    </>
+                  )}
+                  <line x1={x} y1={yHigh} x2={x} y2={yLow} stroke={color} strokeWidth={1.2} />
+                  <rect
+                    x={x - bodyW / 2}
+                    y={bodyTop}
+                    width={bodyW}
+                    height={bodyH}
+                    fill={color}
+                    rx={1}
+                  />
+                </g>
+              );
+            })}
+
+            {/* Virtual Position Overlay Lines */}
+            {position && (
+              <>
+                <line
+                  x1={0}
+                  y1={toY(position.entryPrice)}
+                  x2={chartW - 60}
+                  y2={toY(position.entryPrice)}
+                  stroke="#38bdf8"
+                  strokeDasharray="4 3"
+                  strokeWidth={1.3}
+                />
+                <line
+                  x1={0}
+                  y1={toY(position.liquidationPrice)}
+                  x2={chartW - 60}
+                  y2={toY(position.liquidationPrice)}
+                  stroke="#ef4444"
+                  strokeDasharray="3 3"
+                  strokeWidth={1.3}
+                />
+              </>
             )}
-
-            {/* Real SVG OHLC Candlestick Chart */}
-            <svg
-              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              className="h-[200px] w-full select-none sm:h-[230px]"
-              role="img"
-              aria-label={`${symbol} geçmiş mum grafiği`}
-            >
-              {/* Horizontal grid lines */}
-              {[0.2, 0.5, 0.8].map((frac) => {
-                const y = padY + frac * (svgHeight - padY * 2);
-                const px = maxPx - frac * (maxPx - minPx);
-                return (
-                  <g key={frac}>
-                    <line
-                      x1={padX}
-                      x2={svgWidth - padX}
-                      y1={y}
-                      y2={y}
-                      stroke="#27272a"
-                      strokeDasharray="3 4"
-                    />
-                    <text
-                      x={svgWidth - padX - 2}
-                      y={y - 3}
-                      textAnchor="end"
-                      fill="#71717a"
-                      fontSize="10"
-                      fontFamily="monospace"
-                    >
-                      ${px.toFixed(decimals)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Candles */}
-              {visibleSlice.map((c, idx) => {
-                const slotW = (svgWidth - padX * 2) / Math.max(VIEWPORT_WINDOW, visibleSlice.length);
-                const cx = padX + idx * slotW + slotW / 2;
-                const bodyW = Math.max(3, Math.min(11, slotW * 0.68));
-                const up = c.close >= c.open;
-                const color = up ? "#10b981" : "#ef4444";
-                const yHigh = priceToY(c.high);
-                const yLow = priceToY(c.low);
-                const yTop = priceToY(Math.max(c.open, c.close));
-                const yBot = priceToY(Math.min(c.open, c.close));
-                const bodyH = Math.max(1.5, yBot - yTop);
-                const isLatest = idx === visibleSlice.length - 1;
-
-                return (
-                  <g key={c.ts}>
-                    <line x1={cx} x2={cx} y1={yHigh} y2={yLow} stroke={color} strokeWidth={1.3} />
-                    <rect
-                      x={cx - bodyW / 2}
-                      y={yTop}
-                      width={bodyW}
-                      height={bodyH}
-                      rx={1}
-                      fill={color}
-                      opacity={isLatest ? 1 : 0.88}
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Entry & Liquidation lines when a practice position is open */}
-              {position && (
-                <>
-                  <line
-                    x1={padX}
-                    x2={svgWidth - padX}
-                    y1={priceToY(position.entryPrice)}
-                    y2={priceToY(position.entryPrice)}
-                    stroke="#38bdf8"
-                    strokeWidth={1.5}
-                    strokeDasharray="5 4"
-                  />
-                  <line
-                    x1={padX}
-                    x2={svgWidth - padX}
-                    y1={priceToY(position.liquidationPrice)}
-                    y2={priceToY(position.liquidationPrice)}
-                    stroke="#f43f5e"
-                    strokeWidth={1.8}
-                    strokeDasharray="3 3"
-                  />
-                </>
-              )}
-            </svg>
-
-            {/* Timeline Progress Bar */}
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-amber-400 transition-all duration-200"
-                style={{
-                  width: `${candles.length > 0 ? ((cursor + 1) / candles.length) * 100 : 0}%`,
-                }}
-              />
-            </div>
-          </div>
+          </svg>
         )}
 
-        {/* Playback Controls (>= 44px touch targets) */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        {/* Scrubber + Event Step Controls */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              disabled={loading || candles.length === 0 || atEnd}
               onClick={() => {
                 hapticShort();
-                playClick();
                 setPlaying((p) => !p);
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-500/60 bg-cyan-500/20 px-4 text-xs font-black text-cyan-100 uppercase transition hover:bg-cyan-500/30 active:scale-95 disabled:opacity-40"
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-sky-500/60 bg-sky-500/20 px-3 font-mono text-xs font-bold text-sky-200 transition hover:bg-sky-500/30"
             >
-              {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {playing ? "Duraklat" : atEnd ? "Bitti" : "Oynat"}
+              {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {playing ? "Duraklat" : "Oynat"}
+            </button>
+
+            {/* 1-Candle Step Back / Forward */}
+            <button
+              type="button"
+              onClick={() => {
+                setPlaying(false);
+                setCursor((c) => Math.max(0, c - 1));
+              }}
+              title="1 Mum Geri"
+              className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> 1M
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPlaying(false);
+                setCursor((c) => Math.min(candles.length - 1, c + 1));
+              }}
+              title="1 Mum İleri"
+              className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white"
+            >
+              1M <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+
+            {/* Event-Level Forward / Backward Stepping */}
+            <button
+              type="button"
+              disabled={syncedEvents.length === 0}
+              onClick={() => jumpEvent(-1)}
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-950/30 px-2 font-mono text-[10px] font-bold text-amber-200 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3 w-3" /> Olay
+            </button>
+            <button
+              type="button"
+              disabled={syncedEvents.length === 0}
+              onClick={() => jumpEvent(1)}
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-950/30 px-2 font-mono text-[10px] font-bold text-amber-200 disabled:opacity-40"
+            >
+              Olay <ChevronRight className="h-3 w-3" />
             </button>
 
             <button
               type="button"
-              disabled={loading || candles.length === 0 || atEnd}
               onClick={() => {
                 hapticShort();
                 setPlaying(false);
-                stepForward();
+                setPosition(null);
+                setCursor(Math.min(35, Math.max(0, candles.length - 1)));
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-200 transition hover:bg-zinc-800 active:scale-95 disabled:opacity-40"
-            >
-              <StepForward className="h-4 w-4" />
-              +1 Mum
-            </button>
-
-            <button
-              type="button"
-              disabled={loading || candles.length === 0}
-              onClick={handleRestart}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-xs font-bold text-zinc-400 transition hover:text-zinc-200 active:scale-95 disabled:opacity-40"
+              title="Sıfırla"
+              className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-zinc-400 hover:text-white"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Başa Sar
             </button>
-          </div>
 
-          <div className="flex items-center gap-1">
-            <FastForward className="h-3.5 w-3.5 text-zinc-500" />
-            {([1, 2, 4, 8] as const).map((sp) => (
-              <button
-                key={sp}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  setSpeed(sp);
-                }}
-                className={`min-h-[44px] min-w-[44px] cursor-pointer rounded-xl border font-mono text-xs font-bold transition ${
-                  speed === sp
-                    ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
-                    : "border-zinc-800 bg-zinc-900 text-zinc-400"
-                }`}
-              >
-                {sp}x
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Result Banner */}
-        {lastBanner && (
-          <div
-            className={`mt-3 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold ${
-              lastBanner.tone === "win"
-                ? "border-emerald-500/50 bg-emerald-950/35 text-emerald-200"
-                : lastBanner.tone === "liq"
-                ? "border-red-500/70 bg-red-950/50 text-red-100"
-                : "border-amber-500/50 bg-amber-950/35 text-amber-200"
-            }`}
-          >
-            {lastBanner.tone === "liq" && <Skull className="h-4 w-4 shrink-0 text-red-400" />}
-            <span>{lastBanner.text}</span>
-          </div>
-        )}
-
-        {/* Interactive Paper Trading Controls over Real Historical Candles */}
-        <div className="mt-3 rounded-xl border border-zinc-800/90 bg-zinc-900/45 p-3">
-          {!position ? (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold text-zinc-400 uppercase">
-                  Kaldıraç Seç (50x disiplin çarpanını düşürür)
-                </span>
-                <div className="flex gap-1.5">
-                  {REPLAY_LEVERAGES.map((lev) => (
-                    <button
-                      key={lev}
-                      type="button"
-                      onClick={() => {
-                        hapticShort();
-                        setLeverage(lev);
-                      }}
-                      className={`min-h-[44px] min-w-[46px] cursor-pointer rounded-xl border font-mono text-xs font-black transition ${
-                        leverage === lev
-                          ? lev >= 50
-                            ? "border-red-500 bg-red-600/25 text-red-200"
-                            : "border-amber-500 bg-amber-500/20 text-amber-200"
-                          : "border-zinc-800 bg-zinc-950 text-zinc-400"
-                      }`}
-                    >
-                      {lev}x
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
+            <div className="flex items-center gap-1">
+              <FastForward className="h-3.5 w-3.5 text-zinc-500" />
+              {SPEEDS.map((sp) => (
                 <button
+                  key={sp}
                   type="button"
-                  disabled={!currentCandle || atEnd}
-                  onClick={() => handleOpen("LONG")}
-                  className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-500/70 bg-emerald-600/90 text-sm font-black tracking-wider text-white uppercase shadow transition hover:bg-emerald-500 active:scale-95 disabled:opacity-40"
+                  onClick={() => setSpeed(sp)}
+                  className={`min-h-[32px] cursor-pointer rounded border px-1.5 font-mono text-[10px] font-bold ${
+                    speed === sp
+                      ? "border-sky-400/70 bg-sky-500/20 text-sky-200"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-500"
+                  }`}
                 >
-                  <TrendingUp className="h-4 w-4" />
-                  LONG AÇ ({leverage}x)
+                  {sp}x
                 </button>
-                <button
-                  type="button"
-                  disabled={!currentCandle || atEnd}
-                  onClick={() => handleOpen("SHORT")}
-                  className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500/70 bg-red-600/90 text-sm font-black tracking-wider text-white uppercase shadow transition hover:bg-red-500 active:scale-95 disabled:opacity-40"
-                >
-                  <TrendingDown className="h-4 w-4" />
-                  SHORT AÇ ({leverage}x)
-                </button>
-              </div>
+              ))}
             </div>
-          ) : (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1 font-mono text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded px-2 py-0.5 font-black ${
-                      position.side === "LONG"
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-red-500/20 text-red-300"
-                    }`}
-                  >
-                    {position.symbol} {position.side} {position.leverage}x
-                  </span>
-                  <span className="text-zinc-400">
-                    Giriş: <strong className="text-white">${position.entryPrice.toFixed(decimals)}</strong>
-                  </span>
-                  <span className="text-red-400">
-                    Liq: <strong>${position.liquidationPrice.toFixed(decimals)}</strong>
-                  </span>
-                </div>
-                {liveEval && (
-                  <div
-                    className={`text-base font-black ${
-                      liveEval.unrealizedPnl >= 0 ? "text-emerald-400" : "text-red-400"
-                    }`}
-                  >
-                    {liveEval.unrealizedPnl >= 0 ? "+" : ""}${liveEval.unrealizedPnl.toFixed(2)} (
-                    {liveEval.roePct >= 0 ? "+" : ""}
-                    {liveEval.roePct.toFixed(1)}% ROE)
-                  </div>
-                )}
-              </div>
+          </div>
 
-              <button
-                type="button"
-                onClick={handleClose}
-                className="min-h-[48px] cursor-pointer rounded-xl border border-amber-400/70 bg-amber-600 px-5 text-xs font-black tracking-wider text-white uppercase shadow transition hover:bg-amber-500 active:scale-95"
-              >
-                Pozisyonu Kapat
-              </button>
+          {currentCandle && (
+            <div className="font-mono text-xs tabular-nums text-zinc-300">
+              <span className="text-zinc-500">{formatTs(currentCandle.ts)}</span>{" "}
+              · <strong className="text-white">${currentCandle.close.toFixed(decimals)}</strong>
             </div>
           )}
         </div>
 
-        {/* Recent Replay Practice Trades */}
-        {trades.length > 0 && (
-          <div className="mt-3 space-y-1.5">
-            <div className="font-mono text-[10px] font-bold tracking-wider text-zinc-500 uppercase">
-              Tekrar Pratik Kayıtları ({trades.length})
+        <input
+          type="range"
+          min={0}
+          max={Math.max(0, candles.length - 1)}
+          value={cursor}
+          onChange={(e) => {
+            setPlaying(false);
+            setCursor(Number(e.target.value));
+          }}
+          aria-label="Replay mum zaman çubuğu"
+          className="mt-2 w-full accent-sky-400"
+        />
+      </div>
+
+      {/* Before vs After Event Forensics Comparison Card */}
+      {forensics && (
+        <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/80 p-3 font-mono text-[11px] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-zinc-300 uppercase">
+            <span className="inline-flex items-center gap-1.5">
+              <GitCompare className="h-3.5 w-3.5 text-sky-400" />
+              Olay Öncesi / Anı / Sonrası Forensics (-5 Mum → An → +5 Mum)
+            </span>
+            {activeFunding && (
+              <span className="text-zinc-400">
+                Funding {(Number(activeFunding.funding_rate) * 10_000).toFixed(2)} bps · OBI{" "}
+                {Number(activeFunding.imbalance).toFixed(2)}
+              </span>
+            )}
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded border border-zinc-800 bg-black/60 p-2">
+              <div className="text-[9px] text-zinc-500">ÖNCEKİ 5 MUM Δ</div>
+              <div
+                className={`font-black ${
+                  forensics.preMovePct >= 0 ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {forensics.preMovePct >= 0 ? "+" : ""}
+                {forensics.preMovePct.toFixed(2)}%
+              </div>
             </div>
-            <div className="grid gap-1.5 sm:grid-cols-2">
-              {trades.slice(0, 6).map((t) => (
+            <div className="rounded border border-zinc-800 bg-black/60 p-2">
+              <div className="text-[9px] text-zinc-500">SONRAKİ 5 MUM Δ</div>
+              <div
+                className={`font-black ${
+                  forensics.postMovePct >= 0 ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {forensics.postMovePct >= 0 ? "+" : ""}
+                {forensics.postMovePct.toFixed(2)}%
+              </div>
+            </div>
+            <div className="rounded border border-zinc-800 bg-black/60 p-2">
+              <div className="text-[9px] text-zinc-500">MUM ARALIĞI (VOL)</div>
+              <div className="font-black text-amber-300">
+                %{forensics.rangePct.toFixed(2)}
+              </div>
+            </div>
+            <div className="rounded border border-zinc-800 bg-black/60 p-2">
+              <div className="text-[9px] text-zinc-500">HACİM KATSAYISI</div>
+              <div className="font-black text-sky-300">
+                {forensics.volRatio.toFixed(2)}x
+              </div>
+            </div>
+          </div>
+
+          {forensics.eventsAtCursor.length > 0 && (
+            <div className="mt-2 space-y-1 border-t border-zinc-800 pt-2">
+              {forensics.eventsAtCursor.slice(0, 3).map((se) => (
                 <div
-                  key={t.id}
-                  className={`flex items-center justify-between rounded-lg border px-2.5 py-2 font-mono text-[11px] ${
-                    t.liquidated
-                      ? "border-red-500/50 bg-red-950/30"
-                      : t.netPnl >= 0
-                      ? "border-emerald-500/30 bg-emerald-950/20"
-                      : "border-zinc-800 bg-zinc-950/80"
-                  }`}
+                  key={se.event.id}
+                  className="flex items-center justify-between rounded bg-amber-950/30 px-2 py-1 text-[10px] text-amber-200"
                 >
-                  <div>
-                    <span className="font-bold text-white">
-                      {t.symbol.replace("USDT", "")} {t.side} {t.leverage}x
-                    </span>
-                    <span className="ml-1.5 text-zinc-500">
-                      ${t.entryPrice.toFixed(decimals)} → ${t.exitPrice.toFixed(decimals)}
-                    </span>
-                  </div>
-                  <span
-                    className={`font-black ${
-                      t.liquidated
-                        ? "text-red-400"
-                        : t.netPnl >= 0
-                        ? "text-emerald-400"
-                        : "text-rose-400"
-                    }`}
-                  >
-                    {t.liquidated ? "LİKİDE" : `${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`}
+                  <span className="truncate">
+                    <strong className="mr-1.5">[{se.event.type}]</strong>
+                    {se.event.message}
+                  </span>
+                  <span className="shrink-0 text-amber-400">
+                    {new Date(se.event.created_at).toLocaleTimeString("tr-TR")}
                   </span>
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Virtual "Ne Olurdu?" Trade Simulator */}
+      <div className="mt-3 grid gap-3 lg:grid-cols-12">
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/75 p-3 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+            <span className="text-zinc-400">
+              Sanal Bakiye:{" "}
+              <strong className="text-amber-300">${virtualBalance.toFixed(2)}</strong>
+            </span>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] text-zinc-500">Kaldıraç:</span>
+              {LEVERAGES.map((lv) => (
+                <button
+                  key={lv}
+                  type="button"
+                  disabled={!!position}
+                  onClick={() => setLeverage(lv)}
+                  className={`min-h-[30px] cursor-pointer rounded border px-2 text-[10px] font-bold disabled:opacity-40 ${
+                    leverage === lv
+                      ? "border-amber-400/70 bg-amber-500/20 text-amber-200"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-500"
+                  }`}
+                >
+                  {lv}x
+                </button>
+              ))}
+            </div>
           </div>
-        )}
-        <div className="mt-3">
-          <SimulationDisclaimerBanner compact />
+
+          {!position ? (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={!currentCandle}
+                onClick={() => handleOpen("LONG")}
+                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-emerald-500/60 bg-emerald-600/20 font-mono text-xs font-black text-emerald-200 uppercase transition hover:bg-emerald-600/35 disabled:opacity-40"
+              >
+                <TrendingUp className="h-4 w-4" />
+                Burada LONG Aç
+              </button>
+              <button
+                type="button"
+                disabled={!currentCandle}
+                onClick={() => handleOpen("SHORT")}
+                className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-500/60 bg-rose-600/20 font-mono text-xs font-black text-rose-200 uppercase transition hover:bg-rose-600/35 disabled:opacity-40"
+              >
+                <TrendingDown className="h-4 w-4" />
+                Burada SHORT Aç
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-950/20 p-2.5 font-mono text-xs">
+              <div>
+                <div className="font-bold text-white">
+                  {position.side} {position.leverage}x · Giriş $
+                  {position.entryPrice.toFixed(decimals)}
+                </div>
+                <div className="text-[10px] text-zinc-400">
+                  Liq: <span className="text-rose-400">${position.liquidationPrice.toFixed(decimals)}</span>{" "}
+                  · Teminat: <span className="text-amber-300">${position.isolatedMargin.toFixed(0)}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {openOutcome && (
+                  <span
+                    className={`font-black ${
+                      openOutcome.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
+                    {openOutcome.unrealizedPnl >= 0 ? "+" : ""}$
+                    {openOutcome.unrealizedPnl.toFixed(2)} ({openOutcome.roePct.toFixed(1)}%)
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleManualClose}
+                  className="min-h-[34px] cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-[11px] font-bold text-zinc-200 hover:bg-zinc-800"
+                >
+                  Kapat
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Replay Trade History */}
+        <div className="rounded-lg border border-zinc-800 bg-zinc-950/75 p-3 font-mono text-[11px] lg:col-span-5">
+          <div className="mb-1.5 text-[10px] font-bold text-zinc-400 uppercase">
+            Replay Sanal İşlem Geçmişi
+          </div>
+          {closedHistory.length === 0 ? (
+            <p className="text-xs text-zinc-500">
+              Henüz replay işlemi kapanmadı. Geçmiş bir mumda LONG/SHORT açıp Oynat&apos;a bas!
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {closedHistory.slice(0, 4).map((h, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between rounded bg-black/50 px-2 py-1"
+                >
+                  <span className="flex items-center gap-1 text-zinc-300">
+                    {h.reason === "LİKİDASYON" && (
+                      <Skull className="h-3 w-3 text-rose-400" />
+                    )}
+                    {h.side} · {h.reason}
+                  </span>
+                  <span
+                    className={
+                      h.pnl >= 0
+                        ? "font-bold text-emerald-400"
+                        : "font-bold text-rose-400"
+                    }
+                  >
+                    {h.pnl >= 0 ? "+" : ""}${h.pnl.toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -1,0 +1,160 @@
+"""
+TAO Visual Intelligence Revolution — Deterministic Quant Analytics Backend Mirror.
+Exact Python counterpart to src/frontend/utils/quantAnalytics.ts used for backend validation
+and unit-test data-accuracy verification (zero randomness, zero synthetic data).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Sequence
+
+
+def compute_ema(closes: Sequence[float], period: int) -> List[float]:
+    if not closes or period <= 0:
+        return []
+    k = 2.0 / (period + 1.0)
+    out: List[float] = []
+    ema = float(closes[0])
+    for i, c in enumerate(closes):
+        val = float(c)
+        ema = val if i == 0 else val * k + ema * (1.0 - k)
+        out.append(round(ema, 6))
+    return out
+
+
+def compute_vwap(candles: Sequence[Dict[str, float]]) -> List[float]:
+    if not candles:
+        return []
+    cum_pv = 0.0
+    cum_vol = 0.0
+    out: List[float] = []
+    for c in candles:
+        typical = (float(c["high"]) + float(c["low"]) + float(c["close"])) / 3.0
+        vol = max(0.0, float(c.get("volume", 0.0)))
+        cum_pv += typical * vol
+        cum_vol += vol
+        vwap = (cum_pv / cum_vol) if cum_vol > 0 else typical
+        out.append(round(vwap, 6))
+    return out
+
+
+def compute_realized_volatility_pct(closes: Sequence[float], window: int = 30) -> float:
+    sliced = list(closes[-max(2, window) :])
+    if len(sliced) < 3:
+        return 0.0
+    rets: List[float] = []
+    for i in range(1, len(sliced)):
+        if sliced[i - 1] > 0 and sliced[i] > 0:
+            rets.append(math.log(sliced[i] / sliced[i - 1]))
+    if len(rets) < 2:
+        return 0.0
+    mean = sum(rets) / len(rets)
+    variance = sum((r - mean) ** 2 for r in rets) / (len(rets) - 1)
+    return round(math.sqrt(variance) * 100.0, 4)
+
+
+def bucket_market_liquidations(
+    items: Sequence[Dict[str, Any]],
+    symbol: str,
+    reference_price: float,
+    bucket_pct: float = 0.0025,
+    max_buckets: int = 16,
+) -> List[Dict[str, Any]]:
+    filtered = [
+        it for it in items if symbol == "ALL" or str(it.get("symbol", "")).upper() == symbol
+    ]
+    if not filtered:
+        return []
+
+    ref_px = reference_price if reference_price > 0 else float(filtered[0]["price"])
+    if ref_px <= 0:
+        return []
+    step = max(ref_px * bucket_pct, 0.0001)
+
+    buckets: Dict[int, Dict[str, Any]] = {}
+    for it in filtered:
+        px = float(it.get("price", 0.0))
+        notional = float(it.get("notionalUsdt", 0.0))
+        side = str(it.get("liquidatedSide", "LONG")).upper()
+        ts = int(it.get("timestampMs", 0))
+        if px <= 0 or notional <= 0:
+            continue
+        idx = int(math.floor(px / step))
+        cur = buckets.setdefault(
+            idx,
+            {"longLiqUsdt": 0.0, "shortLiqUsdt": 0.0, "eventCount": 0, "latestTimestampMs": 0},
+        )
+        if side == "LONG":
+            cur["longLiqUsdt"] += notional
+        else:
+            cur["shortLiqUsdt"] += notional
+        cur["eventCount"] += 1
+        cur["latestTimestampMs"] = max(cur["latestTimestampMs"], ts)
+
+    rows: List[Dict[str, Any]] = []
+    decimals = 4 if ref_px < 10 else 2
+    for idx, val in buckets.items():
+        low = idx * step
+        high = (idx + 1) * step
+        total = val["longLiqUsdt"] + val["shortLiqUsdt"]
+        rows.append(
+            {
+                "priceLevel": round((low + high) / 2.0, decimals),
+                "bucketLow": low,
+                "bucketHigh": high,
+                "longLiqUsdt": val["longLiqUsdt"],
+                "shortLiqUsdt": val["shortLiqUsdt"],
+                "totalUsdt": total,
+                "eventCount": val["eventCount"],
+                "latestTimestampMs": val["latestTimestampMs"],
+            }
+        )
+
+    rows.sort(key=lambda r: r["totalUsdt"], reverse=True)
+    top = sorted(rows[:max_buckets], key=lambda r: r["priceLevel"], reverse=True)
+    max_total = max((r["totalUsdt"] for r in top), default=1.0) or 1.0
+    for r in top:
+        r["intensity01"] = round(r["totalUsdt"] / max_total, 4)
+    return top
+
+
+def compute_pearson_correlation(xs: Sequence[float], ys: Sequence[float]) -> float:
+    n = min(len(xs), len(ys))
+    if n < 3:
+        return 0.0
+    mean_x = sum(xs[:n]) / n
+    mean_y = sum(ys[:n]) / n
+    num = sum((xs[i] - mean_x) * (ys[i] - mean_y) for i in range(n))
+    den_x = sum((xs[i] - mean_x) ** 2 for i in range(n))
+    den_y = sum((ys[i] - mean_y) ** 2 for i in range(n))
+    denom = math.sqrt(den_x * den_y)
+    if denom <= 1e-12:
+        return 0.0
+    return round(max(-1.0, min(1.0, num / denom)), 4)
+
+
+def compute_max_drawdown_pct(
+    closed_pnls: Sequence[float],
+    start_capital: float = 1000.0,
+) -> float:
+    running = start_capital
+    peak = start_capital
+    max_dd = 0.0
+    for pnl in closed_pnls:
+        running = max(0.0, running + float(pnl))
+        if running > peak:
+            peak = running
+        if peak > 0:
+            dd = ((peak - running) / peak) * 100.0
+            if dd > max_dd:
+                max_dd = dd
+    return round(max_dd, 2)
+
+
+def compute_profit_factor(closed_pnls: Sequence[float]) -> float:
+    gross_win = sum(p for p in closed_pnls if p > 0)
+    gross_loss = sum(abs(p) for p in closed_pnls if p < 0)
+    if gross_loss > 0:
+        return round(min(9.99, gross_win / gross_loss), 2)
+    return 9.99 if gross_win > 0 else 0.0

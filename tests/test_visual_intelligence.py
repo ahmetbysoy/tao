@@ -1,0 +1,69 @@
+"""
+Data accuracy unit tests for TAO Visual Intelligence Revolution (FAZ 1–7).
+Validates EMA, VWAP, realized volatility, price-bucketed real market liquidation density,
+Price/OI Pearson correlation, Max Drawdown %, and Profit Factor.
+"""
+
+import math
+from src.backend.quant_analytics import (
+    bucket_market_liquidations,
+    compute_ema,
+    compute_max_drawdown_pct,
+    compute_pearson_correlation,
+    compute_profit_factor,
+    compute_realized_volatility_pct,
+    compute_vwap,
+)
+
+
+def test_ema_and_vwap_accuracy_on_real_style_candles():
+    candles = [
+        {"high": 102.0, "low": 98.0, "close": 100.0, "volume": 10.0},
+        {"high": 106.0, "low": 100.0, "close": 104.0, "volume": 30.0},
+        {"high": 108.0, "low": 102.0, "close": 106.0, "volume": 60.0},
+    ]
+    ema3 = compute_ema([c["close"] for c in candles], period=3)
+    # k = 2/(3+1) = 0.5 -> [100, 102, 104]
+    assert ema3 == [100.0, 102.0, 104.0]
+
+    vwap = compute_vwap(candles)
+    # Typical prices: 100.0 (vol 10), 103.333333 (vol 30), 105.333333 (vol 60)
+    expected_final = (100.0 * 10 + (310.0 / 3) * 30 + (316.0 / 3) * 60) / 100.0
+    assert math.isclose(vwap[-1], expected_final, rel_tol=1e-4)
+    assert vwap[0] == 100.0
+
+
+def test_realized_volatility_zero_on_flat_and_positive_on_moves():
+    assert compute_realized_volatility_pct([100.0, 100.0, 100.0, 100.0]) == 0.0
+    vol = compute_realized_volatility_pct([100.0, 102.0, 99.0, 103.5, 101.0])
+    assert vol > 1.0
+
+
+def test_market_liquidation_bucketing_separates_symbol_and_sides():
+    items = [
+        {"symbol": "BTCUSDT", "price": 60010.0, "notionalUsdt": 150000.0, "liquidatedSide": "LONG", "timestampMs": 1000},
+        {"symbol": "BTCUSDT", "price": 60040.0, "notionalUsdt": 50000.0, "liquidatedSide": "SHORT", "timestampMs": 2000},
+        {"symbol": "BTCUSDT", "price": 61200.0, "notionalUsdt": 400000.0, "liquidatedSide": "SHORT", "timestampMs": 3000},
+        {"symbol": "ETHUSDT", "price": 2000.0, "notionalUsdt": 900000.0, "liquidatedSide": "LONG", "timestampMs": 4000},
+    ]
+    btc_buckets = bucket_market_liquidations(items, symbol="BTCUSDT", reference_price=60000.0, bucket_pct=0.0025)
+    # Step = 150 -> 60010 and 60040 fall in same bucket (60000..60150), 61200 in separate higher bucket
+    assert len(btc_buckets) == 2
+    # Sorted high price -> low price
+    assert btc_buckets[0]["priceLevel"] > btc_buckets[1]["priceLevel"]
+    assert btc_buckets[0]["shortLiqUsdt"] == 400000.0
+    assert btc_buckets[0]["intensity01"] == 1.0
+    assert btc_buckets[1]["longLiqUsdt"] == 150000.0
+    assert btc_buckets[1]["shortLiqUsdt"] == 50000.0
+    assert btc_buckets[1]["intensity01"] == 0.5
+
+
+def test_pearson_correlation_and_trader_drawdown_profit_factor():
+    assert compute_pearson_correlation([1, 2, 3, 4, 5], [10, 20, 30, 40, 50]) == 1.0
+    assert compute_pearson_correlation([1, 2, 3, 4, 5], [50, 40, 30, 20, 10]) == -1.0
+
+    # Equity path: 1000 -> 1250 (peak) -> 1000 (dd 20%) -> 900 (dd 28%) -> 1100
+    pnls = [250.0, -250.0, -100.0, 200.0]
+    assert compute_max_drawdown_pct(pnls, start_capital=1000.0) == 28.0
+    # Gross win = 450, gross loss = 350 -> PF = 1.29
+    assert compute_profit_factor(pnls) == 1.29
