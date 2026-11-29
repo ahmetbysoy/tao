@@ -328,8 +328,9 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ### BÖLÜM B — Oda Bazlı AAA Oyun Deneyimi Yükseltmeleri (`P1`)
 
-#### `TODO-VIS-007` — ODA 03 Hiyerarşi Reformu (Arena Önce!), Canlı Kıvılcımlı Fitil Canvas'ı & Portreli Tutarlılık Panosu
+#### `[x] TODO-VIS-007` — ODA 03 Hiyerarşi Reformu (Arena Önce!), Canlı Kıvılcımlı Fitil Canvas'ı & Portreli Tutarlılık Panosu *(TAMAMLANDI — Sprint 2)*
 - **Öncelik:** `P1`
+- **Durum:** `[x] TAMAMLANDI` — `FitilFuseCanvas.tsx`, `FitilAvi.tsx`, `MahalleKupasi.tsx`, `CharacterAvatar.tsx`, `App.tsx`, `tests/test_visual_overhaul_sprint2_vis007.py` (`90/90` pytest).
 - **İlgili oda:** ODA 03 — Fitil Arenası & Mahalle Kupası
 - **Mevcut durum:** Canlı `d_oda03_fitil_top.png` ve `d_oda03_fitil_mid.png` ekran görüntülerinde: (1) `MahalleKupasi` kupa oluşturma formu viewport'un üst `%55`'ini kaplayarak asıl oyun olan `FitilAvi`'yi ekran dışına itiyor, (2) ODA 03'te `0` Canvas var ve `FitilAvi` sparkline alanı sade bir mavi çizgi, (3) `Tutarlılık Skor Panosu`nda 5 trader'ın hiçbiri `CharacterAvatar` portresine sahip değil.
 - **Tespit edilen eksiklik:** Arena odasına giren oyuncu oyun yerine form görüyor; 10 saniyelik gerilimin fiziksel görsel/kıvılcım karşılığı eksik; liderlik listesi karaktersiz metin tablosu.
@@ -711,6 +712,19 @@ Her görev sıkı sıralı olarak uygulanmış; `npm run build`, `pytest`, Playw
 | Zoom Altında Tıklama Hit-Test (Tefeci + Selo + Mehmet) | `3/3` | **`3/3`** (`Desktop`, `Mobile`, `reduced-motion`) | PASS |
 | Mobil FPS (`390×844`) / Konsol & Sayfa Hatası | `58 FPS` / `0` | **`41–59 FPS`** (`≥ 28 FPS`) / **`0`** | PASS |
 | `pytest -q` / `npm run build` (`index` gz) | `81 passed` / `66.60 kB gz` | **`84 passed`** / **`66.62 kB gz`** (`0` yeni npm bağımlılığı) | PASS |
+
+### 10.3 Sprint 2 Görev Telemetrisi (`TODO-VIS-007`)
+
+| Metrik | Önce (`1996def`) | Sonra (`TODO-VIS-007`) | Durum |
+| --- | --- | --- | --- |
+| Masaüstü (`1440×900`) `YUKARI / AŞAĞI` Buton Konumu | `top: 949px`, `bottom: 1005px` (ekran dışı) | **`top: 682px`, `bottom: 738px`** (`162px` fold üstü pay!) | PASS |
+| Mobil (`390×844`) `YUKARI / AŞAĞI` Buton Konumu | `top: 2490px`, `bottom: 2546px` (ekran dışı; `darkPatternDesk` balina itmesi + açık Kupa formu) | **`top: 640px`, `bottom: 690px`** (`BottomNav` üstü, scroll'suz tam görünür!) | PASS |
+| ODA 03 Sayfa Yüksekliği (`1440×900` / `390×844`) | `1,670px` / `3,442px` | **`1,406px`** / **`1,531px`** (`-%55.5` mobil küçülme) | PASS |
+| Canlı Kıvılcımlı Fitil Canvas (`FitilFuseCanvas.tsx`) | Yok (`0` Canvas) | **Var** (`1326×70` masaüstü, `316×58` mobil; `useCanvasLifecycle` + `AmbientParticlePool` + gerçek `bookTicker` enerji dalgası + son 3 sn kritik aşırı ısınma + 250ms kilitleme ışığı) | PASS |
+| `Tutarlılık Skor Panosu` Portreleri | `0/6` (yalnızca metin) | **`6/6` yüklü avatar** (`5` canlı duygu `CharacterAvatar` + oyuncu `6. KOLTUK` portresi, `0` kırık görsel) | PASS |
+| `MahalleKupasi` Kompakt Şerit & `?cup=TEST7X` Akışı | Daima açık tam form (`~410px`) | Varsayılan kompakt tek satır altın şerit / çekmece; **`?cup=TEST7X` otomatik `"Kodla Katıl"` açık + kod ön-dolu (`inviteFlowPass: true`)** | PASS |
+| `prefers-reduced-motion: reduce` / Mobil FPS | Above-fold: `false` / `60 FPS` | Above-fold: **`true`**, statik yüksek-kontrast fitil / **`61 FPS`** (`0` yatay taşma, `0` konsol/sayfa hatası) | PASS |
+| `pytest -q` / `npm run build` (`index` gz) | `84 passed` / `66.62 kB gz` | **`90 passed`** (`test_tur1_rules.py`, `test_tur2_rules.py`, `test_visual_overhaul_sprint2_vis007.py` %100) / **`66.63 kB gz`** (`0` yeni npm bağımlılığı) | PASS |
 
 ---
 

@@ -19,6 +19,7 @@ interface CharacterAvatarProps {
   sizeClass?: string;
   roundedClass?: string;
   showExpressionBadge?: boolean;
+  eager?: boolean;
   className?: string;
 }
 
@@ -36,6 +37,7 @@ const CharacterAvatarInner: React.FC<CharacterAvatarProps> = ({
   sizeClass = "h-11 w-11",
   roundedClass = "rounded-xl",
   showExpressionBadge = false,
+  eager = false,
   className = "",
 }) => {
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -106,7 +108,7 @@ const CharacterAvatarInner: React.FC<CharacterAvatarProps> = ({
         ref={imgRef}
         src={restingSrc}
         alt={alt}
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
         decoding="async"
         className="h-full w-full object-cover transition-transform duration-75 will-change-transform"
         onError={(e) => {

@@ -1790,8 +1790,8 @@ export default function App() {
           onDismiss={() => setWhalePanicActive(false)}
         />
 
-        {/* Global Whale Panic shortcut banner whenever real $1M+ Whale Panic strikes outside Tefeci Masası */}
-        {whalePanicActive && activeTab !== "debts" && darkPatternDesk}
+        {/* Global Whale Panic shortcut banner whenever real $1M+ Whale Panic strikes outside Tefeci Masası & ODA 03 Fitil Arena */}
+        {whalePanicActive && activeTab !== "debts" && activeTab !== "fitil" && darkPatternDesk}
 
         <AnimatePresence mode="wait">
           <m.div
@@ -2447,9 +2447,9 @@ export default function App() {
           </>
         )}
 
-        {/* TAB 3: FİTİL AVI & MAHALLE KUPASI (ODA 03 — Competitive Arena) */}
+        {/* TAB 3: FİTİL AVI & MAHALLE KUPASI (ODA 03 — Competitive Arena, TODO-VIS-007) */}
         {activeTab === "fitil" && (
-          <>
+          <div className="space-y-3 sm:space-y-4">
             <RoomHeaderBanner
               room="fitil"
               metrics={[
@@ -2480,12 +2480,14 @@ export default function App() {
                 ticks={ticks}
                 binanceConnected={binanceConnected}
                 traders={traders}
+                playerAvatarId={playerSeat.avatarId}
+                playerNickname={playerSeat.nickname}
                 onStatsChange={handleFitilStatsChange}
                 onRoundCancelled={handleFitilRoundCancelled}
               />
             </Suspense>
             {liquidationBanner}
-          </>
+          </div>
         )}
 
         {/* TAB 4: TEFECİ MASASI & SENETLER (ODA 04 — 3-Drawer Crimson Vault + Paginated Revenge Ledger) */}

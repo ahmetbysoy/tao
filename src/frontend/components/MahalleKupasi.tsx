@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Award,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Link2,
@@ -60,6 +62,9 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
   const [participants, setParticipants] = useState<CupParticipantRow[]>([]);
   const [copiedType, setCopiedType] = useState<"code" | "link" | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  // TODO-VIS-007: Compact single-row golden invite strip by default so 10s Fitil Arena sits
+  // above the fold; auto-expands immediately when entering via a ?cup=XXXX invite link.
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(() => Boolean(initialInviteCode));
 
   const myClientId = useMemo(() => getOrCreateClientId(), []);
 
@@ -67,6 +72,7 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
     if (initialInviteCode && !activeSession) {
       setMode("join");
       setJoinCode(initialInviteCode);
+      setDrawerOpen(true);
     }
   }, [initialInviteCode, activeSession]);
 
@@ -203,43 +209,124 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
     );
   }
 
-  return (
-    <section className="rounded-xl border border-amber-500/35 bg-gradient-to-br from-[#141008] via-zinc-950 to-zinc-950 p-3.5 shadow-xl sm:p-4">
-      {/* Header with bespoke Ottoman-cyberpunk trophy crest */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <img
-            src="/fitil/mahalle-kupasi-trophy.webp"
-            alt="Mahalle Kupası"
-            loading="lazy"
-            className="h-14 w-14 shrink-0 rounded-xl border border-amber-500/45 bg-black object-cover shadow-lg"
-          />
-          <div>
-            <h2 className="font-display flex flex-wrap items-center gap-2 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
-              <Trophy className="h-4 w-4 text-amber-400" />
-              Mahalle Kupası
-              <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-                ÜYELİKSİZ · DAVET KODU
-              </span>
-            </h2>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              Aynı linkte arkadaşlarınla yarış — sıralama ham kârla değil{" "}
-              <strong className="text-amber-300">İstikrar Skoru (İsabet × Disiplin)</strong> ile belirlenir.
-            </p>
-          </div>
-        </div>
+  const leader = ranked[0] ?? null;
 
-        {activeSession && (
+  return (
+    <section
+      data-testid="mahalle-kupasi-panel"
+      className={`rounded-xl border border-amber-500/35 bg-gradient-to-br from-[#141008] via-zinc-950 to-zinc-950 shadow-xl transition-all ${
+        drawerOpen ? "p-3.5 sm:p-4" : "px-3 py-2 sm:px-3.5 sm:py-2.5"
+      }`}
+    >
+      {/* TODO-VIS-007: Compact Golden Invite Strip (no cup) OR Compact Live Podium Strip (active cup) */}
+      {!drawerOpen ? (
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/fitil/mahalle-kupasi-trophy.webp"
+              alt="Mahalle Kupası"
+              loading="lazy"
+              className="h-9 w-9 shrink-0 rounded-lg border border-amber-500/45 bg-black object-cover shadow"
+            />
+            {activeSession ? (
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 font-display text-xs font-black tracking-wider text-amber-300 uppercase sm:text-sm">
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate">{cupMeta?.title || "Mahalle Kupası"}</span>
+                  <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-200">
+                    {activeSession.code}
+                  </span>
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[10px] text-zinc-400 tabular-nums">
+                  {cupEnded ? "Kupa Bitti" : `Kalan ${formatDurationCompact(remainingMs)}`} ·{" "}
+                  {ranked.length} yarışmacı
+                  {leader ? ` · #1 ${leader.nickname} (${leader.consistency_score}p)` : ""}
+                </div>
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 font-display text-xs font-black tracking-wider text-amber-300 uppercase sm:text-sm">
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate">Mahalle Kupası</span>
+                  <span className="hidden rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-emerald-300 sm:inline">
+                    ARKADAŞLA YARIŞ
+                  </span>
+                </div>
+                <p className="truncate text-[10.5px] text-zinc-400">
+                  Üyeliksiz davet koduyla özel masa kur veya arkadaşının kupasına katıl.
+                </p>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            onClick={handleLeave}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-300 transition hover:bg-zinc-800 active:scale-95"
+            aria-expanded={false}
+            data-testid="mahalle-kupasi-toggle"
+            onClick={() => {
+              hapticShort();
+              playClick();
+              setDrawerOpen(true);
+            }}
+            className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 py-1.5 font-mono text-[11px] font-black text-amber-200 transition hover:bg-amber-500/30 active:scale-95 sm:px-3"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Ayrıl
+            <span>{activeSession ? "Kürsüyü Aç" : "Kupa Kur / Katıl"}</span>
+            <ChevronDown className="h-3.5 w-3.5" />
           </button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <>
+          {/* Expanded Header with bespoke Ottoman-cyberpunk trophy crest */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <img
+                src="/fitil/mahalle-kupasi-trophy.webp"
+                alt="Mahalle Kupası"
+                loading="lazy"
+                className="h-12 w-12 shrink-0 rounded-xl border border-amber-500/45 bg-black object-cover shadow-lg sm:h-14 sm:w-14"
+              />
+              <div>
+                <h2 className="font-display flex flex-wrap items-center gap-2 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
+                  <Trophy className="h-4 w-4 text-amber-400" />
+                  Mahalle Kupası
+                  <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                    ÜYELİKSİZ · DAVET KODU
+                  </span>
+                </h2>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  Aynı linkte arkadaşlarınla yarış — sıralama ham kârla değil{" "}
+                  <strong className="text-amber-300">İstikrar Skoru (İsabet × Disiplin)</strong> ile belirlenir.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {activeSession && (
+                <button
+                  type="button"
+                  onClick={handleLeave}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-300 transition hover:bg-zinc-800 active:scale-95"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Ayrıl
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={true}
+                data-testid="mahalle-kupasi-toggle"
+                onClick={() => {
+                  hapticShort();
+                  playClick();
+                  setDrawerOpen(false);
+                }}
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-950/35 px-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-900/45 active:scale-95"
+              >
+                <span>Daralt</span>
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
 
       {/* LOBBY VIEW (Not currently in a cup) */}
       {!activeSession ? (
@@ -580,6 +667,8 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </section>
   );

@@ -12,6 +12,9 @@ import {
   WifiOff,
 } from "lucide-react";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { FitilFuseCanvas } from "./FitilFuseCanvas";
+import { isTraderInFearVisualState, TraderExpression } from "../utils/avatars";
+import { getPlayerAvatarSrc, PlayerAvatarId } from "../utils/playerSeat";
 import {
   buildConsistencyLeaderboard,
   calcConsistencyScore,
@@ -40,6 +43,8 @@ interface FitilAviProps {
   ticks: Record<string, PriceTick>;
   binanceConnected: boolean;
   traders: TraderRow[];
+  playerAvatarId?: PlayerAvatarId;
+  playerNickname?: string;
   onStatsChange?: (stats: FitilStats) => void;
   onRoundCancelled?: () => void;
 }
@@ -63,6 +68,8 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
   ticks,
   binanceConnected,
   traders,
+  playerAvatarId,
+  playerNickname,
   onStatsChange,
   onRoundCancelled,
 }) => {
@@ -72,6 +79,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
   const [activeRound, setActiveRound] = useState<ActiveRound | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [sparkPrices, setSparkPrices] = useState<number[]>([]);
+  const [lockFlashUntilMs, setLockFlashUntilMs] = useState<number>(0);
   const [lastResult, setLastResult] = useState<
     | (FitilSettlement & {
         symbol: FitilSymbol;
@@ -238,6 +246,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
     hapticShort();
     playClick();
     setLastResult(null);
+    setLockFlashUntilMs(started + 250);
     setSparkPrices([lockedPrice]);
     setActiveRound({
       symbol,
@@ -281,6 +290,14 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
     () => buildConsistencyLeaderboard(stats, traders),
     [stats, traders]
   );
+
+  const traderById = useMemo(
+    () => new Map<string, TraderRow>(traders.map((t) => [t.id, t])),
+    [traders]
+  );
+
+  const lockFlashActive = lockFlashUntilMs > nowMs;
+  const playerAvatarSrc = getPlayerAvatarSrc(playerAvatarId);
 
   // Build SVG sparkline polyline + gradient area fill from real live ticks (TODO-008)
   const sparkSvg = useMemo(() => {
@@ -333,11 +350,11 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-[#09090d]/88 to-[#07080c]/96" />
 
-        <div className="relative z-10 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display flex items-center gap-1.5 text-base font-black tracking-wider text-amber-300 uppercase">
+        <div className="relative z-10 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="font-display flex items-center gap-1.5 text-sm font-black tracking-wider text-amber-300 uppercase sm:text-base">
                   <Flame className="h-4 w-4 text-amber-400" />
                   Fitil Avı · 10 Sn Canlı Arena
                 </h2>
@@ -359,12 +376,12 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                   )}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-zinc-300">
+              <p className="mt-0.5 hidden text-xs text-zinc-300 sm:block">
                 Giriş fiyatı gerçek tahtadan kilitlenir, 10. saniyedeki gerçek fiyat sonucu belirler.
               </p>
               {feverBadge && (
                 <div
-                  className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-black tracking-wider uppercase ${feverBadge.cls}`}
+                  className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-black tracking-wider uppercase ${feverBadge.cls}`}
                 >
                   <Flame className="h-3 w-3 text-amber-300" />
                   {feverBadge.label} ({stats.streak}x SERİ · {nextMultiplier.toFixed(2)}x)
@@ -372,16 +389,18 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2 font-mono tabular-nums">
-              <div className="rounded-xl border border-zinc-800 bg-black/75 px-3 py-1.5 text-right backdrop-blur-sm">
-                <div className="text-[9px] text-zinc-500 uppercase">Sanal Puan</div>
-                <div className="text-base font-black text-white">
+            <div className="flex items-center gap-1.5 font-mono tabular-nums sm:gap-2">
+              <div className="rounded-lg border border-zinc-800 bg-black/75 px-2.5 py-1 text-right backdrop-blur-sm sm:rounded-xl sm:px-3 sm:py-1.5">
+                <div className="text-[8.5px] text-zinc-500 uppercase sm:text-[9px]">Sanal Puan</div>
+                <div className="text-sm font-black text-white sm:text-base">
                   {stats.points.toLocaleString("tr-TR")}
                 </div>
               </div>
-              <div className="rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 text-right backdrop-blur-sm">
-                <div className="text-[9px] text-amber-300/80 uppercase">Seri / Çarpan</div>
-                <div className="text-base font-black text-amber-300">
+              <div className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 text-right backdrop-blur-sm sm:rounded-xl sm:px-3 sm:py-1.5">
+                <div className="text-[8.5px] text-amber-300/80 uppercase sm:text-[9px]">
+                  Seri / Çarpan
+                </div>
+                <div className="text-sm font-black text-amber-300 sm:text-base">
                   {stats.streak} · {nextMultiplier.toFixed(2)}x
                 </div>
               </div>
@@ -389,7 +408,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
           </div>
 
           {/* Symbol Selector */}
-          <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:mt-3.5 sm:gap-2">
             {SYMBOL_LIST.map(({ key, label, decimals }) => {
               const tk = ticks[key];
               const selected = (activeRound?.symbol ?? symbol) === key;
@@ -407,7 +426,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                     hapticShort();
                     setSymbol(key);
                   }}
-                  className={`flex min-h-[52px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2 font-mono tabular-nums transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-1.5 font-mono tabular-nums transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[50px] sm:py-2 ${
                     selected
                       ? "border-amber-400 bg-amber-500/20 text-white shadow-[0_0_18px_rgba(245,158,11,0.18)]"
                       : "border-zinc-800 bg-black/65 text-zinc-400 hover:border-zinc-700"
@@ -415,7 +434,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                 >
                   <span className="text-xs font-black">{label}</span>
                   <span
-                    className={`text-[11px] font-bold ${
+                    className={`text-[10.5px] font-bold sm:text-[11px] ${
                       fresh ? "text-emerald-300" : "text-red-400"
                     }`}
                   >
@@ -431,21 +450,21 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
             })}
           </div>
 
-          {/* Live Price Arena + Live 25-Tick Sparkline + 10s Progress */}
-          <div className="mt-4 rounded-xl border border-zinc-800/90 bg-black/75 p-4 backdrop-blur-sm">
+          {/* Live Price Arena + Live Sparking FitilFuseCanvas + 25-Tick Real Sparkline */}
+          <div className="mt-2.5 rounded-xl border border-zinc-800/90 bg-black/75 p-2.5 backdrop-blur-sm sm:mt-3.5 sm:p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="font-mono text-[10px] text-zinc-500 uppercase">
+                <div className="font-mono text-[9.5px] text-zinc-500 uppercase sm:text-[10px]">
                   {activeRound ? "Kilitli Giriş → Canlı Fiyat" : `${symbol} Canlı Binance Fiyatı`}
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-baseline gap-2 font-mono tabular-nums">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5 font-mono tabular-nums sm:gap-2">
                   {activeRound && (
-                    <span className="text-sm font-bold text-zinc-400">
+                    <span className="text-xs font-bold text-zinc-400 sm:text-sm">
                       ${activeRound.entryPrice.toFixed(activeDecimals)} →
                     </span>
                   )}
                   <span
-                    className={`text-2xl font-black sm:text-3xl ${
+                    className={`text-xl font-black sm:text-3xl ${
                       !isFeedFresh
                         ? "text-red-400"
                         : activeRound
@@ -461,10 +480,10 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               </div>
 
               {activeRound ? (
-                <div className="flex items-center gap-3 font-mono tabular-nums">
+                <div className="flex items-center gap-2.5 font-mono tabular-nums">
                   {/* TODO-008: Circular Arcade Fuse Countdown Ring */}
-                  <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">
-                    <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
+                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center sm:h-14 sm:w-14">
+                    <svg viewBox="0 0 56 56" className="h-12 w-12 -rotate-90 sm:h-14 sm:w-14">
                       <circle
                         cx="28"
                         cy="28"
@@ -491,7 +510,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                         strokeDashoffset={fuseDashOffset}
                       />
                     </svg>
-                    <span className="absolute font-mono text-xs font-black text-amber-200">
+                    <span className="absolute font-mono text-[11px] font-black text-amber-200 sm:text-xs">
                       {(activeRemainingMs / 1000).toFixed(1)}s
                     </span>
                   </div>
@@ -512,7 +531,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5">
                   {FITIL_STAKE_OPTIONS.map((opt) => (
                     <button
                       key={opt}
@@ -521,7 +540,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                         hapticShort();
                         setStake(opt);
                       }}
-                      className={`min-h-[44px] min-w-[52px] cursor-pointer rounded-lg border px-2 font-mono text-xs font-black transition active:scale-95 ${
+                      className={`min-h-[38px] min-w-[44px] cursor-pointer rounded-lg border px-2 font-mono text-xs font-black transition active:scale-95 sm:min-h-[44px] sm:min-w-[52px] ${
                         stake === opt
                           ? "border-amber-400 bg-amber-500/20 text-amber-200"
                           : "border-zinc-800 bg-zinc-900 text-zinc-400"
@@ -534,10 +553,27 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               )}
             </div>
 
-            {/* TODO-008: Upgraded Real-Time 25-Tick Gradient Area Sparkline */}
+            {/* TODO-VIS-007: Live Burning Sparking Rope Fuse Canvas (useCanvasLifecycle + AmbientParticlePool) */}
+            <div className="mt-2">
+              <FitilFuseCanvas
+                active={Boolean(activeRound)}
+                progress01={activeProgressPct / 100}
+                remainingMs={activeRemainingMs}
+                direction={activeRound?.direction ?? null}
+                entryPrice={activeRound?.entryPrice ?? currentPrice}
+                currentPrice={currentPrice}
+                liveWinning={Boolean(liveWinning)}
+                sparkPrices={sparkPrices}
+                isFeedFresh={isFeedFresh}
+                streak={stats.streak}
+                lockFlashUntilMs={lockFlashUntilMs}
+              />
+            </div>
+
+            {/* TODO-008: Compact Real-Time 25-Tick Gradient Area Sparkline */}
             {sparkSvg && (
-              <div className="mt-3 rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-2.5 py-2">
-                <div className="mb-1 flex items-center justify-between font-mono text-[9px] text-zinc-400 uppercase">
+              <div className="mt-2 rounded-lg border border-zinc-800/80 bg-zinc-950/90 px-2 py-1.5 sm:px-2.5 sm:py-2">
+                <div className="mb-0.5 flex items-center justify-between font-mono text-[9px] text-zinc-400 uppercase">
                   <span>Canlı Fitil İzi ({sparkPrices.length} gerçek tick)</span>
                   {activeRound ? (
                     <span className="font-bold text-amber-300">
@@ -547,7 +583,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
                     <span className="text-sky-300/80">Gerçek Binance bookTicker</span>
                   )}
                 </div>
-                <svg viewBox="0 0 320 72" className="h-[72px] w-full">
+                <svg viewBox="0 0 320 72" className="h-[46px] w-full sm:h-[58px]">
                   <defs>
                     <linearGradient id="fitilSparkFill" x1="0" y1="0" x2="0" y2="1">
                       <stop
@@ -684,12 +720,16 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
             </div>
           )}
 
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:mt-3.5 sm:gap-3">
             <button
               type="button"
               disabled={Boolean(activeRound) || inCooldown || !isFeedFresh || stats.points <= 0}
               onClick={() => startRound("UP")}
-              className="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-500/80 bg-gradient-to-b from-emerald-500/25 to-emerald-700/25 px-4 py-3 font-display text-sm font-black tracking-wider text-emerald-200 uppercase shadow-lg transition hover:bg-emerald-500/35 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className={`flex min-h-[50px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 font-display text-sm font-black tracking-wider uppercase shadow-lg transition duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[56px] sm:py-3 ${
+                lockFlashActive && activeRound?.direction === "UP"
+                  ? "border-emerald-300 bg-emerald-400/35 text-white shadow-[0_0_28px_rgba(52,211,153,0.6)]"
+                  : "border-emerald-500/80 bg-gradient-to-b from-emerald-500/25 to-emerald-700/25 text-emerald-200 hover:bg-emerald-500/35"
+              }`}
             >
               <TrendingUp className="h-5 w-5 text-emerald-400" />
               YUKARI ▲
@@ -698,7 +738,11 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
               type="button"
               disabled={Boolean(activeRound) || inCooldown || !isFeedFresh || stats.points <= 0}
               onClick={() => startRound("DOWN")}
-              className="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-red-500/80 bg-gradient-to-b from-red-500/25 to-red-800/25 px-4 py-3 font-display text-sm font-black tracking-wider text-red-200 uppercase shadow-lg transition hover:bg-red-500/35 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className={`flex min-h-[50px] cursor-pointer items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 font-display text-sm font-black tracking-wider uppercase shadow-lg transition duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-[56px] sm:py-3 ${
+                lockFlashActive && activeRound?.direction === "DOWN"
+                  ? "border-red-300 bg-red-500/40 text-white shadow-[0_0_28px_rgba(248,113,113,0.6)]"
+                  : "border-red-500/80 bg-gradient-to-b from-red-500/25 to-red-800/25 text-red-200 hover:bg-red-500/35"
+              }`}
             >
               <TrendingDown className="h-5 w-5 text-red-400" />
               AŞAĞI ▼
@@ -783,8 +827,11 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
         </div>
       </div>
 
-      {/* Consistency Score Breakdown & Consistency Leaderboard */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-950/92 p-4 shadow-xl">
+      {/* TODO-VIS-007: Portrait-Rich Consistency Score Breakdown & Consistency Leaderboard (6/6 Avatars) */}
+      <div
+        data-testid="fitil-consistency-leaderboard"
+        className="rounded-2xl border border-zinc-800/90 bg-zinc-950/92 p-4 shadow-xl"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-cyan-300 uppercase">
@@ -808,42 +855,93 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
         </div>
 
         <div className="mt-3 divide-y divide-zinc-900">
-          {leaderboard.map((row, idx) => (
-            <div
-              key={row.id}
-              className={`flex items-center justify-between gap-3 py-2.5 ${
-                row.isUser ? "rounded-lg bg-cyan-950/25 px-2.5" : "px-1"
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-black ${
-                    idx === 0
-                      ? "bg-amber-500/25 text-amber-300"
-                      : idx === 1
-                      ? "bg-zinc-700/60 text-zinc-200"
-                      : "bg-zinc-900 text-zinc-500"
-                  }`}
-                >
-                  {idx + 1}
-                </span>
-                <div className="min-w-0">
-                  <div className="truncate font-display text-sm font-bold text-white">
-                    {row.name}
-                  </div>
-                  <div className="truncate font-mono text-[10px] text-zinc-400">
-                    İsabet %{row.accuracyPct} · Disiplin {row.disciplineMultiplier.toFixed(2)}x ·{" "}
-                    {row.note}
+          {leaderboard.map((row, idx) => {
+            const tr = !row.isUser ? traderById.get(row.id) : undefined;
+            const fear = isTraderInFearVisualState(tr);
+            const realized = Number(tr?.realized_pnl ?? 0);
+            const expression: TraderExpression = fear
+              ? "fear"
+              : tr?.mood === "busted"
+              ? "liquidated"
+              : tr?.mood === "euphoric" || realized >= 45
+              ? "profit"
+              : tr?.mood === "angry" || tr?.mood === "panicked" || realized <= -45
+              ? "tilt"
+              : "idle";
+            const displayName =
+              row.isUser && playerNickname?.trim()
+                ? `${playerNickname.trim()} (Sen)`
+                : row.name;
+
+            return (
+              <div
+                key={row.id}
+                className={`flex items-center justify-between gap-3 py-2.5 ${
+                  row.isUser
+                    ? "rounded-xl border border-cyan-500/25 bg-cyan-950/25 px-2.5"
+                    : "px-1"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-black ${
+                      idx === 0
+                        ? "bg-amber-500/25 text-amber-300"
+                        : idx === 1
+                        ? "bg-zinc-700/60 text-zinc-200"
+                        : "bg-zinc-900 text-zinc-500"
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+
+                  {row.isUser ? (
+                    <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border-2 border-cyan-400/80 bg-zinc-950 shadow">
+                      <img
+                        src={playerAvatarSrc}
+                        alt={displayName}
+                        loading="eager"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <CharacterAvatar
+                      traderId={row.id}
+                      alt={row.name}
+                      expression={expression}
+                      fear={fear}
+                      sizeClass="h-9 w-9"
+                      roundedClass="rounded-xl"
+                      eager
+                    />
+                  )}
+
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-display text-sm font-bold text-white">
+                        {displayName}
+                      </span>
+                      {row.isUser && (
+                        <span className="rounded border border-cyan-400/50 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[9px] font-black text-cyan-200 uppercase">
+                          6. KOLTUK
+                        </span>
+                      )}
+                    </div>
+                    <div className="truncate font-mono text-[10px] text-zinc-400">
+                      İsabet %{row.accuracyPct} · Disiplin {row.disciplineMultiplier.toFixed(2)}x ·{" "}
+                      {row.note}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="shrink-0 text-right font-mono tabular-nums">
-                <div className="text-sm font-black text-cyan-300">{row.consistencyScore}</div>
-                <div className="text-[9px] text-zinc-500 uppercase">{row.rounds} tur</div>
+                <div className="shrink-0 text-right font-mono tabular-nums">
+                  <div className="text-sm font-black text-cyan-300">{row.consistencyScore}</div>
+                  <div className="text-[9px] text-zinc-500 uppercase">{row.rounds} tur</div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>
