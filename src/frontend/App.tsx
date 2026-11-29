@@ -2702,6 +2702,7 @@ export default function App() {
                 fundingSnapshots={fundingSnapshots}
                 positions={positionRows}
                 liveLiquidations={liquidations}
+                traders={traders}
               />
             </Suspense>
             {liquidationBanner}

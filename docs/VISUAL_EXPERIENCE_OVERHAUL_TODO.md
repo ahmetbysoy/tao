@@ -404,7 +404,8 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-011` — `CandleReplay` Tam-Genişlik Grafik, Olay Yeri Suç-Panosu Tepki Kartı & Fosfor VHS Katmanı
+#### `TODO-VIS-011` — `CandleReplay` Tam-Genişlik Grafik, Olay Yeri Suç-Panosu Tepki Kartı & Fosfor VHS Katmanı ✅ TAMAMLANDI
+- **Durum:** Tamamlandı (`CandleReplay.tsx`, `ReplayEvidenceCard.tsx`, `App.tsx`, `tests/test_visual_overhaul_sprint2_vis011.py`). `ResizeObserver` tabanlı tam genişlikli SVG mum grafiği (`paddingX = 16`, masaüstünde `%47.4 → %96.2` ve mobilde `%89.5` kaplama), olay mumlarında `600ms` kızıl/kehribar şok halkası (`prefers-reduced-motion` uyumlu), kırmızı suç-panosu ipiyle bağlı `ReplayEvidenceCard` (`CharacterAvatar` duygu portresi + gerçek PnL/tutar + olay özeti + tek tık sesli tepki), VHS CRT fosfor katmanı + gerçek zamanlı SMPTE `FRAME` sayacı ve `390×844` mobilde yatay kaydırılabilir tek satır çip şeridi (mum grafiği `svgTop: 766px → 370px`, ilk ekranda %100 görünür) doğrulandı; `evaluateReplayCandle` matematiği ve `test_tur3_replay.py` %100 korundu.
 - **Öncelik:** `P1`
 - **İlgili oda:** ODA 05 — Olay Yeri & Mum Tekrarı
 - **Mevcut durum:** Canlı `d_oda05_replay_top.png` ve `m_oda05_replay_top.png` kanıtları: (1) SVG mum grafiğinin sol ve sağında ~%25'er boş siyah alan var, (2) oynatma imleci simülasyon/likidasyon olay mumundan geçerken grafikte genişleyen şok halkası veya olay mumuna bağlı karakter tepki kartı yok, (3) mobilde üst zaman/filtre kontrolleri çok yer kapladığından mum grafiği ilk ekranın dışında kalıyor.
