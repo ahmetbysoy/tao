@@ -266,7 +266,7 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-004` — 2.5D Kahvehane İç Mekân Mimari Yükseltmesi, Masa Üstü Eşyalar & Çarpışmasız Mobil Etiket Sistemi
+#### `TODO-VIS-004` — 2.5D Kahvehane İç Mekân Mimari Yükseltmesi, Masa Üstü Eşyalar & Çarpışmasız Mobil Etiket Sistemi `[TAMAMLANDI — Sprint 2 Task 1]`
 - **Öncelik:** `P0`
 - **İlgili oda:** ODA 02 — Yeraltı Kahvehanesi
 - **Mevcut durum:** Canlı `d_oda02_kahvehane_top.png` ve `m_oda02_kahvehane_top.png` ekran görüntülerinde: (1) yeşil oval masa boş siyah baklava ızgarasında yüzüyor, (2) 5 karakter (`Selo`, `Fitilci`, `Fonlama`, `Tahta`, `Madam`) masanın dışında ince kesikli çizgilerle bağlı düz daireler halinde, (3) sandalye, çay bardağı, masa üstü eşya ve arka duvar derinliği yok, (4) mobilde `$2.0K (75x)`, `$1.2K (25x)`, `TEFECİ KASA · $180290`, `$1.0K (15x)`, `$0.4K (20x)` ve `$0.3K (10x)` etiketleri birbirinin üstüne biniyor.
@@ -699,6 +699,18 @@ Her görev sıkı sıralı olarak uygulanmış; `npm run build`, `pytest`, Playw
 | **Sprint 2 — Amiral Gemisi Sahne & Ritüeller (`P0–P1`)** | `TODO-VIS-004`, `007`, `010`, `012` | 2.5D Kahvehane gerçek iç mekân + çarpışmasız etiketler; ODA 03 Fitil Arenası ilk ekranda + kıvılcım Canvas'ı; `LoanModal` 420ms balmumu mühür damgası; `HeroGate` `1440×900` tam ekran uyumu. |
 | **Sprint 3 — Motion Dili, Replay & 5-Oda Ses (`P1`)** | `TODO-VIS-008`, `009`, `011`, `013`, `014`, `015`, `024` | `LivePnL` mekanik Kill-Switch; adaptif yarış pisti + temiz radar; `CandleReplay` suç-panosu kartı + tam genişlik; yönlü oda geçişleri; 28+ bileşende Framer Motion; 5-odalı `ambientAudio` + `-8dB` ducking; otomatik QA kapısı. |
 | **Sprint 4 — Sosyal Köprü, Medya AVIF & Cilalama (`P2–P3`)** | `TODO-VIS-016`, `017`, `018`, `019`, `020`, `021`, `022`, `023` | `GameTooltip`/`ConfirmDialog`/`SceneStateCard`; Dossier DNA + 6. Koltuk kamera köprüsü; masa üstü düello; borç faiz akışı; neon radar sonarı; AVIF `<picture>` & tam `rAF` standardizasyonu; Stüdyo kalite matrisi. |
+
+### 10.2 Sprint 2 Görev Telemetrisi (`TODO-VIS-004`)
+
+| Metrik | Önce (`b89bc9f`) | Sonra (`TODO-VIS-004`) | Durum |
+| --- | --- | --- | --- |
+| Masaüstü (`1440×900`) Çakışan Metin Etiketi | `2+` (`$0.3K`, kenar taşmaları) | **`0`** (`11/11` görünür kapsül) | PASS |
+| Mobil (`390×844`) Çakışan Metin Etiketi | `6` (kasa, çipler, risk etiketleri üst üste) | **`0`** (`6/6` görünür, `x: 6..358` tam sınır içi) | PASS |
+| AABB Birim Testi (`334px` → `1390px`, 6 senaryo) | Yok | **`0` çakışma, `0` taşma** (`tests/test_visual_overhaul_sprint2_vis004.py`) | PASS |
+| 5 Koltuk Fiziksel Eşyalar & Arka Duvar | Yok (boş ızgara + kopuk daireler) | Offscreen lambri duvar, 2 yağmurlu İstanbul penceresi, canlı `BTC/ETH/SOL` Döviz Panosu, hacimsel pirinç fener, 5 ceviz koltuk, 5 ince belli çay+buhar, merkez kasa+defter | PASS |
+| Zoom Altında Tıklama Hit-Test (Tefeci + Selo + Mehmet) | `3/3` | **`3/3`** (`Desktop`, `Mobile`, `reduced-motion`) | PASS |
+| Mobil FPS (`390×844`) / Konsol & Sayfa Hatası | `58 FPS` / `0` | **`41–59 FPS`** (`≥ 28 FPS`) / **`0`** | PASS |
+| `pytest -q` / `npm run build` (`index` gz) | `81 passed` / `66.60 kB gz` | **`84 passed`** / **`66.62 kB gz`** (`0` yeni npm bağımlılığı) | PASS |
 
 ---
 

@@ -20,6 +20,22 @@ import {
   RoomReactionEvent,
   RoomReactionKind,
 } from "../utils/kahvehanePresence";
+import {
+  AabbRect,
+  computeKahvehaneGeometry,
+  countAabbOverlaps,
+  KAHVEHANE_SEATS,
+  LabelCandidate,
+  resolveLabelCollisions,
+} from "../utils/kahvehaneLabelLayout";
+import {
+  drawCentralBrassLedger,
+  drawLiveRoomDynamics,
+  drawSeatFurniture,
+  drawTeaGlassWithSteam,
+  renderStaticKahvehaneRoom,
+  StaticRoomMeta,
+} from "../utils/kahvehaneRoomRenderer";
 import { CharacterAvatar } from "./CharacterAvatar";
 
 export interface KahvehaneFxEvent {
@@ -61,31 +77,23 @@ interface IsometricKahvehaneCanvasProps {
   onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
 
-interface SeatConfig {
-  id: TraderVoiceId;
-  label: string;
-  nx: number;
-  ny: number;
+interface DrawableLabelSpec {
+  id: string;
+  text: string;
+  font: string;
+  bg: string;
+  border: string;
   color: string;
-  glow: string;
+  radius: number;
 }
 
-const SEATS: SeatConfig[] = [
-  { id: "selo", label: "Selo Roket", nx: 0.2, ny: 0.31, color: "#fb7185", glow: "rgba(251,113,133,0.6)" },
-  { id: "mehmet", label: "Fitilci Mehmet", nx: 0.8, ny: 0.31, color: "#fbbf24", glow: "rgba(251,191,36,0.6)" },
-  { id: "nuri", label: "Fonlama Nuri", nx: 0.16, ny: 0.72, color: "#22d3ee", glow: "rgba(34,211,238,0.6)" },
-  { id: "kemal", label: "Tahta Kemal", nx: 0.84, ny: 0.72, color: "#34d399", glow: "rgba(52,211,153,0.6)" },
-  { id: "sevil", label: "Madam Sevil", nx: 0.5, ny: 0.84, color: "#c084fc", glow: "rgba(192,132,252,0.65)" },
-];
-
-const SEAT_BY_ID = new Map(SEATS.map((s) => [s.id, s]));
-
 /**
- * FAZ B2 + C2 + E1: Living 2.5D Isometric Underground Kahvehane Canvas.
- * - Bespoke carved mahogany & emerald baize table artwork (/scenes/kahvehane-table-felt.webp)
- * - Zero-Math.random() pooled tea-steam & lantern-mote ambient particles + burst FX
- * - Real-time voiceBus vocal spotlight & lip-sync ripple rings on whichever character is speaking
- * - Subtle idle breathing per seat + live PnL aura + 2.5D risk heatmap + animated Çırak/Collect FX
+ * FAZ B2 + C2 + E1 + TODO-VIS-004: Living 2.5D Istanbul Underground Kahvehane Canvas.
+ * - Offscreen-cached walnut lambri back wall, rain-streaked Bosphorus night windows & live BTC/ETH/SOL Neon Döviz Panosu
+ * - Hanging brass lantern volumetric light cone + directional AI vocal spotlight beam
+ * - Rim-anchored walnut kahvehane chairs, ince belli Turkish tea glasses with steam & central brass vault ledger
+ * - Deterministic AABB zero-collision label solver across Desktop (1440px) & Mobile (390px)
+ * - Zero-Math.random() pooled particles, 3-frame lip-sync, 6th Seat ("SEN"), Çırak Raid & Golden Chip FX
  */
 export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> = ({
   traders,
@@ -103,11 +111,17 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   onOpenDossier,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const staticRoomCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const staticRoomMetaRef = useRef<{
+    key: string;
+    meta: StaticRoomMeta | null;
+  }>({ key: "", meta: null });
+
   const lifecycle = useCanvasLifecycle(canvasRef, {
     minWidth: 320,
     minHeight: 280,
     defaultWidth: 640,
-    defaultHeight: 330,
+    defaultHeight: 340,
     threshold: 0.05,
   });
   const avatarImagesRef = useRef<Record<string, HTMLImageElement>>({});
@@ -168,6 +182,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     debts,
     openPnlByTrader,
     recentLiqTraders,
+    livePrices,
     tefeciProfit,
     fxEvents,
     playerSeat,
@@ -178,6 +193,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     debts,
     openPnlByTrader,
     recentLiqTraders,
+    livePrices,
     tefeciProfit,
     fxEvents,
     playerSeat,
@@ -208,11 +224,18 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     });
     const u3 = cinematicDirector.subscribeCues((cue) => {
       const now = Date.now();
-      const targetSeat = SEATS.find((s) => s.id === cue.traderId);
-      if (targetSeat && cinematicDirector.getQuality() !== "low") {
+      const canvas = canvasRef.current;
+      const w = canvas ? canvas.clientWidth || 640 : 640;
+      const h = canvas ? canvas.clientHeight || 340 : 340;
+      const geom = computeKahvehaneGeometry(w, h);
+      const targetSeat = geom.seats.find((s) => s.id === cue.traderId);
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (targetSeat && !prefersReduced && cinematicDirector.getQuality() !== "low") {
         cameraRef.current.targetX = targetSeat.nx;
         cameraRef.current.targetY = targetSeat.ny;
-        cameraRef.current.targetZoom = cue.kind === "focus_seat" ? 1.2 : 1.16;
+        cameraRef.current.targetZoom = cue.kind === "focus_seat" ? 1.18 : 1.14;
         cameraRef.current.holdUntilMs = now + (cue.kind === "focus_seat" ? 3200 : 2200);
       }
       if (cue.kind === "focus_seat" && cue.traderId) {
@@ -331,12 +354,17 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     });
   }, []);
 
-  // TODO-003: Unified Canvas Lifecycle loop with pooled particles, table art, breathing, and voice spotlight
+  // TODO-003 + TODO-VIS-004: Unified Canvas Lifecycle loop with offscreen room cache & collision-free layout
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    const reducedMotionMql =
+      typeof window !== "undefined" && window.matchMedia
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
 
     const particlePool = new AmbientParticlePool(48);
     let seededForSize = false;
@@ -352,8 +380,9 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         lifecycle.resetFpsWindow(tsMs);
         return;
       }
-      const quality = lifecycle.qualityRef.current;
-      const targetFps = quality === "low" ? 10 : 30;
+      const quality = lifecycle.qualityRef.current ?? "high";
+      const reducedMotion = Boolean(reducedMotionMql?.matches);
+      const targetFps = quality === "low" || reducedMotion ? 10 : 30;
       const minFrameMs = lifecycle.getFrameIntervalMs(targetFps);
       if (tsMs - lastFrameMs < minFrameMs) {
         return;
@@ -361,19 +390,41 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       lastFrameMs = tsMs;
       lifecycle.reportFrame(tsMs, targetFps);
 
-      tick += quality === "low" ? 0.014 : 0.05;
+      if (!reducedMotion) {
+        tick += quality === "low" ? 0.014 : 0.05;
+      }
       const { width, height, dpr, resized } = lifecycle.syncBackingStore(canvas);
+      const geom = computeKahvehaneGeometry(width, height);
+      const { cx, cy, rx, ry, avatarR, bossRadius, isCompact } = geom;
 
-      if ((!seededForSize || resized) && quality !== "low") {
-        particlePool.seedAmbient(width, height, quality === "high" ? 14 : 7, "lantern_mote");
+      // Offscreen-cached static architectural interior (walnut lambri wall, night windows, floor, lamp)
+      const cacheKey = `${Math.round(width)}x${Math.round(height)}@${dpr.toFixed(2)}`;
+      if (
+        !staticRoomCanvasRef.current ||
+        staticRoomMetaRef.current.key !== cacheKey ||
+        !staticRoomMetaRef.current.meta
+      ) {
+        if (!staticRoomCanvasRef.current && typeof document !== "undefined") {
+          staticRoomCanvasRef.current = document.createElement("canvas");
+        }
+        if (staticRoomCanvasRef.current) {
+          staticRoomMetaRef.current = {
+            key: cacheKey,
+            meta: renderStaticKahvehaneRoom(staticRoomCanvasRef.current, geom, dpr),
+          };
+        }
+      }
+
+      if ((!seededForSize || resized) && quality !== "low" && !reducedMotion) {
+        particlePool.seedAmbient(width, height, quality === "high" ? 12 : 6, "lantern_mote");
         particlePool.seedAmbient(width, height, quality === "high" ? 8 : 4, "tea_steam");
         seededForSize = true;
       }
 
-      // Smooth 2.5D Camera Rig step (disabled in low power mode)
+      // Smooth 2.5D Camera Rig step (disabled in low power or prefers-reduced-motion mode)
       const cam = cameraRef.current;
       const nowMs = Date.now();
-      if (quality === "low") {
+      if (quality === "low" || reducedMotion) {
         cam.x = 0.5;
         cam.y = 0.5;
         cam.zoom = 1;
@@ -392,6 +443,26 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         cam.zoom += (cam.targetZoom - cam.zoom) * 0.09;
       }
 
+      const {
+        traders: liveTraders,
+        openPositions: livePos,
+        debts: liveDebts,
+        openPnlByTrader: pnlMap,
+        recentLiqTraders: liqMap,
+        livePrices: liveTicks,
+        tefeciProfit: bossProfit,
+        fxEvents: liveFx,
+        playerSeat: livePlayer,
+      } = stateRef.current;
+
+      const now = Date.now();
+      const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(tick * 2.1);
+      const traderById = new Map(liveTraders.map((t) => [t.id, t]));
+      const activeSpeaker = voiceRef.current.speaker;
+      const activeAmp = voiceRef.current.amp;
+      const netRoomPnl = Object.values(pnlMap).reduce((acc, v) => acc + v, 0);
+      const seatById = new Map(geom.seats.map((s) => [s.id, s]));
+
       ctx.save();
       ctx.scale(dpr, dpr);
       if (Math.abs(cam.zoom - 1) > 0.002) {
@@ -400,54 +471,50 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         ctx.translate(-cam.x * width, -cam.y * height);
       }
 
-      // 1. Dark Neo-Noir Istanbul Underground Floor
-      const bgGrad = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.48,
-        24,
-        width * 0.5,
-        height * 0.5,
-        width * 0.74
-      );
-      bgGrad.addColorStop(0, "#1c130a");
-      bgGrad.addColorStop(0.55, "#0b0910");
-      bgGrad.addColorStop(1, "#05060a");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Subtle Isometric Perspective Floor Grid
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.065)";
-      ctx.lineWidth = 1;
-      const step = 38;
-      for (let x = -height; x < width + height; x += step) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x + height * 0.65, height);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(x, height);
-        ctx.lineTo(x + height * 0.65, 0);
-        ctx.stroke();
+      // 1. Offscreen-Cached Architectural Interior Blit (Lambri Wall + Night Windows + Parquet Floor)
+      if (staticRoomCanvasRef.current) {
+        ctx.drawImage(staticRoomCanvasRef.current, 0, 0, width, height);
       }
 
-      const cx = width * 0.5;
-      const cy = height * 0.51;
-      const rx = Math.min(width * 0.35, 268);
-      const ry = Math.min(height * 0.29, 102);
+      // 1B. Live Room Dynamics (Window Rain + Real BTC/ETH/SOL Döviz Panosu + Volumetric Brass Lantern)
+      const speakerSeat =
+        activeSpeaker && activeSpeaker !== "tefeci"
+          ? seatById.get(activeSpeaker) ?? null
+          : activeSpeaker === "tefeci"
+          ? { x: cx, y: geom.bossY }
+          : null;
+
+      if (staticRoomMetaRef.current.meta) {
+        drawLiveRoomDynamics(ctx, geom, staticRoomMetaRef.current.meta, {
+          tick,
+          quality,
+          reducedMotion,
+          livePrices: liveTicks,
+          netRoomPnl,
+          activeSpeakerSeat: speakerSeat,
+          activeAmp,
+        });
+      }
 
       // 2. 2.5D Isometric Carved Kahvehane Table + Bespoke Table Felt Art
       ctx.save();
+      // Deep soft floor shadow anchoring the carved mahogany table
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 16, rx + 15, ry + 15, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0,0,0,0.75)";
+      ctx.ellipse(cx, cy + 16, rx + 16, ry + 15, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
       ctx.fill();
 
+      // Thick carved mahogany bezel rim with warm brass highlight
+      const rimGrad = ctx.createLinearGradient(cx, cy - ry - 12, cx, cy + ry + 12);
+      rimGrad.addColorStop(0, "#472915");
+      rimGrad.addColorStop(0.5, "#2b190d");
+      rimGrad.addColorStop(1, "#180d07");
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 10, rx + 11, ry + 11, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#2b190d";
+      ctx.ellipse(cx, cy + 8, rx + 11, ry + 11, 0, 0, Math.PI * 2);
+      ctx.fillStyle = rimGrad;
       ctx.fill();
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.58)";
+      ctx.lineWidth = 2.1;
       ctx.stroke();
 
       // Clip bespoke carved baize table artwork inside the table ellipse
@@ -457,7 +524,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       ctx.clip();
 
       const feltGrad = ctx.createRadialGradient(cx, cy - 10, 10, cx, cy, rx);
-      feltGrad.addColorStop(0, "#10392c");
+      feltGrad.addColorStop(0, "#124233");
       feltGrad.addColorStop(0.75, "#09211b");
       feltGrad.addColorStop(1, "#061513");
       ctx.fillStyle = feltGrad;
@@ -465,46 +532,33 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
 
       const tableImg = tableArtRef.current;
       if (tableImg && tableImg.complete && tableImg.naturalWidth > 0) {
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.7;
         ctx.drawImage(tableImg, cx - rx * 1.08, cy - ry * 1.15, rx * 2.16, ry * 2.3);
         ctx.globalAlpha = 1;
       }
 
-      const {
-        traders: liveTraders,
-        openPositions: livePos,
-        debts: liveDebts,
-        openPnlByTrader: pnlMap,
-        recentLiqTraders: liqMap,
-        tefeciProfit: bossProfit,
-        fxEvents: liveFx,
-      } = stateRef.current;
-
-      const now = Date.now();
-      const pulse = 0.5 + 0.5 * Math.sin(tick * 2.1);
-      const traderById = new Map(liveTraders.map((t) => [t.id, t]));
-      const activeSpeaker = voiceRef.current.speaker;
-      const activeAmp = voiceRef.current.amp;
-
       // Trigger one-shot pooled particle bursts for new enforcer/collect events
       liveFx.forEach((fx) => {
-        if (seenFxIds.has(fx.id) || quality === "low") return;
+        if (seenFxIds.has(fx.id) || quality === "low" || reducedMotion) return;
         seenFxIds.add(fx.id);
-        const target = SEAT_BY_ID.get(fx.traderId as TraderVoiceId);
+        const target = seatById.get(fx.traderId as TraderVoiceId);
         if (!target) return;
         particlePool.spawnBurst(
-          target.nx * width,
-          target.ny * height,
+          target.x,
+          target.y,
           fx.type === "collect" ? "gold_spark" : "crimson_ember",
           quality === "high" ? 10 : 5
         );
       });
 
+      // Collect all text capsules & obstacles for deterministic zero-overlap AABB pass
+      const labelCandidates: LabelCandidate[] = [];
+      const labelSpecs = new Map<string, DrawableLabelSpec>();
+      const labelObstacles: AabbRect[] = [];
+
       // 2.5D Leveraged Volume & Risk Depth Heatmap clipped inside table felt
       if (showHeatmapRef.current) {
-        SEATS.forEach((seat) => {
-          const sx = seat.nx * width;
-          const sy = seat.ny * height;
+        geom.seats.forEach((seat) => {
           const trPos = livePos.filter((p) => p.traderId === seat.id);
           const tr = traderById.get(seat.id);
           const leveragedNotional = trPos.reduce(
@@ -515,9 +569,9 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           if (leveragedNotional <= 0 && Number(tr?.balance ?? 1000) >= 850) return;
 
           const heatIntensity = Math.min(1, Math.max(0.22, leveragedNotional / 18_000));
-          const hx = sx + (cx - sx) * 0.56;
-          const hy = sy + (cy - sy) * 0.54;
-          const hr = 36 + heatIntensity * 54 + pulse * 5;
+          const hx = seat.heatX;
+          const hy = seat.heatY;
+          const hr = (isCompact ? 26 : 36) + heatIntensity * (isCompact ? 30 : 48) + pulse * 4;
 
           const hGrad = ctx.createRadialGradient(hx, hy, 4, hx, hy, hr);
           if (maxLev >= 50 || leveragedNotional >= 10_000) {
@@ -537,24 +591,41 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.ellipse(hx, hy, hr, hr * 0.56, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          if (leveragedNotional > 0) {
-            ctx.font = "bold 9px ui-monospace, SFMono-Regular, monospace";
-            ctx.textAlign = "center";
-            ctx.fillStyle = maxLev >= 50 ? "#fca5a5" : "#fde68a";
-            ctx.fillText(
-              `$${(leveragedNotional / 1000).toFixed(1)}K (${maxLev}x)`,
-              hx,
-              hy + 18
-            );
+          // Queue notional chip label into collision solver (droppable on ultra-compact screens so 0 text overlaps)
+          if (leveragedNotional > 0 && !isCompact) {
+            const nText = `$${(leveragedNotional / 1000).toFixed(1)}K (${maxLev}x)`;
+            const nFont = "700 9px ui-monospace, SFMono-Regular, monospace";
+            ctx.font = nFont;
+            const nw = Math.ceil(ctx.measureText(nText).width + 10);
+            const nh = 15;
+            const lid = `heat_${seat.id}`;
+            labelCandidates.push({
+              id: lid,
+              x: hx - nw * 0.5,
+              y: hy - nh * 0.5,
+              w: nw,
+              h: nh,
+              priority: 4,
+              droppable: true,
+            });
+            labelSpecs.set(lid, {
+              id: lid,
+              text: nText,
+              font: nFont,
+              bg: "rgba(9, 15, 13, 0.84)",
+              border: maxLev >= 50 ? "rgba(248, 113, 113, 0.5)" : "rgba(251, 191, 36, 0.45)",
+              color: maxLev >= 50 ? "#fca5a5" : "#fde68a",
+              radius: 4,
+            });
           }
         });
       }
       ctx.restore();
 
-      // Table neon brass rim
+      // Table neon emerald-brass rim
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(16, 185, 129, 0.45)";
+      ctx.strokeStyle = "rgba(16, 185, 129, 0.48)";
       ctx.lineWidth = 2;
       ctx.stroke();
 
@@ -562,16 +633,29 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       ctx.beginPath();
       ctx.ellipse(cx, cy, rx * 0.72, ry * 0.68, 0, 0, Math.PI * 2);
       ctx.setLineDash([6, 6]);
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.3)";
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.32)";
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
 
-      // 3. Central Tefeci Kasa Boss Medallion (3-frame Lip-Sync + Angry / Collect emotions!)
+      // 3. Central Tefeci Kasa Boss + Antique Brass Ledger & Cashbox
       const bossSpeaking = activeSpeaker === "tefeci";
-      const bossBreath = Math.sin(tick * 1.2) * 1.4;
-      const bossY = cy - 4 + bossBreath;
+      const bossBreath = reducedMotion || quality === "low" ? 0 : Math.sin(tick * 1.2) * 1.2;
+      const bossY = geom.bossY + bossBreath;
+
+      // Central brass debt ledger & cashbox sitting on the emerald felt beside Tefeci
+      drawCentralBrassLedger(ctx, cx, bossY, bossRadius, isCompact);
+
+      // Register central Tefeci medallion as obstacle for AABB label solver
+      labelObstacles.push({
+        id: "obs_boss",
+        x: cx - bossRadius - 4,
+        y: bossY - bossRadius - 4,
+        w: (bossRadius + 4) * 2,
+        h: (bossRadius + 4) * 2,
+      });
+
       const hasActiveCollectFx = liveFx.some(
         (f) => f.type === "collect" && now - f.createdAtMs < 2400
       );
@@ -588,10 +672,9 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
               ? "tefeci_angry"
               : "tefeci";
       const bossImg = avatarImagesRef.current[bossKey] ?? avatarImagesRef.current.tefeci;
-      const bossRadius = width < 460 ? 22 : 28;
 
       if (bossSpeaking) {
-        const speakR = bossRadius + 10 + activeAmp * 20;
+        const speakR = bossRadius + 9 + activeAmp * 18;
         const spGrad = ctx.createRadialGradient(cx, bossY, bossRadius, cx, bossY, speakR + 12);
         spGrad.addColorStop(0, "rgba(245, 158, 11, 0.52)");
         spGrad.addColorStop(1, "rgba(245, 158, 11, 0)");
@@ -607,7 +690,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         ctx.stroke();
       } else {
         ctx.beginPath();
-        ctx.arc(cx, bossY, bossRadius + 5 + pulse * 3, 0, Math.PI * 2);
+        ctx.arc(cx, bossY, bossRadius + 4 + pulse * 3, 0, Math.PI * 2);
         ctx.strokeStyle = `rgba(245, 158, 11, ${0.24 + pulse * 0.25})`;
         ctx.lineWidth = 1.8;
         ctx.stroke();
@@ -633,20 +716,47 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       ctx.lineWidth = bossSpeaking ? 3.2 : 2.4;
       ctx.stroke();
 
-      ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#fde68a";
-      ctx.fillText(`TEFECİ KASA · $${bossProfit.toFixed(0)}`, cx, bossY + bossRadius + 14);
+      // Queue TEFECİ KASA brass plaque into AABB solver (clean top-inner slot on compact mobile!)
+      const kasaText = isCompact
+        ? `KASA · $${Math.round(bossProfit).toLocaleString("en-US")}`
+        : `TEFECİ KASA · $${Math.round(bossProfit).toLocaleString("en-US")}`;
+      const kasaFont = isCompact
+        ? "800 9.5px ui-monospace, SFMono-Regular, monospace"
+        : "800 10px ui-monospace, SFMono-Regular, monospace";
+      ctx.font = kasaFont;
+      const kasaW = Math.ceil(ctx.measureText(kasaText).width + 14);
+      const kasaH = isCompact ? 16 : 18;
+      const kasaY = isCompact
+        ? livePlayer?.seated
+          ? bossY + bossRadius + 6
+          : Math.max(geom.wallBottomY + 6, cy - ry + 6)
+        : bossY + bossRadius + 6;
+      labelCandidates.push({
+        id: "boss_kasa",
+        x: cx - kasaW * 0.5,
+        y: kasaY,
+        w: kasaW,
+        h: kasaH,
+        priority: 10,
+      });
+      labelSpecs.set("boss_kasa", {
+        id: "boss_kasa",
+        text: kasaText,
+        font: kasaFont,
+        bg: "rgba(24, 15, 7, 0.92)",
+        border: "rgba(245, 158, 11, 0.72)",
+        color: "#fde68a",
+        radius: 6,
+      });
 
-      // 4. Render 5 Living Seated Traders (Idle Breathing + PnL Aura + Real-Time Vocal Spotlight)
-      const avatarR = width < 480 ? 20 : 25;
-
-      SEATS.forEach((seat, seatIdx) => {
-        const breathY = quality === "low" ? 0 : Math.sin(tick * 1.4 + seatIdx * 1.3) * 1.8;
+      // 4. Render 5 Living Seated Traders (Walnut Chairs + İnce Belli Tea + Chips + Portraits)
+      geom.seats.forEach((seat, seatIdx) => {
+        const breathY =
+          reducedMotion || quality === "low" ? 0 : Math.sin(tick * 1.4 + seatIdx * 1.3) * 1.5;
         const isSpeakingHere = activeSpeaker === seat.id;
         const voiceScale = isSpeakingHere ? 1 + activeAmp * 0.08 : 1;
-        const sx = seat.nx * width;
-        const sy = seat.ny * height + breathY;
+        const sx = seat.x;
+        const sy = seat.y + breathY;
         const tr = traderById.get(seat.id);
         const trPos = livePos.filter((p) => p.traderId === seat.id);
         const pnl = pnlMap[seat.id] ?? 0;
@@ -666,9 +776,73 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
               (d.status === "aktif" && Number(d.due_date_ms) <= now))
         );
 
+        // Register portrait face as AABB obstacle so NO pill overlaps a character's portrait
+        labelObstacles.push({
+          id: `obs_seat_${seat.id}`,
+          x: sx - avatarR - 3,
+          y: sy - avatarR - 3,
+          w: (avatarR + 3) * 2,
+          h: (avatarR + 3) * 2,
+        });
+
+        // Subtle ledger tether between Tefeci and active/overdue trader
+        if (overdue || trPos.length > 0) {
+          ctx.beginPath();
+          ctx.moveTo(cx, bossY);
+          ctx.lineTo(sx, sy);
+          ctx.strokeStyle = overdue
+            ? `rgba(239, 68, 68, ${0.35 + pulse * 0.38})`
+            : pnl >= 0
+            ? "rgba(16, 185, 129, 0.22)"
+            : "rgba(251, 113, 133, 0.24)";
+          ctx.lineWidth = overdue ? 2.1 : 1.1;
+          ctx.setLineDash(overdue ? [5, 4] : [3, 5]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Physical İnce Belli Turkish Tea Glass with curling steam ON the table felt in front of trader
+        drawTeaGlassWithSteam(
+          ctx,
+          seat.teaX,
+          seat.teaY,
+          tick,
+          isCompact,
+          !reducedMotion && quality !== "low",
+          seatIdx * 1.17
+        );
+
+        // 2.5D Chip Stack resting physically ON the table felt beside the tea glass
+        const chipCount = Math.max(
+          2,
+          Math.min(isCompact ? 7 : 10, Math.round((bal + Math.max(0, pnl)) / 240))
+        );
+        const chipColor = isPanicked
+          ? "#ef4444"
+          : pnl > 5
+          ? "#10b981"
+          : pnl < -5
+          ? "#f43f5e"
+          : "#f59e0b";
+        const chipRx = isCompact ? 8.5 : 10.5;
+        const chipRy = isCompact ? 3.8 : 4.6;
+        for (let c = 0; c < chipCount; c++) {
+          const yOff = seat.chipY - c * (isCompact ? 2.6 : 3.2);
+          ctx.beginPath();
+          ctx.ellipse(seat.chipX, yOff, chipRx, chipRy, 0, 0, Math.PI * 2);
+          ctx.fillStyle = c % 2 === 0 ? chipColor : "#18181b";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.42)";
+          ctx.lineWidth = 0.75;
+          ctx.stroke();
+        }
+
+        // Physical Carved Walnut Kahvehane Chair / Stool tucked directly behind/under character
+        drawSeatFurniture(ctx, seat, geom, isSpeakingHere);
+
         // Real-Time Vocal Spotlight Halo when this character is speaking AI voice
         if (isSpeakingHere) {
-          const vRad = avatarR + 14 + activeAmp * 22;
+          const vRad = avatarR + 13 + activeAmp * 20;
           const vGrad = ctx.createRadialGradient(sx, sy, avatarR * 0.5, sx, sy, vRad);
           vGrad.addColorStop(0, "rgba(251, 191, 36, 0.55)");
           vGrad.addColorStop(0.65, "rgba(251, 191, 36, 0.2)");
@@ -679,7 +853,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.fill();
 
           ctx.beginPath();
-          ctx.arc(sx, sy, avatarR + 6 + activeAmp * 14, 0, Math.PI * 2);
+          ctx.arc(sx, sy, avatarR + 5 + activeAmp * 12, 0, Math.PI * 2);
           ctx.strokeStyle = "#fde68a";
           ctx.lineWidth = 2.4;
           ctx.stroke();
@@ -689,7 +863,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         const auraActive = Math.abs(pnl) >= 1 || Math.abs(totalPnl) >= 5 || isFearVisual;
         if (auraActive) {
           const isPositive = pnl !== 0 ? pnl > 0 : totalPnl >= 0;
-          const auraRadius = avatarR + 16 + pulse * 8;
+          const auraRadius = avatarR + (isCompact ? 11 : 15) + pulse * 6;
           const auraGrad = ctx.createRadialGradient(sx, sy, avatarR * 0.4, sx, sy, auraRadius);
           if (isFearVisual) {
             auraGrad.addColorStop(0, "rgba(250, 204, 21, 0.34)");
@@ -710,54 +884,13 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.fill();
         }
 
-        // Laser debt tether
-        if (overdue || trPos.length > 0) {
-          ctx.beginPath();
-          ctx.moveTo(cx, bossY);
-          ctx.lineTo(sx, sy);
-          ctx.strokeStyle = overdue
-            ? `rgba(239, 68, 68, ${0.35 + pulse * 0.4})`
-            : pnl >= 0
-            ? "rgba(16, 185, 129, 0.25)"
-            : "rgba(251, 113, 133, 0.28)";
-          ctx.lineWidth = overdue ? 2.2 : 1.2;
-          ctx.setLineDash(overdue ? [5, 4] : [3, 5]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-
-        // 2.5D Chip Stack right on table felt in front of trader
-        const chipX = sx + (cx - sx) * 0.34;
-        const chipY = sy + (cy - sy) * 0.34;
-        const chipCount = Math.max(
-          2,
-          Math.min(11, Math.round((bal + Math.max(0, pnl)) / 220))
-        );
-        const chipColor = isPanicked
-          ? "#ef4444"
-          : pnl > 5
-          ? "#10b981"
-          : pnl < -5
-          ? "#f43f5e"
-          : "#f59e0b";
-        for (let c = 0; c < chipCount; c++) {
-          const yOff = chipY - c * 3.5;
-          ctx.beginPath();
-          ctx.ellipse(chipX, yOff, 11, 5, 0, 0, Math.PI * 2);
-          ctx.fillStyle = c % 2 === 0 ? chipColor : "#18181b";
-          ctx.fill();
-          ctx.strokeStyle = "rgba(255,255,255,0.4)";
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
-        }
-
         // Fear hazard dashed ring
         if (fearLeft > 0) {
           ctx.save();
           ctx.beginPath();
           ctx.arc(sx, sy, avatarR + 5, 0, Math.PI * 2);
           ctx.setLineDash([6, 4]);
-          ctx.lineDashOffset = -tick * 24;
+          ctx.lineDashOffset = reducedMotion ? 0 : -tick * 24;
           ctx.strokeStyle = "#facc15";
           ctx.lineWidth = 3.2;
           ctx.stroke();
@@ -767,7 +900,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         // Avatar Portrait with REAL 3-Frame Lip-Sync + 4-state emotion variant + seat shake
         const shakeUntil = reactionRef.current.seatShake[seat.id] ?? 0;
         const shakeX =
-          quality !== "low" && shakeUntil > now
+          !reducedMotion && quality !== "low" && shakeUntil > now
             ? Math.sin(tick * 24) * 3.5 * ((shakeUntil - now) / 1000)
             : 0;
         const drawSx = sx + shakeX;
@@ -822,7 +955,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           : pnl < -1
           ? "#f43f5e"
           : seat.color;
-        ctx.lineWidth = isSpeakingHere || isFearVisual ? 3.2 : 2.3;
+        ctx.lineWidth = isSpeakingHere || isFearVisual ? 3.0 : 2.2;
         ctx.stroke();
 
         // Inter-character reaction banter bubble (FAZ C3)
@@ -834,7 +967,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.font = "bold 9.5px ui-monospace, SFMono-Regular, monospace";
           const bw = Math.min(148, ctx.measureText(banter.text).width + 16);
           const bx = Math.max(8, Math.min(width - bw - 8, drawSx - bw / 2));
-          const by = Math.max(8, sy - rDraw - 28);
+          const by = Math.max(geom.wallBottomY + 4, sy - rDraw - 26);
           ctx.fillStyle = "rgba(15, 15, 22, 0.92)";
           ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
           ctx.lineWidth = 1.2;
@@ -848,37 +981,50 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.restore();
         }
 
-        // Nameplate & Live PnL / Position Tag
-        const pillText =
-          trPos.length > 0
-            ? `${seat.label.split(" ")[0]} · ${trPos[0].side[0]} ${trPos[0].leverage}x ${pnl >= 0 ? "+" : ""}$${pnl.toFixed(0)}`
-            : `${seat.label.split(" ")[0]} · $${bal.toFixed(0)}`;
-        ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
-        const tw = ctx.measureText(pillText).width + 12;
-        const py = sy + avatarR + 5;
-        ctx.fillStyle = "rgba(9, 9, 11, 0.92)";
-        ctx.beginPath();
-        ctx.roundRect(sx - tw / 2, py, tw, 17, 5);
-        ctx.fill();
-        ctx.strokeStyle = isSpeakingHere
-          ? "rgba(253,224,71,0.9)"
-          : isFearVisual
-          ? "rgba(250,204,21,0.8)"
-          : "rgba(63,63,70,0.85)";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-
-        ctx.fillStyle = isSpeakingHere
-          ? "#fef08a"
-          : isFearVisual
-          ? "#fde047"
-          : pnl > 0
-          ? "#6ee7b7"
-          : pnl < 0
-          ? "#fda4af"
-          : "#e4e4e7";
-        ctx.textAlign = "center";
-        ctx.fillText(pillText, sx, py + 12);
+        // Queue Seat Nameplate into deterministic zero-overlap AABB solver
+        const pillText = isCompact
+          ? trPos.length > 0
+            ? `${seat.shortLabel} ${trPos[0].leverage}x ${pnl >= 0 ? "+" : ""}$${pnl.toFixed(0)}`
+            : `${seat.shortLabel} $${bal.toFixed(0)}`
+          : trPos.length > 0
+          ? `${seat.shortLabel} · ${trPos[0].side[0]} ${trPos[0].leverage}x ${pnl >= 0 ? "+" : ""}$${pnl.toFixed(0)}`
+          : `${seat.shortLabel} · $${bal.toFixed(0)}`;
+        const pillFont = isCompact
+          ? "700 9px ui-monospace, SFMono-Regular, monospace"
+          : "700 10px ui-monospace, SFMono-Regular, monospace";
+        ctx.font = pillFont;
+        const tw = Math.ceil(ctx.measureText(pillText).width + (isCompact ? 10 : 12));
+        const th = isCompact ? 15 : 17;
+        const lid = `seat_${seat.id}`;
+        labelCandidates.push({
+          id: lid,
+          x: sx - tw * 0.5,
+          y: sy + avatarR + 5,
+          w: tw,
+          h: th,
+          priority: 8,
+        });
+        labelSpecs.set(lid, {
+          id: lid,
+          text: pillText,
+          font: pillFont,
+          bg: "rgba(9, 9, 11, 0.93)",
+          border: isSpeakingHere
+            ? "rgba(253,224,71,0.9)"
+            : isFearVisual
+            ? "rgba(250,204,21,0.8)"
+            : "rgba(63,63,70,0.9)",
+          color: isSpeakingHere
+            ? "#fef08a"
+            : isFearVisual
+            ? "#fde047"
+            : pnl > 0
+            ? "#6ee7b7"
+            : pnl < 0
+            ? "#fda4af"
+            : "#e4e4e7",
+          radius: 5,
+        });
 
         // TODO-005: Golden crosshair beacon when focused from 4-Zone Command Strip
         if (
@@ -898,25 +1044,37 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       });
 
       // 4B. Wave 4C + TODO-006: Live 6th Seat ("SEN") with selectable player portrait medallion
-      const livePlayer = stateRef.current.playerSeat;
       if (livePlayer?.seated) {
-        const px = width * 0.5;
-        const py = height * 0.165;
-        const pr = 23;
+        const px = geom.playerX;
+        const py = geom.playerY;
+        const pr = geom.playerR;
         const pPnl = livePlayer.openPnl;
         const pColor = pPnl > 0 ? "#34d399" : pPnl < 0 ? "#fb7185" : "#22d3ee";
         const avatarKey = livePlayer.avatarId ?? "player_baron";
         const playerImg =
           avatarImagesRef.current[avatarKey] ?? avatarImagesRef.current.player_baron;
 
+        labelObstacles.push({
+          id: "obs_player",
+          x: px - pr - 3,
+          y: py - pr - 8,
+          w: (pr + 3) * 2,
+          h: (pr + 3) * 2 + 8,
+        });
+
         // Outer neon ring
         ctx.beginPath();
-        ctx.arc(px, py, pr + 5 + pulse * 2.5, 0, Math.PI * 2);
-        ctx.strokeStyle = pPnl > 0 ? "rgba(52,211,153,0.45)" : pPnl < 0 ? "rgba(251,113,133,0.45)" : "rgba(34,211,238,0.45)";
+        ctx.arc(px, py, pr + 4 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          pPnl > 0
+            ? "rgba(52,211,153,0.45)"
+            : pPnl < 0
+            ? "rgba(251,113,133,0.45)"
+            : "rgba(34,211,238,0.45)";
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Circular portrait medallion (fallback to cyan medallion while loading)
+        // Circular portrait medallion
         ctx.save();
         ctx.beginPath();
         ctx.arc(px, py, pr, 0, Math.PI * 2);
@@ -950,17 +1108,99 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         const pTag = `${livePlayer.nickname.slice(0, 10)} · $${livePlayer.totalEquity.toFixed(0)}${
           livePlayer.openCount > 0 ? ` (${pPnl >= 0 ? "+" : ""}$${pPnl.toFixed(0)})` : ""
         }`;
-        ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
-        const ptw = ctx.measureText(pTag).width + 12;
-        ctx.fillStyle = "rgba(8, 47, 73, 0.94)";
+        const pFont = isCompact
+          ? "700 9px ui-monospace, SFMono-Regular, monospace"
+          : "700 10px ui-monospace, SFMono-Regular, monospace";
+        ctx.font = pFont;
+        const ptw = Math.ceil(ctx.measureText(pTag).width + 12);
+        const pth = 16;
+        labelCandidates.push({
+          id: "seat_player",
+          x: px - ptw * 0.5,
+          y: py + pr + 4,
+          w: ptw,
+          h: pth,
+          priority: 9,
+        });
+        labelSpecs.set("seat_player", {
+          id: "seat_player",
+          text: pTag,
+          font: pFont,
+          bg: "rgba(8, 47, 73, 0.94)",
+          border: pColor,
+          color: "#cffafe",
+          radius: 5,
+        });
+      }
+
+      // 4C. TODO-VIS-004: Resolve & Render ALL Labels Collision-Free (0 overlaps guaranteed)
+      const resolvedLabels = resolveLabelCollisions(
+        labelCandidates,
+        {
+          left: 6,
+          top: geom.wallBottomY + 4,
+          right: width - 6,
+          bottom: height - 5,
+        },
+        labelObstacles,
+        3
+      );
+
+      const visibleRects: AabbRect[] = [];
+      for (const rect of resolvedLabels) {
+        if (!rect.visible) continue;
+        const spec = labelSpecs.get(rect.id);
+        if (!spec) continue;
+        visibleRects.push(rect);
+
+        ctx.save();
+        ctx.fillStyle = spec.bg;
         ctx.beginPath();
-        ctx.roundRect(px - ptw / 2, py + pr + 4, ptw, 16, 5);
+        ctx.roundRect(rect.x, rect.y, rect.w, rect.h, spec.radius);
         ctx.fill();
-        ctx.strokeStyle = pColor;
+        ctx.strokeStyle = spec.border;
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = "#cffafe";
-        ctx.fillText(pTag, px, py + pr + 15);
+
+        ctx.font = spec.font;
+        ctx.fillStyle = spec.color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(spec.text, rect.x + rect.w * 0.5, rect.y + rect.h * 0.5 + 0.5);
+        ctx.restore();
+      }
+
+      // Publish live read-only layout telemetry for E2E overlap & zoomed hit-test verification
+      if (typeof window !== "undefined") {
+        const toScreen = (wx: number, wy: number) =>
+          Math.abs(cam.zoom - 1) > 0.002
+            ? {
+                screenX: (wx - cam.x * width) * cam.zoom + width * 0.5,
+                screenY: (wy - cam.y * height) * cam.zoom + height * 0.5,
+              }
+            : { screenX: wx, screenY: wy };
+
+        (window as unknown as Record<string, unknown>).__TAO_KAHVEHANE_LAYOUT__ = {
+          width: Math.round(width),
+          height: Math.round(height),
+          zoom: Number(cam.zoom.toFixed(3)),
+          overlaps: countAabbOverlaps(visibleRects, 0),
+          visibleLabelCount: visibleRects.length,
+          labels: visibleRects.map((r) => ({
+            id: r.id,
+            x: Math.round(r.x),
+            y: Math.round(r.y),
+            w: Math.round(r.w),
+            h: Math.round(r.h),
+          })),
+          boss: { x: Math.round(cx), y: Math.round(bossY), ...toScreen(cx, bossY) },
+          seats: geom.seats.map((s) => ({
+            id: s.id,
+            x: Math.round(s.x),
+            y: Math.round(s.y),
+            ...toScreen(s.x, s.y),
+          })),
+        };
       }
 
       // 5. Animated 2.5D Çırak (Enforcer) & Cash-Collection Sprites
@@ -970,10 +1210,10 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         const durationMs = fx.type === "enforcer" ? 2800 : 2100;
         if (elapsed < 0 || elapsed > durationMs) return;
 
-        const targetSeat = SEAT_BY_ID.get(fx.traderId as TraderVoiceId);
+        const targetSeat = seatById.get(fx.traderId as TraderVoiceId);
         if (!targetSeat) return;
-        const tx = targetSeat.nx * width;
-        const ty = targetSeat.ny * height;
+        const tx = targetSeat.x;
+        const ty = targetSeat.y;
         const p = elapsed / durationMs;
 
         if (fx.type === "enforcer") {
@@ -1079,18 +1319,18 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         }
       });
 
-      // 6. Live Market-Reactive Overhead Brass Lantern Lighting + Event Wash (FAZ B2 + TODO-005)
-      if (quality !== "low") {
-        const netRoomPnl = Object.values(pnlMap).reduce((acc, v) => acc + v, 0);
-        const lanternFlicker = 0.86 + Math.sin(tick * 2.4) * 0.14;
+      // 6. Live Market-Reactive Overhead Brass Lantern Wash + Event Flash
+      if (quality !== "low" && !reducedMotion) {
+        const lanternFlicker = 0.88 + Math.sin(tick * 2.4) * 0.12;
         const lanternRgb =
           netRoomPnl >= 35
             ? "52, 211, 153"
             : netRoomPnl <= -35
             ? "239, 68, 68"
             : "245, 158, 11";
-        const lanternAlpha = (netRoomPnl <= -35 || netRoomPnl >= 35 ? 0.11 : 0.085) * lanternFlicker;
-        const lanternGrad = ctx.createRadialGradient(cx, cy * 0.72, 16, cx, cy, width * 0.56);
+        const lanternAlpha =
+          (netRoomPnl <= -35 || netRoomPnl >= 35 ? 0.095 : 0.07) * lanternFlicker;
+        const lanternGrad = ctx.createRadialGradient(cx, cy * 0.78, 16, cx, cy, width * 0.52);
         lanternGrad.addColorStop(0, `rgba(${lanternRgb}, ${lanternAlpha.toFixed(3)})`);
         lanternGrad.addColorStop(1, `rgba(${lanternRgb}, 0)`);
         ctx.fillStyle = lanternGrad;
@@ -1098,7 +1338,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       }
 
       const regimeFlashActive = reactionRef.current.regimeFlashUntilMs > now;
-      if (regimeFlashActive && quality !== "low") {
+      if (regimeFlashActive && quality !== "low" && !reducedMotion) {
         const rem = (reactionRef.current.regimeFlashUntilMs - now) / 2400;
         const flick = 0.72 + Math.sin(tick * 8) * 0.28;
         const wash = ctx.createRadialGradient(cx, cy, 20, cx, cy, width * 0.55);
@@ -1115,7 +1355,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       }
 
       // 7. Pooled Ambient Tea Steam, Lantern Motes & Burst Sparks
-      if (quality !== "low") {
+      if (quality !== "low" && !reducedMotion) {
         particlePool.stepAndRender(ctx, width, height, cinematicDirector.getParticleCap());
       }
 
@@ -1145,10 +1385,10 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         ? (rawY - rect.height * 0.5) / cam.zoom + cam.y * rect.height
         : rawY;
 
+    const geom = computeKahvehaneGeometry(rect.width, rect.height);
+
     // Click central Tefeci Kasa boss
-    const cx = rect.width * 0.5;
-    const cy = rect.height * 0.51 - 4;
-    if (Math.hypot(x - cx, y - cy) <= 34) {
+    if (Math.hypot(x - geom.cx, y - geom.bossY) <= geom.bossRadius + 10) {
       hapticShort();
       playClick();
       const delivery = speakStreetEvent(
@@ -1166,10 +1406,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       return;
     }
 
-    for (const seat of SEATS) {
-      const sx = seat.nx * rect.width;
-      const sy = seat.ny * rect.height;
-      if (Math.hypot(x - sx, y - sy) <= 40) {
+    for (const seat of geom.seats) {
+      if (Math.hypot(x - seat.x, y - seat.y) <= geom.avatarR + 18) {
         hapticShort();
         playClick();
         const tr = traders.find((t) => t.id === seat.id);
@@ -1187,16 +1425,20 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           (livePrices.BTCUSDT || 60000) + Math.abs(pnl) * 10 + Number(tr?.balance || 0),
           true
         );
+        const prefersReduced =
+          typeof window !== "undefined" &&
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
         // Smoothly focus 2.5D camera onto clicked trader
-        if (cinematicDirector.getQuality() !== "low") {
+        if (!prefersReduced && cinematicDirector.getQuality() !== "low") {
           cameraRef.current.targetX = seat.nx;
           cameraRef.current.targetY = seat.ny;
           cameraRef.current.targetZoom = 1.15;
           cameraRef.current.holdUntilMs = Date.now() + 2400;
         }
+        const metaSeat = KAHVEHANE_SEATS.find((s) => s.id === seat.id);
         setSelectedTrader({
           id: seat.id,
-          name: tr?.nickname ?? seat.label,
+          name: tr?.nickname ?? metaSeat?.label ?? seat.label,
           quote: delivery.text,
           isFear,
         });
@@ -1257,7 +1499,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         <canvas
           ref={canvasRef}
           onClick={handleCanvasClick}
-          className="block h-[310px] w-full cursor-pointer sm:h-[365px]"
+          className="block h-[330px] w-full cursor-pointer sm:h-[400px]"
           aria-label="Yeraltı Kahvehanesi 2.5D canlı masa haritası"
         />
 
