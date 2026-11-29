@@ -359,9 +359,10 @@ def test_vis004_aabb_label_solver_zero_overlaps_across_viewports():
     # Always run pure-Python parsed verification (zero npm dependency)
     _assert_layout_rows(_run_python_layout_verification())
 
-    # Additionally execute actual TypeScript source via esbuild when node_modules is installed
-    if not (REPO / "node_modules" / "esbuild").exists():
-        return
+    # Execute actual TypeScript source via esbuild + Node (mandatory in CI; explicit skip if bare local)
+    from tests.runtime_test_helpers import require_esbuild_node
+
+    require_esbuild_node(REPO)
 
     harness = r"""
 import {

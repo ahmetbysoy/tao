@@ -125,13 +125,10 @@ def test_loan_modal_and_dark_pattern_alerts_runtime_behavior():
     6. DarkPatternAlerts shows loaded debtor portraits (fear/tilt), live fire pressure bar,
        <60s critical red state vs normal state, and clean AnimatePresence exit.
     """
-    esbuild_bin = REPO / "node_modules" / "esbuild" / "bin" / "esbuild"
-    if not esbuild_bin.exists():
-        return
-    try:
-        from playwright.sync_api import sync_playwright
-    except Exception:
-        return
+    from tests.runtime_test_helpers import require_esbuild_and_playwright
+
+    esbuild_bin = require_esbuild_and_playwright(REPO)
+    from playwright.sync_api import sync_playwright
 
     harness_tsx = f"""
 import React, {{ useState }} from "react";
@@ -160,6 +157,7 @@ let submitMode: Mode = "success";
 let submitDelayMs = 80;
 let submitCount = 0;
 let closeCount = 0;
+let resetReady = true;
 let lastPayload: LoanSubmitParams | null = null;
 let setModalOpenFn: ((v: boolean) => void) | null = null;
 let setDebtsFn: ((v: UrgentDebt[]) => void) | null = null;
@@ -239,14 +237,21 @@ function AppHarness() {{
 
 (window as unknown as Record<string, unknown>).__VIS010_API__ = {{
   resetLoan: (mode: Mode, delayMs = 80) => {{
+    resetReady = false;
     submitMode = mode;
     submitDelayMs = delayMs;
     submitCount = 0;
     closeCount = 0;
     lastPayload = null;
     setModalOpenFn?.(false);
-    setTimeout(() => setModalOpenFn?.(true), 20);
+    setTimeout(() => {{
+      setModalOpenFn?.(true);
+      setTimeout(() => {{
+        resetReady = true;
+      }}, 30);
+    }}, 25);
   }},
+  isReady: () => resetReady,
   getCounts: () => ({{ submitCount, closeCount, lastPayload }}),
   removeFirstDebt: () => setDebtsFn?.(INITIAL_DEBTS.slice(1)),
   testAudioSafety: () => {{
@@ -354,7 +359,11 @@ createRoot(document.getElementById("root")!).render(<AppHarness />);
               btn.click();
               btn.click();
             }""")
-            page.wait_for_timeout(160)  # 80ms submit resolved -> now inside 420ms stamping window!
+            page.wait_for_selector("[data-testid='loan-stamp-overlay']", timeout=3000)
+            page.wait_for_function(
+                "() => { const img = document.querySelector(\"[data-testid='loan-wax-seal-stamp']\"); return !!img && img.complete && img.naturalWidth > 0; }",
+                timeout=3000,
+            )
             mid_stamp = page.evaluate("""() => {
               const sealImg = document.querySelector("[data-testid='loan-wax-seal-stamp']");
               return {
@@ -377,15 +386,16 @@ createRoot(document.getElementById("root")!).render(<AppHarness />);
             assert mid_stamp["btnDisabled"] is True
 
             # Wait past 420ms -> modal must now be closed
-            page.wait_for_timeout(420)
+            page.wait_for_function("() => window.__VIS010_API__.getCounts().closeCount === 1", timeout=3000)
             after_close = page.evaluate("window.__VIS010_API__.getCounts()")
             assert after_close["closeCount"] == 1
 
             # 4) Failed Supabase save (returns false): must NOT stamp, must NOT close, must show error & re-enable
             page.evaluate("window.__VIS010_API__.resetLoan('fail_false', 60)")
-            page.wait_for_timeout(100)
+            page.wait_for_function("() => window.__VIS010_API__.isReady()", timeout=3000)
+            page.wait_for_selector("[data-testid='loan-submit-btn']", timeout=3000)
             page.locator("[data-testid='loan-submit-btn']").click()
-            page.wait_for_timeout(220)
+            page.wait_for_selector("[data-testid='loan-submit-error']", timeout=3000)
             fail_state = page.evaluate("""() => ({
               counts: window.__VIS010_API__.getCounts(),
               phase: document.querySelector("[data-testid='loan-modal-body']")?.getAttribute("data-phase"),
@@ -402,9 +412,10 @@ createRoot(document.getElementById("root")!).render(<AppHarness />);
 
             # 5) Failed Supabase save (throws Error): same guarantee
             page.evaluate("window.__VIS010_API__.resetLoan('fail_throw', 50)")
-            page.wait_for_timeout(100)
+            page.wait_for_function("() => window.__VIS010_API__.isReady()", timeout=3000)
+            page.wait_for_selector("[data-testid='loan-submit-btn']", timeout=3000)
             page.locator("[data-testid='loan-submit-btn']").click()
-            page.wait_for_timeout(200)
+            page.wait_for_selector("[data-testid='loan-submit-error']", timeout=3000)
             throw_state = page.evaluate("""() => ({
               counts: window.__VIS010_API__.getCounts(),
               phase: document.querySelector("[data-testid='loan-modal-body']")?.getAttribute("data-phase"),
@@ -447,7 +458,10 @@ createRoot(document.getElementById("root")!).render(<AppHarness />);
 
             # Remove first debt -> AnimatePresence cleanly exits down to 1 card
             page.evaluate("window.__VIS010_API__.removeFirstDebt()")
-            page.wait_for_timeout(380)
+            page.wait_for_function(
+                "() => document.querySelectorAll(\"[data-testid='urgent-debt-card']\").length === 1",
+                timeout=3000,
+            )
             remaining_cards = page.locator("[data-testid='urgent-debt-card']").count()
             assert remaining_cards == 1
             assert errors == [], f"Runtime errors in normal context: {errors}"
@@ -461,11 +475,12 @@ createRoot(document.getElementById("root")!).render(<AppHarness />);
             _attach_local_assets(page_rm)
             page_rm.goto("http://vis010.local/")
             page_rm.add_script_tag(content=bundle_js)
-            page_rm.wait_for_timeout(150)
+            page_rm.wait_for_selector("[data-testid='loan-submit-btn']", timeout=3000)
             page_rm.evaluate("window.__VIS010_API__.resetLoan('success', 40)")
-            page_rm.wait_for_timeout(80)
+            page_rm.wait_for_function("() => window.__VIS010_API__.isReady()", timeout=3000)
+            page_rm.wait_for_selector("[data-testid='loan-submit-btn']", timeout=3000)
             page_rm.locator("[data-testid='loan-submit-btn']").click()
-            page_rm.wait_for_timeout(75)  # inside 120ms reduced-motion confirm window
+            page_rm.wait_for_selector("[data-testid='loan-sealed-badge']", timeout=3000)
             rm_mid = page_rm.evaluate("""() => ({
               phase: document.querySelector("[data-testid='loan-modal-body']")?.getAttribute("data-phase"),
               hasBadge: !!document.querySelector("[data-testid='loan-sealed-badge']"),
@@ -474,7 +489,7 @@ createRoot(document.getElementById("root")!).render(<AppHarness />);
             assert rm_mid["phase"] == "stamping"
             assert rm_mid["hasBadge"] is True
             assert rm_mid["hasRing"] is False, "Reduced motion must omit shockwave ring"
-            page_rm.wait_for_timeout(180)  # well under 420ms -> already closed after 120ms!
+            page_rm.wait_for_function("() => window.__VIS010_API__.getCounts().closeCount === 1", timeout=3000)
             rm_after = page_rm.evaluate("window.__VIS010_API__.getCounts()")
             assert rm_after["closeCount"] == 1
             assert errors_rm == [], f"Runtime errors in reduced-motion context: {errors_rm}"

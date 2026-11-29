@@ -92,14 +92,10 @@ def test_fitil_fuse_canvas_and_lifecycle_runtime_stability():
     5. Quality tiers (high/balanced/low), prefers-reduced-motion, document.hidden pause,
        off-screen IntersectionObserver pause, and unmount cleanup all behave correctly.
     """
-    esbuild_bin = REPO / "node_modules" / "esbuild" / "bin" / "esbuild"
-    if not esbuild_bin.exists():
-        # Pure-Python CI job runs pytest before `npm ci`; structural tests above still enforce invariants.
-        return
-    try:
-        from playwright.sync_api import sync_playwright
-    except Exception:
-        return
+    from tests.runtime_test_helpers import require_esbuild_and_playwright
+
+    esbuild_bin = require_esbuild_and_playwright(REPO)
+    from playwright.sync_api import sync_playwright
 
     harness_tsx = f"""
 import React, {{ useEffect, useRef, useState }} from "react";

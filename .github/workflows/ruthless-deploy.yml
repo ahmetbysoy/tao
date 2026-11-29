@@ -23,12 +23,6 @@ jobs:
       - name: Install Backend Dependencies
         run: pip install --no-cache-dir -r requirements.txt
 
-      - name: Run Full Pytest Suite (Faz 1 + Faz 2 + Faz 3)
-        run: pytest -v
-
-      - name: Live Binance Futures WSS, Fear Mode & Whale Alert Verification
-        run: python -m scripts.pipeline_smoke_test
-
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
@@ -37,6 +31,31 @@ jobs:
 
       - name: Install Frontend Dependencies
         run: npm ci
+
+      - name: Install Playwright Python Package
+        id: playwright-pkg
+        run: |
+          pip install --no-cache-dir "playwright>=1.49,<2.0"
+          PW_VER=$(python -c "import importlib.metadata as m; print(m.version('playwright'))")
+          echo "version=${PW_VER}" >> "$GITHUB_OUTPUT"
+          echo "[PLAYWRIGHT] Installed playwright==${PW_VER}"
+
+      - name: Cache Playwright Chromium Browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.playwright-pkg.outputs.version }}
+
+      - name: Install Playwright Chromium & System Deps
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run Full Pytest Suite (Backend + Real React/Chromium Runtime)
+        env:
+          TAO_REQUIRE_RUNTIME_TESTS: "1"
+        run: pytest -v --durations=10
+
+      - name: Live Binance Futures WSS, Fear Mode & Whale Alert Verification
+        run: python -m scripts.pipeline_smoke_test
 
       - name: Build Dopamine UI Production Bundle
         env:
