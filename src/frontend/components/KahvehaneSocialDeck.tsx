@@ -11,7 +11,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
-import confetti from "canvas-confetti";
+import { fireConfetti } from "../utils/confetti";
 import { getOrCreateClientId } from "../utils/mahalleKupasi";
 import { getPlayerAvatarSrc, PlayerAvatarId } from "../utils/playerSeat";
 import { getIsoWeekKey, subscribeWeeklyLeague, WeeklyLeagueRow } from "../utils/weeklyLeague";
@@ -129,7 +129,7 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
         if (iWon) {
           playCashRegister();
           recordPatronAction("fitil_win", 1);
-          confetti({ particleCount: 42, spread: 62, origin: { y: 0.72 } });
+          fireConfetti({ particleCount: 42, spread: 62, origin: { y: 0.72 } });
           onNotify?.(
             "Senet Düellosu Kazanıldı!",
             `${d.symbol.replace("USDT", "")} düellosunda ${d.stake_pts} puanı mühürledin!`,

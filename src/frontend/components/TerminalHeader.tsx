@@ -98,20 +98,20 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
         aria-hidden="true"
         className={`pointer-events-none h-[2px] w-full bg-gradient-to-r ${activeRoomTheme.headerBeamClass}`}
       />
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5 px-3 py-2.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:py-3">
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-1.5 px-2.5 py-1.5 sm:px-4 lg:flex-row lg:flex-nowrap lg:items-center lg:justify-between lg:gap-2 lg:py-2">
         {/* Brand + Status Pills + Mobile Primary Actions */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2">
             <CharacterAvatar
               traderId="tefeci"
               alt="Patron Tefeci Reis"
-              sizeClass="h-10 w-10"
+              sizeClass="h-9 w-9 lg:h-10 lg:w-10"
               roundedClass="rounded-xl"
               className="shadow-[0_0_16px_rgba(245,158,11,0.22)]"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="whitespace-nowrap font-display text-sm font-black tracking-wider text-white uppercase sm:text-lg">
+                <h1 className="whitespace-nowrap font-display text-sm font-black tracking-wider text-white uppercase lg:text-base">
                   TEFECİ <span className="text-amber-400">//</span>{" "}
                   <span className="text-red-500">CANLI</span>
                 </h1>
@@ -121,26 +121,27 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                   {activeRoomTheme.code}
                 </span>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10px] text-zinc-400">
-                <span className="inline-flex items-center gap-1">
+              <div className="mt-0.5 flex flex-nowrap items-center gap-1.5 font-mono text-[9px] whitespace-nowrap text-zinc-400 lg:gap-2 lg:text-[10px]">
+                <span className="inline-flex items-center gap-0.5">
                   <Radio
-                    className={`h-3 w-3 ${
+                    className={`h-2.5 w-2.5 lg:h-3 lg:w-3 ${
                       binanceConnected ? "text-emerald-400" : "text-red-500"
                     }`}
                   />
-                  WSS: {binanceConnected ? "CANLI" : "KOPUK"}
+                  <span className="hidden sm:inline">WSS:</span>
+                  {binanceConnected ? "CANLI" : "KOPUK"}
                 </span>
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-0.5">
                   <Database
-                    className={`h-3 w-3 ${
+                    className={`h-2.5 w-2.5 lg:h-3 lg:w-3 ${
                       supabaseConnected ? "text-emerald-400" : "text-amber-400"
                     }`}
                   />
-                  DB: {supabaseConnected ? "RT" : "SENK"}
+                  {supabaseConnected ? "RT" : "SENK"}
                 </span>
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-0.5">
                   <Activity
-                    className={`h-3 w-3 ${
+                    className={`h-2.5 w-2.5 lg:h-3 lg:w-3 ${
                       workerHealthy === true
                         ? "text-emerald-400"
                         : workerHealthy === false
@@ -148,19 +149,45 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                         : "text-amber-400"
                     }`}
                   />
-                  MOTOR:{" "}
+                  <span className="hidden sm:inline">MOTOR:</span>
                   {workerHealthy === true
-                    ? "AKTİF"
+                    ? "OK"
                     : workerHealthy === false
-                    ? "HATA"
-                    : "KONTROL"}
+                    ? "ERR"
+                    : "..."}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Mobile Primary CTA */}
-          <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+          {/* Mobile Compact Single-Row Actions (>=44px touch height, saves 52px vertical row) */}
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+            <button
+              type="button"
+              onClick={onToggleTts}
+              aria-pressed={ttsOn}
+              aria-label={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
+              title={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
+              className={`flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border transition active:scale-95 ${
+                ttsOn
+                  ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-500"
+              }`}
+            >
+              {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapticShort();
+                onOpenSettings();
+              }}
+              aria-label="AI Ses Stüdyosu ve Ayarlar"
+              title="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
+              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border border-sky-500/45 bg-sky-500/12 text-sky-200 transition active:scale-95"
+            >
+              <Sliders className="h-4 w-4 text-sky-300" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -168,8 +195,9 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 onTriggerPulse();
               }}
               disabled={triggerBusy}
+              aria-label="Kışkırt"
               title="Canlı emir defteri dengesiyle bir trader'ı tahtaya sür"
-              className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border border-red-500/50 bg-red-600/20 text-red-200 transition active:scale-95 disabled:opacity-50"
+              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border border-red-500/50 bg-red-600/20 text-red-200 transition active:scale-95 disabled:opacity-50"
             >
               <Zap className="h-4 w-4 text-red-400" />
             </button>
@@ -179,7 +207,7 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 hapticShort();
                 onOpenLoanModal();
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-xs font-black text-amber-200 transition active:scale-95"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-2.5 text-xs font-black text-amber-200 transition active:scale-95"
             >
               <BadgePlus className="h-4 w-4 text-amber-400" />
               <span>Borç</span>
@@ -187,8 +215,8 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
           </div>
         </div>
 
-        {/* Live Binance Futures Tickers */}
-        <div className="grid grid-cols-3 gap-1.5 lg:flex lg:items-center lg:gap-2">
+        {/* Live Binance Futures Tickers (Ultra-slim on mobile, inline on desktop) */}
+        <div className="grid grid-cols-3 gap-1 lg:flex lg:shrink-0 lg:items-center lg:gap-1">
           {SYMBOLS.map(({ key, label, decimals }) => {
             const tick = ticks[key];
             const fresh =
@@ -201,7 +229,7 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
             return (
               <div
                 key={key}
-                className={`flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 font-mono text-[11px] tabular-nums sm:px-3 sm:text-xs ${
+                className={`flex items-center justify-between gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] tabular-nums lg:rounded-lg lg:px-1.5 lg:py-1 lg:text-[10px] 2xl:px-2 2xl:text-[11px] ${
                   fresh
                     ? "border-zinc-800 bg-zinc-950/90"
                     : "border-red-900/60 bg-red-950/25"
@@ -228,10 +256,10 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
           })}
         </div>
 
-        {/* Controls Bar: Desktop Navigation + Quick Audio + AI Voice Studio Drawer */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5 lg:justify-end">
+        {/* Desktop Controls Bar: Single-Row Architectural Navigation + Quick Audio + Studio */}
+        <div className="hidden lg:flex lg:shrink-0 lg:items-center lg:gap-1.5">
           {/* Desktop Section Switcher (Room-colored architectural tabs + 1–5 hotkey badges) */}
-          <div className="hidden items-center gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-1 lg:flex">
+          <div className="flex items-center gap-0.5 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-0.5">
             {ROOM_ORDER.map((id, idx) => {
               const roomTheme = ROOM_THEMES[id];
               const isActive = activeTab === id;
@@ -245,14 +273,14 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                     onSelectTab(id);
                   }}
                   aria-current={isActive ? "page" : undefined}
-                  className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition ${
+                  className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition 2xl:px-2.5 2xl:text-xs ${
                     isActive
                       ? roomTheme.navActiveDesktopClass
                       : "border border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
                   }`}
                 >
                   <span>{roomTheme.shortLabel}</span>
-                  <kbd className="hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 xl:inline-block">
+                  <kbd className="hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 2xl:inline-block">
                     {idx + 1}
                   </kbd>
                 </button>
@@ -269,7 +297,7 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
             }}
             disabled={triggerBusy}
             title="Canlı emir defteri dengesiyle bir trader'ı işleme sok"
-            className="hidden min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-red-500/50 bg-red-600/20 px-3 text-xs font-bold text-red-200 transition hover:bg-red-600/35 disabled:opacity-50 lg:inline-flex"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-red-500/50 bg-red-600/20 px-2.5 text-xs font-bold whitespace-nowrap text-red-200 transition hover:bg-red-600/35 disabled:opacity-50"
           >
             <Zap className="h-3.5 w-3.5 text-red-400" />
             <span>Kışkırt</span>
@@ -281,27 +309,26 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               hapticShort();
               onOpenLoanModal();
             }}
-            className="hidden min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25 lg:inline-flex"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-2.5 text-xs font-bold whitespace-nowrap text-amber-200 transition hover:bg-amber-500/25"
           >
             <BadgePlus className="h-3.5 w-3.5 text-amber-400" />
             <span>Borç Ver</span>
           </button>
 
-          {/* Compact Sensory Quick Switches + Unified AI Voice Studio / Quality Drawer */}
-          <div className="flex w-full items-center justify-between gap-1.5 lg:w-auto">
+          {/* Desktop Sensory Quick Switches + Unified AI Voice Studio / Quality Drawer */}
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onToggleTts}
               aria-pressed={ttsOn}
               title={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
-              className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition active:scale-95 lg:min-w-[44px] lg:flex-none ${
+              className={`flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-xl border px-2 text-[11px] font-bold transition active:scale-95 ${
                 ttsOn
                   ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
                   : "border-zinc-800 bg-zinc-900 text-zinc-500"
               }`}
             >
               {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-              <span className="lg:hidden">AI Ses</span>
             </button>
 
             <button
@@ -309,14 +336,13 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               onClick={onToggleSfx}
               aria-pressed={sfxOn}
               title={sfxOn ? "Ses Efektlerini Kapat" : "Ses Efektlerini Aç"}
-              className={`flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition active:scale-95 lg:min-w-[44px] lg:flex-none ${
+              className={`flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-xl border px-2 text-[11px] font-bold transition active:scale-95 ${
                 sfxOn
                   ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-300"
                   : "border-zinc-800 bg-zinc-900 text-zinc-500"
               }`}
             >
               {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-              <span className="lg:hidden">SFX</span>
             </button>
 
             {canInstallPwa && (
@@ -327,7 +353,7 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                   void pwaNotifications.promptInstall();
                 }}
                 title="TEFECİ Terminalini Ana Ekrana Kur (PWA)"
-                className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/55 bg-amber-500/20 px-2.5 text-[11px] font-black text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/55 bg-amber-500/20 px-2 text-[11px] font-black text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
               >
                 <Download className="h-3.5 w-3.5 text-amber-300" />
                 <span>Kur</span>
@@ -341,9 +367,9 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 onOpenSettings();
               }}
               title="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
-              className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-sky-500/45 bg-sky-500/12 px-2.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/20 active:scale-95 lg:flex-none lg:px-3"
+              className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-500/45 bg-sky-500/12 px-2 text-[11px] font-bold whitespace-nowrap text-sky-200 transition hover:bg-sky-500/20 active:scale-95"
             >
-              <Sliders className="h-4 w-4 text-sky-300" />
+              <Sliders className="h-3.5 w-3.5 text-sky-300" />
               <span>Stüdyo</span>
             </button>
           </div>

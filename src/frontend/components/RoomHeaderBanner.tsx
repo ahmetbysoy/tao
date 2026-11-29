@@ -35,7 +35,7 @@ const RoomHeaderBannerInner: React.FC<RoomHeaderBannerProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border px-3.5 py-2.5 backdrop-blur-md sm:px-4 ${theme.bannerShellClass}`}
+      className={`relative overflow-hidden rounded-xl border px-2.5 py-1.5 backdrop-blur-md sm:px-4 sm:py-2 ${theme.bannerShellClass}`}
     >
       {/* Top hairline room light bar */}
       <div
@@ -43,17 +43,17 @@ const RoomHeaderBannerInner: React.FC<RoomHeaderBannerProps> = ({
         className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${theme.headerBeamClass}`}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <div
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${theme.badgeClass}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border sm:h-8 sm:w-8 ${theme.badgeClass}`}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-black tracking-widest uppercase ${theme.badgeClass}`}
+                className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-black tracking-widest uppercase ${theme.badgeClass}`}
               >
                 {theme.code}
               </span>
@@ -64,18 +64,18 @@ const RoomHeaderBannerInner: React.FC<RoomHeaderBannerProps> = ({
                 // {theme.materialTag}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-zinc-400">
+            <p className="mt-0.5 hidden truncate text-[11px] text-zinc-400 sm:block">
               {theme.subtitle}
             </p>
           </div>
         </div>
 
         {metrics.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-nowrap items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-1.5">
             {metrics.map((m) => (
               <div
                 key={m.label}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[10px] tabular-nums ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap tabular-nums sm:rounded-lg sm:px-2 sm:py-1 ${
                   m.tone === "positive"
                     ? "border-emerald-500/35 bg-emerald-950/35 text-emerald-200"
                     : m.tone === "danger"

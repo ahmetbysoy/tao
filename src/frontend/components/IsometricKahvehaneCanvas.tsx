@@ -264,11 +264,14 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     };
   }, []);
 
-  // Preload portraits (incl. pixel-aligned lip-sync mouth frames) + carved baize table artwork
+  // Preload portraits (incl. pixel-aligned lip-sync mouth frames) + responsive carved baize table artwork
   useEffect(() => {
     if (!tableArtRef.current) {
       const tableImg = new Image();
-      tableImg.src = "/scenes/kahvehane-table-felt.webp";
+      const useMobileFelt = typeof window !== "undefined" && window.innerWidth < 768;
+      tableImg.src = useMobileFelt
+        ? "/scenes/kahvehane-table-felt-mobile.webp"
+        : "/scenes/kahvehane-table-felt.webp";
       tableArtRef.current = tableImg;
     }
 

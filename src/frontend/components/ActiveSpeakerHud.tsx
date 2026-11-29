@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
-import { FileText, Volume2, VolumeX } from "lucide-react";
+import { ChevronDown, ChevronUp, FileText, VolumeX } from "lucide-react";
 import { ActiveVoiceState, voiceBus } from "../utils/voiceBus";
 import { CHARACTER_VOICE_META } from "../utils/voiceManifest";
 import { stopSpeaking, TraderVoiceId } from "../utils/tts";
@@ -14,8 +14,11 @@ interface ActiveSpeakerHudProps {
 }
 
 /**
- * FAZ C2 + D2 + TODO-015: Floating Active Speaker HUD with Live Web Audio AnalyserNode Waveform,
- * Speaker-Tinted Accent Rim, 1-Click Dossier Jump & Mute Control.
+ * FAZ C2 + D2 + TODO-015 + TODO-VIS-002:
+ * Non-occluding Compact Radio Speaker HUD.
+ * - Desktop: docked bottom-right (clear of left candlestick chart & radar labels) with 1-click minimize.
+ * - Mobile: slim 48px single-row radio strip above BottomNav (clear of raised 2.5D Kahvehane seats),
+ *   tap to expand full quote or mute instantly.
  */
 export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
   onOpenDossier,
@@ -23,10 +26,17 @@ export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
   const [voiceState, setVoiceState] = useState<ActiveVoiceState>(() =>
     voiceBus.getState()
   );
+  const [expanded, setExpanded] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
 
   useEffect(() => {
-    const unsubState = voiceBus.subscribe(setVoiceState);
+    const unsubState = voiceBus.subscribe((next) => {
+      setVoiceState(next);
+      if (!next.speaking) {
+        setExpanded(false);
+      }
+    });
     const unsubAmp = voiceBus.subscribeAmplitude((amp) => {
       BAR_WEIGHTS.forEach((weight, i) => {
         const el = barRefs.current[i];
@@ -49,65 +59,99 @@ export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
       {voiceState.speaking && speaker && meta && (
         <m.aside
           key={`${speaker}-${voiceState.startedAtMs}`}
-          initial={{ opacity: 0, y: 18, scale: 0.96 }}
+          initial={{ opacity: 0, y: 14, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 12, scale: 0.96 }}
-          transition={{ duration: 0.2, ease: "easeOut" }}
+          exit={{ opacity: 0, y: 10, scale: 0.96 }}
+          transition={{ duration: 0.18, ease: "easeOut" }}
           aria-live="polite"
           style={{ borderColor: `${meta.accentHex}88` }}
-          className="fixed right-3 bottom-20 left-3 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border bg-[#090b10]/95 p-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.75)] backdrop-blur-md lg:right-auto lg:bottom-5 lg:left-5 lg:mx-0"
+          className={
+            minimized
+              ? "fixed right-3 bottom-[72px] z-40 flex items-center gap-2 rounded-full border bg-[#090b10]/95 px-2 py-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.75)] backdrop-blur-md lg:right-5 lg:bottom-4"
+              : "fixed right-2.5 bottom-[72px] left-2.5 z-40 mx-auto flex max-w-md items-center gap-2 rounded-2xl border bg-[#090b10]/95 px-2.5 py-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.78)] backdrop-blur-md lg:right-5 lg:bottom-4 lg:left-auto lg:mx-0 lg:w-[356px]"
+          }
         >
           <CharacterAvatar
             traderId={speaker}
             alt={meta.name}
             expression="talking"
-            sizeClass="h-12 w-12"
-            roundedClass="rounded-xl"
+            sizeClass={minimized ? "h-8 w-8" : "h-9 w-9 sm:h-10 sm:w-10"}
+            roundedClass={minimized ? "rounded-full" : "rounded-xl"}
           />
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className="font-display text-xs font-black tracking-wide uppercase"
-                style={{ color: meta.accentHex }}
-              >
-                {meta.name}
-              </span>
-              <span
-                className={`rounded px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase ${
-                  voiceState.source === "browser_fallback"
-                    ? "border border-zinc-700 bg-zinc-900 text-zinc-400"
-                    : "border border-emerald-500/40 bg-emerald-950/50 text-emerald-300"
+          {!minimized ? (
+            <button
+              type="button"
+              onClick={() => {
+                hapticShort();
+                setExpanded((e) => !e);
+              }}
+              className="min-w-0 flex-1 cursor-pointer text-left"
+              title={expanded ? "Altyazıyı daralt" : "Tam altyazıyı gör"}
+            >
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="font-display truncate text-[11px] font-black tracking-wide uppercase"
+                  style={{ color: meta.accentHex }}
+                >
+                  {meta.name}
+                </span>
+                <span
+                  className={`shrink-0 rounded px-1 py-0.5 font-mono text-[8px] font-bold uppercase ${
+                    voiceState.source === "browser_fallback"
+                      ? "border border-zinc-700 bg-zinc-900 text-zinc-400"
+                      : "border border-emerald-500/40 bg-emerald-950/50 text-emerald-300"
+                  }`}
+                >
+                  {voiceState.source === "browser_fallback" ? "YEDEK" : "AI SES"}
+                </span>
+
+                {/* Real-time 7-bar audio waveform */}
+                <div className="ml-auto flex h-3.5 items-end gap-0.5" aria-hidden="true">
+                  {BAR_WEIGHTS.map((_, i) => (
+                    <span
+                      key={i}
+                      ref={(el) => {
+                        barRefs.current[i] = el;
+                      }}
+                      className="h-3 w-0.5 origin-bottom rounded-full transition-transform duration-75 sm:w-1"
+                      style={{
+                        backgroundColor: meta.accentHex,
+                        transform: "scaleY(0.22)",
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <p
+                className={`mt-0.5 text-[11px] leading-snug text-zinc-200 ${
+                  expanded ? "line-clamp-4" : "truncate"
                 }`}
               >
-                {voiceState.source === "browser_fallback" ? "YEDEK SES" : "AI SES"}
-              </span>
-
-              {/* Real-time 7-bar audio waveform */}
-              <div className="ml-auto flex h-4 items-end gap-0.5" aria-hidden="true">
-                {BAR_WEIGHTS.map((_, i) => (
-                  <span
-                    key={i}
-                    ref={(el) => {
-                      barRefs.current[i] = el;
-                    }}
-                    className="h-3.5 w-1 origin-bottom rounded-full transition-transform duration-75"
-                    style={{
-                      backgroundColor: meta.accentHex,
-                      transform: "scaleY(0.22)",
-                    }}
-                  />
-                ))}
-              </div>
+                &ldquo;{voiceState.text}&rdquo;
+              </p>
+            </button>
+          ) : (
+            <div className="flex h-3.5 items-end gap-0.5 pr-1" aria-hidden="true">
+              {BAR_WEIGHTS.slice(0, 5).map((_, i) => (
+                <span
+                  key={i}
+                  ref={(el) => {
+                    barRefs.current[i] = el;
+                  }}
+                  className="h-3 w-1 origin-bottom rounded-full transition-transform duration-75"
+                  style={{
+                    backgroundColor: meta.accentHex,
+                    transform: "scaleY(0.28)",
+                  }}
+                />
+              ))}
             </div>
+          )}
 
-            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-zinc-200">
-              &ldquo;{voiceState.text}&rdquo;
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onOpenDossier && speaker !== "tefeci" && (
+          <div className="flex shrink-0 items-center gap-1">
+            {!minimized && onOpenDossier && speaker !== "tefeci" && (
               <button
                 type="button"
                 onClick={() => {
@@ -116,7 +160,7 @@ export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
                 }}
                 title={`${meta.name} istihbarat dosyasını aç`}
                 aria-label={`${meta.name} dosyasını aç`}
-                className="flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/45 bg-amber-500/15 px-2 font-mono text-[10px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+                className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-500/15 px-2 font-mono text-[10px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
               >
                 <FileText className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Dosya</span>
@@ -126,17 +170,30 @@ export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
               type="button"
               onClick={() => {
                 hapticShort();
+                setMinimized((mState) => !mState);
+              }}
+              aria-expanded={!minimized}
+              aria-label={minimized ? "Konuşma çubuğunu genişlet" : "Konuşma çubuğunu küçült"}
+              title={minimized ? "Genişlet" : "Küçült"}
+              className="flex min-h-[36px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:text-zinc-100 active:scale-95"
+            >
+              {minimized ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapticShort();
                 stopSpeaking();
               }}
-              title="Konuşmayı sustur"
-              aria-label="Konuşmayı sustur"
-              className="flex min-h-[38px] min-w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-900 text-zinc-300 transition hover:border-rose-500/60 hover:text-rose-300 active:scale-95"
+              aria-label="Sesi sustur"
+              title="Sesi sustur"
+              className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 transition hover:border-red-500/50 hover:text-red-300 active:scale-95"
             >
-              {voiceState.speaking ? (
-                <VolumeX className="h-4 w-4" />
-              ) : (
-                <Volume2 className="h-4 w-4" />
-              )}
+              <VolumeX className="h-3.5 w-3.5" />
             </button>
           </div>
         </m.aside>

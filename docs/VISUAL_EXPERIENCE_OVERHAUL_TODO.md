@@ -1,7 +1,7 @@
 # TAO (Tefeci'nin Ağı) — AAA Oyun Görsel Deneyimi Dönüşümü: Master Denetim & TODO Planı
 
-> **Belge Durumu:** Master Görsel Denetim & Uygulama Yol Haritası (Kaynak Kodu Değişikliği İçermez)  
-> **Denetlenen Üretim Sürümü:** `02770cc` (Wave 6 Canlı — `https://tao-mocha-eight.vercel.app`)  
+> **Belge Durumu:** Master Görsel Denetim & Uygulama Yol Haritası — **Sprint 1 (`TODO-VIS-001`, `002`, `006`, `005`, `003`) TAMAMLANDI & DOĞRULANDI (5/5 Kapı Geçti)**  
+> **Başlangıç Denetim Sürümü:** `02770cc` (Wave 6 Canlı — `https://tao-mocha-eight.vercel.app`)  
 > **Tarih:** 27 Kasım 2026  
 > **Denetim Ekibi:** 8 Uzmanlı Multidisipliner Tasarım & Mühendislik Konseyi (Creative Director, Senior UI/UX Designer, Senior Motion Designer, 2D/2.5D/3D Game Artist, Senior React Architecture Engineer, Canvas & Graphics Engineer, Game Audio & Immersion Designer, QA & Performance Engineer)  
 > **Kapsam:** Kod tabanı (`src/frontend/`, 50 bileşen, 117 `public/` varlığı), canlı üretim DOM telemetrisi ve 18 adet gerçek masaüstü (`1440×900`) + mobil (`390×844`) ekran görüntüsü üzerinden sıfır varsayımlı kanıta dayalı denetim.
@@ -71,7 +71,7 @@ Tüm bulgular canlı üretim (`https://tao-mocha-eight.vercel.app`) üzerinde Pl
 | --- | --- | --- |
 | **1. Creative Director** | 5 oda renk aksanıyla ayrışmış ama mekân mimarisi ve ışık hikâyesi zayıf; `AtmosphereBackdrop` %6 görünürlükte kayboluyor, ODA 01 hâlâ Binance klonu gibi duruyor. | Her odaya karakterli ışık/doku/ortam shader'ı + diegetik masa nesneleri + mekânsal oda geçişi. |
 | **2. Senior UI/UX Designer** | ODA 04 `9,926 px` (11 ekran), mobil ODA 01'de `457 px` üst başlık yığını grafiği gizliyor; `ActiveSpeakerHud` grafik, 2.5D masa ve radar etiketlerini kapatıyor; ODA 03'te form oyunun önünde. | Mobil kompakt HUD (`≤ 136px`), çakışmasız konuşmacı HUD'ı, ODA 04 sekmeli kasa çekmeceleri, ODA 03 Arena-öncelikli yerleşim, çifte sembol barı birleştirme. |
-| **3. Senior Motion Designer** | 50 bileşenin yalnızca 8'inde motion var; `LoanModal` mühür basmadan anlık kapanıyor; oda geçişleri düz `opacity/y:8`; `LivePnL` "Basılı Tut" düz buton. | Yönlü mekânsal oda geçişi + `View Transitions`, 420ms balmumu mühür darbe ritüeli, mekanik Kill-Switch şalteri, 28+ bileşende tutarlı yay/stagger dili. |
+| **3. Senior Motion Designer** | 50 bileşenin yalnızca 8'inde motion var; `LoanModal` mühür basmadan anlık kapanıyor; oda geçişleri düz `opacity/y:8`; `LivePnL` "Basılı Tut" düz buton. | Yönlü mekânsal oda geçişi + `View Transitions`, 420ms balmumu mühür darbe ritüeli, mekanik Kill-Switch şalteri; **sayısal bileşen adedi yerine her animasyonun somut kullanıcı etkileşimi veya oyun olayıyla gerekçelendirilmesi**. |
 | **4. 2D/2.5D/3D Game Artist** | `IsometricKahvehaneCanvas` masasında karakterler oval dışında yüzen daireler; sandalye, çay bardağı, fener ışık konisi yok; mobilde yazılar üst üste biniyor; `Fitil` ve `DebtLedger`'da avatar yok. | 2.5D mimari masa sahnesi (sandalyeler, tüten çay bardakları, pirinç fener ışık konisi, pencere yağmuru, çarpışmasız etiketler) + eksik tüm listelere portre entegrasyonu. |
 | **5. Senior React Architecture Engineer** | `App.tsx` 2.545 satır ve 36 eager component import'uyla ana paketi `126.46 kB gz`'ye taşımış; `DebtLedger` 128+ DOM satırını tek seferde basıyor. | Oda-bazlı `React.lazy` bölünmesi (`≤ 70 kB gz` hedefi), sayfalı/sanal `DebtLedger`, `cinematicDirector` ve `roomThemes` tek çekirdek üzerinden genişletme. |
 | **6. Canvas & Graphics Engineer** | ODA 03/04/05'te 0 Canvas; `HeroAmbientCanvas` manuel IO/DPR kopyası taşıyor; `TraderRacetrackGauge` %85 siyah boşluk; `TraderRadarChart` etiket çakışması var. | 0-bağımlılık hafif WebGL2/Canvas2D oda atmosfer shader'ı, ODA 03 kıvılcımlı Fitil Canvas'ı, adaptif yarış pisti ölçeği, `useCanvasLifecycle` tam standardizasyonu. |
@@ -650,10 +650,25 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 - **Performans etkisi:** Üretim paketine **`0 KB`** (yalnızca test/CI).
 - **Kabul kriterleri:**
   1. `0` kullanılmayan `public/` dosyası, `0` kırık `<img>`, `0` konsol/sayfa hatası, `0` mobil `overflowX`.
-  2. `ActiveSpeakerHud` ile aktif sahne kritik alanları arasında `0 px²` çakışma.
-  3. ODA 04 Desktop `scrollH ≤ 2,600 px`, ODA 01 Mobile ilk ekranda grafik görünür (`top < 620 px`), HeroGate `1440×900` `scrollH ≤ 900 px`.
-  4. Ana `index` JS chunk `≤ 72 kB gz`; canlı ölçümde Desktop `≥ 50 FPS`, Mobile `≥ 28 FPS`.
-- **Test yöntemi:** `pytest tests/test_visual_overhaul_qa.py` + GitHub Actions CI + Playwright canlı prod smoke koşusu.
+  2. `ActiveSpeakerHud` ve yüzer HUD katmanları, **kritik içerik ve etkileşimli bölgeleri** (mum grafiği canvas'ı, 2.5D Kahvehane oturma yerleri, grafik eksen/etiketleri, ana düğmeler) örtmez (`0 px²` kritik içerik örtüşmesi; modal/FX katmanları doğal olarak üstte yer alabilir).
+  3. ODA 04 Desktop `scrollH ≤ 2,600 px`, ODA 01 Mobile ilk ekranda grafik görünür (`mainCanvasVisiblePct = 100%`), HeroGate `1440×900` `scrollH ≤ 900 px`.
+  4. Ana `index` JS chunk `≤ 72 kB gz`, **ilk yükleme toplam JS transferi** ve **oda geçiş gecikmesi (ms)** gerilemez; canlı ölçümde Desktop `≥ 50 FPS`, Mobile `≥ 28 FPS`.
+  5. Her animasyon somut bir kullanıcı etkileşimi veya oyun olayıyla gerekçelendirilir; mobilde okunabilirliği/performansı bozan süs animasyonu eklenmez.
+- **Test yöntemi:** `pytest tests/test_visual_overhaul_sprint1.py` + GitHub Actions CI + Playwright canlı/preview smoke koşusu.
+
+---
+
+## 9.1 Sprint 1 Tamamlama & Ölçülmüş Kapı Kanıtları (`TODO-VIS-001` → `002` → `006` → `005` → `003`)
+
+Her görev sıkı sıralı olarak uygulanmış; `npm run build`, `pytest`, Playwright (`1440×900` + `390×844` × 5 oda) telemetrisi ve ekran görüntüsü doğrulamasından geçmeden sonraki göreve geçilmemiştir.
+
+| Sıra | TODO ID | Durum | Öncesi (`d85b861` Baseline) | Sonrası (`Sprint 1` Doğrulandı) | Delta / Kanıt |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `TODO-VIS-001` | ✅ **DONE** | Ana `index` `441.22 kB` (`126.46 kB gz`); HeroGate ilk JS `1,150.4 kB` (`vendor-charts` dahil); mobil felt `82.5 KB` | Ana `index` **`215.65 kB` (`66.61 kB gz`)**; HeroGate ilk JS **`750.4 kB`** (sıfır `vendor-charts`); mobil felt **`25.2 KB` (`200`)** | **`-47.3%` gz ana chunk**, **`-400.0 kB (-34.8%)` ilk yükleme JS**, `0` kullanılmayan `public/` dosyası, 29 `React.lazy` chunk + dinamik `fireConfetti` |
+| 2 | `TODO-VIS-002` | ✅ **DONE** | Desktop `headerH 123px`, ODA 01 HUD örtüşmesi `30,779 px²`; Mobil `headerH 178px`, ODA 02 HUD örtüşmesi `26,299 px²` | Desktop `headerH` **`60px`** (`-51%`), ODA 01/02 örtüşmesi **`0 px²`**; Mobil `headerH` **`86px`** (`-52%`), ODA 02 `mainCanvasTop 465 → 311px`, örtüşme **`0 px²`** | Desktop tek satır header (`Stüdyo` kırpılmasız), `ActiveSpeakerHud` sağ-alt + açılır/küçültülür pill, girişte `window.scrollTo(0, 0)` |
+| 3 | `TODO-VIS-006` | ✅ **DONE** | ODA 01 `dup1mCount: 2`; Desktop `scrollH 4,402px`; Mobil `mainCanvasTop 891px` (`0%` görünür), `scrollH 9,478px` | ODA 01 `dup1mCount` **`1`**; Desktop `scrollH` **`1,801px` (`-59.1%`)**; Mobil `mainCanvasTop` **`456px` (`100%` görünür, `0 px²` örtüşme)**, `scrollH` **`3,725px` (`-60.7%`)** | Tek komuta çubuğu (`hideExternalSelector`), sağ rayda sekmeli Likidasyon/Sim Duvarları + 3 sekmeli modüler Piyasa Deck'i (`Emir Akışı / Pozisyonlar / Radar`) |
+| 4 | `TODO-VIS-005` | ✅ **DONE** | ODA 04 Desktop `scrollH 9,976px`, Mobil `scrollH 8,043px`; `DebtLedger` 120+ satır sayfasız ve avatarsız | ODA 04 Desktop `scrollH` **`1,761px` (`-82.3%`)** (Çekmece 3 121 kayıtla `2,481px`), Mobil `scrollH` **`3,685px` (`-54.2%`)**; tüm 3 çekmece `390px`'de tek satırda görünür | 3-Çekmeceli Kasa (`Arananlar / Kariyer / Defter`) + Kızıl Kasa KPI şeridi + 20 satır sayfalı & portreli `DebtLedger` |
+| 5 | `TODO-VIS-003` | ✅ **DONE** | `AtmosphereBackdrop` efektif görünürlük ~%6–7; ODA 01/03/04/05 sıfır ortam ışık/parçacık katmanı | Kalibre edilmiş 5-oda perdeleri + `RoomAmbientCanvas` (`useCanvasLifecycle`, 24 FPS, 1x DPR, `0` `Math.random(`) | Desktop'ta `1` sabit ambient canvas, mobilde (`<768px`) `0`, `prefers-reduced-motion: reduce` altında **`0`**, `low` kalitede **`0`**; balina paniği reaktif |
 
 ---
 

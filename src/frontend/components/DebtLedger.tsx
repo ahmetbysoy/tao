@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from "react";
-import { BookOpen, Download, FileText, Filter, Search, Skull } from "lucide-react";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Filter,
+  Search,
+  Skull,
+} from "lucide-react";
+import { getTraderAvatarSrc } from "../utils/avatars";
 
 export interface LedgerEntry {
   positionId: string;
@@ -26,6 +36,8 @@ interface DebtLedgerProps {
 
 type OutcomeFilter = "ALL" | "LOSS" | "WIN" | "LIQ";
 
+const PAGE_SIZE = 20;
+
 export const DebtLedger: React.FC<DebtLedgerProps> = ({
   entries,
   embedded = false,
@@ -36,6 +48,7 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
   const [symbolFilter, setSymbolFilter] = useState<string>("ALL");
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("ALL");
   const [search, setSearch] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
 
   const uniqueTraders = useMemo(
     () => Array.from(new Set(entries.map((e) => e.nickname))).sort(),
@@ -71,8 +84,19 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
       });
   }, [entries, traderFilter, symbolFilter, outcomeFilter, search]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
+  const pageRows = useMemo(
+    () => filtered.slice(startIdx, startIdx + PAGE_SIZE),
+    [filtered, startIdx]
+  );
+
   const totalNet = filtered.reduce((acc, r) => acc + r.netPnl, 0);
   const wins = filtered.filter((r) => r.netPnl >= 0).length;
+  const liqCount = filtered.filter((r) =>
+    r.reasonExit.toUpperCase().includes("LİKİD")
+  ).length;
   const winRate = filtered.length > 0 ? Math.round((wins / filtered.length) * 100) : 0;
 
   return (
@@ -80,7 +104,7 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
       className={
         embedded
           ? "space-y-3"
-          : "rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-4 shadow-xl"
+          : "rounded-xl border border-rose-500/25 bg-[#0a0709]/95 p-3.5 shadow-xl sm:p-4"
       }
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -88,18 +112,21 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
           {!embedded && (
             <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-rose-400 uppercase sm:text-base">
               <BookOpen className="h-4 w-4 text-rose-500" />
-              İntikam Defteri (The Ledger)
+              İntikam Defteri (Arşiv · 20 Satır/Sayfa)
             </h2>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px] text-zinc-400">
-            <span>
-              Kayıt: <strong className="text-zinc-200">{filtered.length}</strong>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-400">
+            <span className="rounded-md border border-zinc-800 bg-black/50 px-2 py-0.5">
+              Kayıt: <strong className="text-zinc-100">{filtered.length}</strong>
             </span>
-            <span>
-              Kazanma Oranı: <strong className="text-zinc-200">%{winRate}</strong>
+            <span className="rounded-md border border-zinc-800 bg-black/50 px-2 py-0.5">
+              Kazanma: <strong className="text-zinc-100">%{winRate}</strong>
             </span>
-            <span>
-              Toplam Net:{" "}
+            <span className="rounded-md border border-rose-500/25 bg-rose-950/25 px-2 py-0.5 text-rose-200">
+              Likidasyon: <strong>{liqCount}</strong>
+            </span>
+            <span className="rounded-md border border-zinc-800 bg-black/50 px-2 py-0.5">
+              Net:{" "}
               <strong className={totalNet >= 0 ? "text-emerald-400" : "text-red-400"}>
                 {totalNet >= 0 ? "+" : ""}
                 ${totalNet.toFixed(2)}
@@ -112,7 +139,7 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
           <button
             type="button"
             onClick={() => onExportJson(filtered)}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-200 transition hover:bg-zinc-800 active:scale-95"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-200 transition hover:bg-zinc-800 active:scale-95"
           >
             <Download className="h-3.5 w-3.5" />
             JSON
@@ -120,7 +147,7 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
           <button
             type="button"
             onClick={() => onExportMarkdown(filtered)}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-rose-700/80 bg-rose-950/60 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-900/60 active:scale-95"
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-rose-700/80 bg-rose-950/60 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-900/60 active:scale-95"
           >
             <FileText className="h-3.5 w-3.5" />
             Rapor (MD)
@@ -129,14 +156,17 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
       </div>
 
       {/* Filter toolbar */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-zinc-900 bg-black/50 p-2.5">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-zinc-900 bg-black/50 p-2">
         <div className="relative min-w-[160px] flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Sebep, coin veya trader ara..."
-            className="min-h-[44px] w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pr-3 pl-8 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
+            className="min-h-[38px] w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1 pr-3 pl-8 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-amber-500/60 focus:outline-none"
           />
         </div>
 
@@ -144,8 +174,11 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
           <Filter className="h-3.5 w-3.5 text-zinc-500" />
           <select
             value={traderFilter}
-            onChange={(e) => setTraderFilter(e.target.value)}
-            className="min-h-[44px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-200 focus:border-amber-500/60 focus:outline-none"
+            onChange={(e) => {
+              setTraderFilter(e.target.value);
+              setPage(1);
+            }}
+            className="min-h-[38px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 text-xs text-zinc-200 focus:border-amber-500/60 focus:outline-none"
           >
             <option value="ALL">Tüm Trader&apos;lar</option>
             {uniqueTraders.map((name) => (
@@ -157,8 +190,11 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
 
           <select
             value={symbolFilter}
-            onChange={(e) => setSymbolFilter(e.target.value)}
-            className="min-h-[44px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-mono text-xs text-zinc-200 focus:border-amber-500/60 focus:outline-none"
+            onChange={(e) => {
+              setSymbolFilter(e.target.value);
+              setPage(1);
+            }}
+            className="min-h-[38px] rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-mono text-xs text-zinc-200 focus:border-amber-500/60 focus:outline-none"
           >
             <option value="ALL">Tüm Coin&apos;ler</option>
             {uniqueSymbols.map((sym) => (
@@ -181,8 +217,11 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
             <button
               key={id}
               type="button"
-              onClick={() => setOutcomeFilter(id)}
-              className={`min-h-[44px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-bold transition ${
+              onClick={() => {
+                setOutcomeFilter(id);
+                setPage(1);
+              }}
+              className={`min-h-[38px] cursor-pointer rounded-lg border px-2.5 text-[11px] font-bold transition ${
                 outcomeFilter === id
                   ? "border-rose-500/60 bg-rose-500/20 text-rose-200"
                   : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
@@ -194,7 +233,7 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
         </div>
       </div>
 
-      {/* Table */}
+      {/* Table (Paginated to 20 rows per page for crisp vertical rhythm) */}
       <div className="overflow-x-auto">
         {filtered.length === 0 ? (
           <div className="rounded-lg border border-zinc-900 bg-black/40 p-6 text-center text-xs text-zinc-500">
@@ -209,12 +248,12 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
                 <th className="py-2 pr-3">Coin / Yön</th>
                 <th className="py-2 pr-3">Giriş → Çıkış</th>
                 <th className="py-2 pr-3">Net PnL</th>
-                <th className="py-2 pr-3">Giriş Nedeni</th>
+                <th className="hidden py-2 pr-3 md:table-cell">Giriş Nedeni</th>
                 <th className="py-2">Neden Battı / Çıktı?</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-900/90">
-              {filtered.map((row) => {
+              {pageRows.map((row) => {
                 const isLiq = row.reasonExit.toUpperCase().includes("LİKİD");
                 return (
                   <tr
@@ -223,16 +262,28 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
                       isLiq ? "bg-red-950/20" : ""
                     }`}
                   >
-                    <td className="py-2.5 pr-3">
-                      <div className="font-bold text-zinc-100">{row.nickname}</div>
-                      <div className="font-mono text-[10px] text-zinc-500">
-                        {row.mood}
-                        {row.closedAtMs
-                          ? ` · ${new Date(row.closedAtMs).toLocaleTimeString("tr-TR")}`
-                          : ""}
+                    <td className="py-2 pr-3">
+                      <div className="flex items-center gap-2">
+                        <img
+                          src={getTraderAvatarSrc(row.traderId, isLiq)}
+                          alt={row.nickname}
+                          loading="lazy"
+                          className="h-7 w-7 shrink-0 rounded-lg border border-zinc-700/80 object-cover"
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-zinc-100">
+                            {row.nickname}
+                          </div>
+                          <div className="font-mono text-[10px] text-zinc-500">
+                            {row.mood}
+                            {row.closedAtMs
+                              ? ` · ${new Date(row.closedAtMs).toLocaleTimeString("tr-TR")}`
+                              : ""}
+                          </div>
+                        </div>
                       </div>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono">
+                    <td className="py-2 pr-3 font-mono whitespace-nowrap">
                       <span className="font-bold text-zinc-200">{row.symbol}</span>{" "}
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
@@ -244,24 +295,24 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
                         {row.side} {row.leverage}x
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-zinc-400">
+                    <td className="py-2 pr-3 font-mono text-[11px] whitespace-nowrap text-zinc-400">
                       ${row.entryPrice.toFixed(2)} →{" "}
                       {row.exitPrice ? `$${row.exitPrice.toFixed(2)}` : "—"}
                     </td>
                     <td
-                      className={`py-2.5 pr-3 font-mono font-black ${
+                      className={`py-2 pr-3 font-mono font-black whitespace-nowrap ${
                         row.netPnl >= 0 ? "text-emerald-400" : "text-red-500"
                       }`}
                     >
                       {row.netPnl >= 0 ? "+" : ""}
                       {row.netPnl.toFixed(2)} $
                     </td>
-                    <td className="max-w-[220px] truncate py-2.5 pr-3 text-zinc-400">
+                    <td className="hidden max-w-[200px] truncate py-2 pr-3 text-zinc-400 md:table-cell">
                       {row.reasonEntry || "—"}
                     </td>
-                    <td className="py-2.5 text-rose-300">
+                    <td className="py-2 text-rose-300">
                       <span className="inline-flex items-center gap-1">
-                        {isLiq && <Skull className="h-3.5 w-3.5 text-red-500" />}
+                        {isLiq && <Skull className="h-3.5 w-3.5 shrink-0 text-red-500" />}
                         {row.reasonExit}
                       </span>
                     </td>
@@ -272,6 +323,42 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
           </table>
         )}
       </div>
+
+      {/* Pagination Footer */}
+      {filtered.length > PAGE_SIZE && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[11px] text-zinc-400">
+          <span>
+            Gösterilen:{" "}
+            <strong className="text-zinc-200">
+              {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, filtered.length)}
+            </strong>{" "}
+            / {filtered.length}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-bold text-zinc-300 transition hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Önceki
+            </button>
+            <span className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-2.5 py-1 font-bold text-rose-200 tabular-nums">
+              {safePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-bold text-zinc-300 transition hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              Sonraki
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

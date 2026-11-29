@@ -57,6 +57,8 @@ interface LiveCandlestickBoardProps {
   focusedTimeSec?: number | null;
   onCrosshairTimeChange?: (timeSec: number | null) => void;
   onCandlesLoaded?: (candles: HistoricalCandle[]) => void;
+  /** Hide duplicate symbol/interval pickers when an external master toolbar controls them */
+  hideExternalSelector?: boolean;
 }
 
 const SYMBOLS: Array<{ key: ReplaySymbol; label: string; decimals: number }> = [
@@ -95,6 +97,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
   focusedTimeSec,
   onCrosshairTimeChange,
   onCandlesLoaded,
+  hideExternalSelector = false,
 }) => {
   const [source, setSource] = useState<CandleSource | null>(null);
   const [candles, setCandles] = useState<HistoricalCandle[]>([]);
@@ -212,7 +215,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
         secondsVisible: false,
       },
       width: el.clientWidth,
-      height: 390,
+      height: el.clientWidth < 520 ? 290 : 390,
     });
 
     const candleSeries = chart.addSeries(CandlestickSeries, {
@@ -290,7 +293,11 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
 
     const ro = new ResizeObserver(() => {
       if (containerRef.current && chartRef.current) {
-        chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
+        const w = containerRef.current.clientWidth;
+        chartRef.current.applyOptions({
+          width: w,
+          height: w < 520 ? 290 : 390,
+        });
       }
     });
     ro.observe(el);
@@ -665,14 +672,14 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
   const lagSec = lastTickMs > 0 ? Math.max(0, Math.round((Date.now() - lastTickMs) / 1000)) : null;
 
   return (
-    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-3.5 shadow-xl sm:p-4">
+    <section className="rounded-xl border border-zinc-800/90 bg-[#080b11] p-2.5 shadow-xl sm:p-4">
       {/* Unified Chart Institutional Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-800/80 pb-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-zinc-100 uppercase sm:text-base">
-              <CandlestickChart className="h-4 w-4 text-sky-400" />
-              Unified Quant Trading Chart
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2 sm:pb-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <h2 className="font-display flex items-center gap-1.5 text-xs font-black tracking-wider text-zinc-100 uppercase sm:gap-2 sm:text-base">
+              <CandlestickChart className="h-3.5 w-3.5 shrink-0 text-sky-400 sm:h-4 sm:w-4" />
+              <span>Unified Quant Chart</span>
             </h2>
             <DataProvenanceBadge
               kind="real_market"
@@ -689,15 +696,17 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
               disconnected={!binanceConnected && !klineLive && candles.length === 0}
             />
             {showSimPositions && activePositions.length > 0 && (
-              <DataProvenanceBadge
-                kind="simulation"
-                sourceLabel={`${activePositions.length} Açık Pozisyon`}
-              />
+              <span className="hidden sm:inline-flex">
+                <DataProvenanceBadge
+                  kind="simulation"
+                  sourceLabel={`${activePositions.length} Açık Pozisyon`}
+                />
+              </span>
             )}
           </div>
 
-          {/* Real-Time Quantitative Telemetry Bar */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-zinc-400">
+          {/* Real-Time Quantitative Telemetry Bar (single scrollable strip on mobile) */}
+          <div className="flex flex-nowrap items-center gap-x-2.5 gap-y-0.5 overflow-x-auto font-mono text-[10px] whitespace-nowrap tabular-nums text-zinc-400 sm:flex-wrap sm:gap-x-3 sm:text-[11px]">
             <span>
               {symbol}:{" "}
               <strong className="text-white">
@@ -705,7 +714,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
               </strong>
             </span>
             <span>
-              Volatilite (30m):{" "}
+              Vol (30m):{" "}
               <strong className="text-sky-300">%{realizedVolPct.toFixed(2)}</strong>
             </span>
             <span>
@@ -716,7 +725,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
             </span>
             {fundingBps !== null && (
               <span>
-                8s Funding:{" "}
+                8s Fund:{" "}
                 <strong
                   className={fundingBps >= 0 ? "text-rose-400" : "text-emerald-400"}
                 >
@@ -728,47 +737,51 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
           </div>
         </div>
 
-        {/* Symbol & Interval Controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
-            {SYMBOLS.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  onSymbolChange(s.key);
-                }}
-                className={`min-h-[34px] cursor-pointer rounded-md px-2.5 font-mono text-xs font-bold transition ${
-                  symbol === s.key
-                    ? "bg-sky-500/20 text-sky-200"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
+        {/* Symbol & Interval Controls (deduplicated when external master toolbar is present) */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {!hideExternalSelector && (
+            <>
+              <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
+                {SYMBOLS.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      onSymbolChange(s.key);
+                    }}
+                    className={`min-h-[34px] cursor-pointer rounded-md px-2.5 font-mono text-xs font-bold transition ${
+                      symbol === s.key
+                        ? "bg-sky-500/20 text-sky-200"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
 
-          <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
-            {REPLAY_INTERVALS.map((iv) => (
-              <button
-                key={iv.key}
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  onIntervalChange(iv.key);
-                }}
-                className={`min-h-[34px] cursor-pointer rounded-md px-2 font-mono text-[11px] font-bold transition ${
-                  interval === iv.key
-                    ? "bg-amber-500/20 text-amber-300"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {iv.key}
-              </button>
-            ))}
-          </div>
+              <div className="flex items-center rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
+                {REPLAY_INTERVALS.map((iv) => (
+                  <button
+                    key={iv.key}
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      onIntervalChange(iv.key);
+                    }}
+                    className={`min-h-[34px] cursor-pointer rounded-md px-2 font-mono text-[11px] font-bold transition ${
+                      interval === iv.key
+                        ? "bg-amber-500/20 text-amber-300"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {iv.key}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
           <button
             type="button"
@@ -778,9 +791,9 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
               loadOlderCandles();
             }}
             title="Daha eski gerçek borsa mumlarını yükle"
-            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-mono text-[10px] font-bold text-zinc-300 transition hover:bg-zinc-900 hover:text-white disabled:opacity-40"
+            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[10px] font-bold text-zinc-300 transition hover:bg-zinc-900 hover:text-white disabled:opacity-40 sm:min-h-[34px] sm:px-2.5"
           >
-            {loadingOlder ? "Yükleniyor..." : `+140 Mum (${candles.length})`}
+            {loadingOlder ? "Yükleniyor..." : `+140 (${candles.length})`}
           </button>
 
           <button
@@ -791,17 +804,17 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
               reloadSeries(symbol, interval);
             }}
             aria-label="Grafiği yenile"
-            className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-300 transition hover:bg-zinc-900 disabled:opacity-50"
+            className="inline-flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-300 transition hover:bg-zinc-900 disabled:opacity-50 sm:min-h-[34px] sm:min-w-[34px]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           </button>
         </div>
       </div>
 
-      {/* Layer Toggles & Legend Bar */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1.5 font-mono">
-          <span className="inline-flex items-center gap-1 text-[10px] text-zinc-500 uppercase">
+      {/* Layer Toggles & Legend Bar (horizontal single strip on mobile for above-the-fold chart visibility) */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+        <div className="flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 font-mono sm:w-auto sm:flex-wrap sm:gap-1.5">
+          <span className="hidden items-center gap-1 text-[10px] text-zinc-500 uppercase sm:inline-flex">
             <Eye className="h-3 w-3" /> Katmanlar:
           </span>
           {(
@@ -820,7 +833,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
               type="button"
               onClick={toggle}
               aria-pressed={active}
-              className={`min-h-[30px] cursor-pointer rounded-md border px-2 font-mono text-[10px] font-bold transition ${
+              className={`min-h-[26px] shrink-0 cursor-pointer rounded-md border px-2 font-mono text-[10px] font-bold whitespace-nowrap transition sm:min-h-[28px] ${
                 active
                   ? activeClass
                   : "border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300"
@@ -831,7 +844,7 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 font-mono text-[10px] text-zinc-500">
+        <div className="hidden items-center gap-2 font-mono text-[10px] text-zinc-500 sm:flex">
           <span className="inline-flex items-center gap-1">
             <Activity className="h-3 w-3 text-emerald-400" /> Düz: Giriş
           </span>
@@ -840,13 +853,13 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
         </div>
       </div>
 
-      {/* Active Simulation Position Badges for this Symbol */}
+      {/* Active Simulation Position Badges (single scrollable pill row on mobile) */}
       {showSimPositions && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+        <div className="mt-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 font-mono text-[10px] sm:mt-2 sm:flex-wrap">
           {activePositions.map((p) => (
             <span
               key={p.positionId}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-bold ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 font-bold whitespace-nowrap ${
                 p.side === "LONG"
                   ? "border-emerald-500/35 bg-emerald-950/30 text-emerald-200"
                   : "border-rose-500/35 bg-rose-950/30 text-rose-200"
@@ -857,9 +870,12 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
                 alt={p.nickname}
                 className="h-3.5 w-3.5 rounded-full object-cover"
               />
-              {p.nickname.split(" ")[0]} {p.side} {p.leverage}x · Giriş $
-              {p.entryPrice.toFixed(decimals)} · Liq $
-              {p.liquidationPrice.toFixed(decimals)}
+              <span>
+                {p.nickname.split(" ")[0]} {p.side === "LONG" ? "L" : "S"} {p.leverage}x
+              </span>
+              <span className="hidden sm:inline">
+                · Giriş ${p.entryPrice.toFixed(decimals)} · Liq ${p.liquidationPrice.toFixed(decimals)}
+              </span>
             </span>
           ))}
           {activePositions.length === 0 && (

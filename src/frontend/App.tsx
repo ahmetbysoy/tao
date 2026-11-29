@@ -1,6 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
-import confetti from "canvas-confetti";
 import { ArrowRight, BookOpen, Flame, Loader2, Radio, ScrollText, Skull, Sparkles, Users } from "lucide-react";
 import { HeroGate } from "./components/HeroGate";
 import { PriceTick, TerminalHeader } from "./components/TerminalHeader";
@@ -9,39 +8,19 @@ import { BottomSheet } from "./components/BottomSheet";
 import { AtmosphereBackdrop } from "./components/AtmosphereBackdrop";
 import { RoomHeaderBanner } from "./components/RoomHeaderBanner";
 import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
-import { AudioVisualSettingsSheet } from "./components/AudioVisualSettingsSheet";
 import { WhaleCinematicBanner } from "./components/WhaleCinematicBanner";
-import { LiquidationShow } from "./components/LiquidationShow";
 import { LiveQuotesTicker } from "./components/LiveQuotesTicker";
-import { DebtEndurancePanel } from "./components/DebtEndurancePanel";
 import { SimulationDisclaimerBanner } from "./components/SimulationDisclaimerBanner";
-import { YeraltiKahvehaneMap } from "./components/YeraltiKahvehaneMap";
-import {
-  IsometricKahvehaneCanvas,
-  KahvehaneFxEvent,
-} from "./components/IsometricKahvehaneCanvas";
-import { LiveCandlestickBoard } from "./components/LiveCandlestickBoard";
-import { OrderbookDepthVisualizer } from "./components/OrderbookDepthVisualizer";
-import { TraderIntelligenceDashboard } from "./components/TraderIntelligenceDashboard";
+import type { KahvehaneFxEvent } from "./components/IsometricKahvehaneCanvas";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
 import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
-import { LiquidationRadarVisualizer } from "./components/LiquidationRadarVisualizer";
-import { WantedLedgerCards } from "./components/WantedLedgerCards";
-import { TraderRacetrackGauge } from "./components/TraderRacetrackGauge";
 import { KpiBar } from "./components/KpiBar";
-import { LiveEquityChart } from "./components/LiveEquityChart";
 import { DarkPatternAlerts, UrgentDebt } from "./components/DarkPatternAlerts";
-import { TraderRoster } from "./components/TraderRoster";
 import { LivePnL, OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
-import { DebtLedger, LedgerEntry } from "./components/DebtLedger";
-import { LoanModal } from "./components/LoanModal";
-import { TraderDossierSheet } from "./components/TraderDossierSheet";
+import type { LedgerEntry } from "./components/DebtLedger";
 import { TerminalSkeleton } from "./components/TerminalSkeleton";
-import { PatronCareerPanel } from "./components/PatronCareerPanel";
-import { WeeklyLeagueBoard } from "./components/WeeklyLeagueBoard";
-import { PlayerSeatDesk } from "./components/PlayerSeatDesk";
-import { KahvehaneSocialDeck } from "./components/KahvehaneSocialDeck";
+import { fireConfetti } from "./utils/confetti";
 import { ambientAudio } from "./utils/ambientAudio";
 import { pwaNotifications } from "./utils/pwaNotifications";
 import { cinematicDirector } from "./utils/cinematicDirector";
@@ -72,7 +51,78 @@ import {
   RoomReactionKind,
 } from "./utils/kahvehanePresence";
 
-// FAZ G2: Route-level React.lazy code-splitting for heavy secondary panels
+// TODO-VIS-001: Room-level & modal-level React.lazy code-splitting
+// Keeps HeroGate initial load completely free of lightweight-charts & off-screen rooms.
+const LiveCandlestickBoard = React.lazy(() =>
+  import("./components/LiveCandlestickBoard").then((mod) => ({ default: mod.LiveCandlestickBoard }))
+);
+const OrderbookDepthVisualizer = React.lazy(() =>
+  import("./components/OrderbookDepthVisualizer").then((mod) => ({
+    default: mod.OrderbookDepthVisualizer,
+  }))
+);
+const LiquidationRadarVisualizer = React.lazy(() =>
+  import("./components/LiquidationRadarVisualizer").then((mod) => ({
+    default: mod.LiquidationRadarVisualizer,
+  }))
+);
+const LiveEquityChart = React.lazy(() =>
+  import("./components/LiveEquityChart").then((mod) => ({ default: mod.LiveEquityChart }))
+);
+const LiquidationShow = React.lazy(() =>
+  import("./components/LiquidationShow").then((mod) => ({ default: mod.LiquidationShow }))
+);
+const IsometricKahvehaneCanvas = React.lazy(() =>
+  import("./components/IsometricKahvehaneCanvas").then((mod) => ({
+    default: mod.IsometricKahvehaneCanvas,
+  }))
+);
+const YeraltiKahvehaneMap = React.lazy(() =>
+  import("./components/YeraltiKahvehaneMap").then((mod) => ({ default: mod.YeraltiKahvehaneMap }))
+);
+const PlayerSeatDesk = React.lazy(() =>
+  import("./components/PlayerSeatDesk").then((mod) => ({ default: mod.PlayerSeatDesk }))
+);
+const KahvehaneSocialDeck = React.lazy(() =>
+  import("./components/KahvehaneSocialDeck").then((mod) => ({ default: mod.KahvehaneSocialDeck }))
+);
+const TraderRacetrackGauge = React.lazy(() =>
+  import("./components/TraderRacetrackGauge").then((mod) => ({ default: mod.TraderRacetrackGauge }))
+);
+const TraderRoster = React.lazy(() =>
+  import("./components/TraderRoster").then((mod) => ({ default: mod.TraderRoster }))
+);
+const TraderIntelligenceDashboard = React.lazy(() =>
+  import("./components/TraderIntelligenceDashboard").then((mod) => ({
+    default: mod.TraderIntelligenceDashboard,
+  }))
+);
+const PatronCareerPanel = React.lazy(() =>
+  import("./components/PatronCareerPanel").then((mod) => ({ default: mod.PatronCareerPanel }))
+);
+const WeeklyLeagueBoard = React.lazy(() =>
+  import("./components/WeeklyLeagueBoard").then((mod) => ({ default: mod.WeeklyLeagueBoard }))
+);
+const WantedLedgerCards = React.lazy(() =>
+  import("./components/WantedLedgerCards").then((mod) => ({ default: mod.WantedLedgerCards }))
+);
+const DebtEndurancePanel = React.lazy(() =>
+  import("./components/DebtEndurancePanel").then((mod) => ({ default: mod.DebtEndurancePanel }))
+);
+const DebtLedger = React.lazy(() =>
+  import("./components/DebtLedger").then((mod) => ({ default: mod.DebtLedger }))
+);
+const AudioVisualSettingsSheet = React.lazy(() =>
+  import("./components/AudioVisualSettingsSheet").then((mod) => ({
+    default: mod.AudioVisualSettingsSheet,
+  }))
+);
+const TraderDossierSheet = React.lazy(() =>
+  import("./components/TraderDossierSheet").then((mod) => ({ default: mod.TraderDossierSheet }))
+);
+const LoanModal = React.lazy(() =>
+  import("./components/LoanModal").then((mod) => ({ default: mod.LoanModal }))
+);
 const MahalleKupasi = React.lazy(() =>
   import("./components/MahalleKupasi").then((mod) => ({ default: mod.MahalleKupasi }))
 );
@@ -336,6 +386,11 @@ export default function App() {
   const [loanModalTrader, setLoanModalTrader] = useState<TraderVoiceId>("selo");
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
+  // TODO-VIS-006: ODA 01 modular 3-tab intelligence deck & right-rail liquidation view
+  const [marketSubTab, setMarketSubTab] = useState<"flow" | "positions" | "radar">("flow");
+  const [liqPanelTab, setLiqPanelTab] = useState<"market" | "sim">("market");
+  // TODO-VIS-005: ODA 04 3-drawer vault switcher (eliminates 9,900px vertical stack)
+  const [vaultDrawer, setVaultDrawer] = useState<"wanted" | "career" | "ledger">("wanted");
 
   const [triggerBusy, setTriggerBusy] = useState(false);
   const [liqFlashKey, setLiqFlashKey] = useState<number>(0);
@@ -408,7 +463,7 @@ export default function App() {
         setWhalePanicActive(false);
       }, 15_000);
 
-      confetti({
+      fireConfetti({
         particleCount: 110,
         spread: 100,
         origin: { y: 0.45 },
@@ -709,7 +764,7 @@ export default function App() {
             }
             hapticLong();
             playLiquidationSiren();
-            confetti({
+            fireConfetti({
               particleCount: 100,
               spread: 90,
               origin: { y: 0.55 },
@@ -915,6 +970,9 @@ export default function App() {
       }
     }
     setEntered(true);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
     speakStreetEvent("tefeci", "enter_neighborhood", Date.now());
   };
 
@@ -1147,7 +1205,7 @@ export default function App() {
       setPatronCareer(res.state);
       if (res.rankedUpTo) {
         playCashRegister();
-        confetti({ particleCount: 55, spread: 68, origin: { y: 0.7 } });
+        fireConfetti({ particleCount: 55, spread: 68, origin: { y: 0.7 } });
         addToast(
           `Rütbe Atladın: ${res.rankedUpTo.title}!`,
           `Tefeci kariyerin ${res.state.xp} XP'ye ulaştı. Yeni rütbe mührün açıldı!`,
@@ -1444,18 +1502,20 @@ export default function App() {
   );
 
   const liquidationBanner = (
-    <LiquidationShow
-      items={liquidations}
-      cumulativeUsdt={liqStats.cumulativeUsdt}
-      eventCount={liqStats.eventCount}
-      impactCount={liqStats.impactCount}
-      whaleCount={liqStats.whaleCount}
-      binanceConnected={binanceConnected}
-      shakeOn={shakeOn}
-      sfxOn={sfxOn}
-      onToggleShake={handleToggleShake}
-      onToggleSfx={handleToggleSfx}
-    />
+    <Suspense fallback={<LazyPanelFallback label="Likidasyon şovu yükleniyor..." />}>
+      <LiquidationShow
+        items={liquidations}
+        cumulativeUsdt={liqStats.cumulativeUsdt}
+        eventCount={liqStats.eventCount}
+        impactCount={liqStats.impactCount}
+        whaleCount={liqStats.whaleCount}
+        binanceConnected={binanceConnected}
+        shakeOn={shakeOn}
+        sfxOn={sfxOn}
+        onToggleShake={handleToggleShake}
+        onToggleSfx={handleToggleSfx}
+      />
+    </Suspense>
   );
 
   const livePnlSection = (
@@ -1528,47 +1588,50 @@ export default function App() {
   );
 
   const wantedLedgerSection = (
-    <WantedLedgerCards
-      traders={traders}
-      debts={debtRows}
-      openPnlByTrader={openPnlByTrader}
-      onDoubleInterest={(debtId, traderId, nickname) => {
-        setGoldShockwaveKey((k) => k + 1);
-        playClick();
-        pushCommand(
-          "DOUBLE_INTEREST",
-          traderId,
-          `${nickname} senet faizi 2'ye katlandı!`,
-          { debt_id: debtId }
-        );
-        addToast("Faiz Katlandı!", `${nickname} ARANIYOR ödülü 2x faizle katlandı!`, "danger");
-      }}
-      onSendEnforcer={(debtId, traderId, nickname) => {
-        playEnforcerKnock();
-        triggerKahvehaneFx("enforcer", traderId);
-        recordPatronAction("send_enforcer", 1);
-        speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
-          priority: 0,
-          eventKind: "enforcer",
-        });
-        pushCommand(
-          "SEND_ENFORCER",
-          traderId,
-          `Çırak ${nickname}'in kapısına gönderildi!`,
-          { trader_id: traderId, debt_id: debtId }
-        );
-        addToast("Çırak Yola Çıktı", `${nickname} korku moduna girdi!`, "gold");
-      }}
-      onCollectDebt={(trader, debt) => handleCollectFromTrader(trader, debt)}
-      onOpenDossier={(tid) => {
-        playClick();
-        setDossierTraderId(tid);
-      }}
-    />
+    <Suspense fallback={<LazyPanelFallback label="Arananlar panosu yükleniyor..." />}>
+      <WantedLedgerCards
+        traders={traders}
+        debts={debtRows}
+        openPnlByTrader={openPnlByTrader}
+        onDoubleInterest={(debtId, traderId, nickname) => {
+          setGoldShockwaveKey((k) => k + 1);
+          playClick();
+          pushCommand(
+            "DOUBLE_INTEREST",
+            traderId,
+            `${nickname} senet faizi 2'ye katlandı!`,
+            { debt_id: debtId }
+          );
+          addToast("Faiz Katlandı!", `${nickname} ARANIYOR ödülü 2x faizle katlandı!`, "danger");
+        }}
+        onSendEnforcer={(debtId, traderId, nickname) => {
+          playEnforcerKnock();
+          triggerKahvehaneFx("enforcer", traderId);
+          recordPatronAction("send_enforcer", 1);
+          speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
+            priority: 0,
+            eventKind: "enforcer",
+          });
+          pushCommand(
+            "SEND_ENFORCER",
+            traderId,
+            `Çırak ${nickname}'in kapısına gönderildi!`,
+            { trader_id: traderId, debt_id: debtId }
+          );
+          addToast("Çırak Yola Çıktı", `${nickname} korku moduna girdi!`, "gold");
+        }}
+        onCollectDebt={(trader, debt) => handleCollectFromTrader(trader, debt)}
+        onOpenDossier={(tid) => {
+          playClick();
+          setDossierTraderId(tid);
+        }}
+      />
+    </Suspense>
   );
 
   const traderRosterSection = (
-    <TraderRoster
+    <Suspense fallback={<LazyPanelFallback label="Mahalle kadrosu yükleniyor..." />}>
+      <TraderRoster
       traders={traders}
       debts={debtRows}
       openPnlByTrader={openPnlByTrader}
@@ -1599,6 +1662,7 @@ export default function App() {
         setDossierTraderId(tid);
       }}
     />
+    </Suspense>
   );
 
   return (
@@ -1762,11 +1826,11 @@ export default function App() {
               ]}
             />
 
-            {/* FAZ 1 + FAZ 6 + FAZ 7: Responsive Master Terminal Control Bar (docks cleanly below TerminalHeader on desktop, flows naturally on mobile) */}
-            <section className="rounded-xl border border-zinc-800/95 bg-[#070a10]/95 px-3 py-2.5 shadow-2xl backdrop-blur-md lg:sticky lg:top-[68px] lg:z-20">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                {/* Fast Symbol Switcher with Live Tick Prices */}
-                <div className="flex flex-wrap items-center gap-1.5">
+            {/* TODO-VIS-006: Compact Master Terminal Command Bar (single slim strip on mobile, sticky desktop toolbar) */}
+            <section className="rounded-xl border border-zinc-800/95 bg-[#070a10]/95 px-2.5 py-1.5 shadow-2xl backdrop-blur-md sm:px-3 sm:py-2 lg:sticky lg:top-[64px] lg:z-20">
+              <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto sm:flex-wrap">
+                {/* Fast Symbol Switcher with Live Tick Prices + Shared Timeframe Selector */}
+                <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                   {(["BTCUSDT", "ETHUSDT", "SOLUSDT"] as ReplaySymbol[]).map((sym) => {
                     const tk = ticks[sym];
                     const px = tk?.price ?? 0;
@@ -1781,7 +1845,7 @@ export default function App() {
                           hapticShort();
                           setActiveSymbol(sym);
                         }}
-                        className={`inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-lg border px-2.5 font-mono text-xs tabular-nums transition ${
+                        className={`inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 font-mono text-[11px] whitespace-nowrap tabular-nums transition sm:min-h-[34px] sm:gap-2 sm:px-2.5 sm:text-xs ${
                           selected
                             ? "border-sky-500/70 bg-sky-500/15 text-white"
                             : "border-zinc-800 bg-zinc-950/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
@@ -1789,7 +1853,7 @@ export default function App() {
                       >
                         <span className="font-black">{sym.replace("USDT", "")}</span>
                         <span
-                          className={`text-[11px] font-bold ${
+                          className={`hidden text-[11px] font-bold sm:inline ${
                             px <= 0
                               ? "text-zinc-500"
                               : up
@@ -1803,10 +1867,10 @@ export default function App() {
                     );
                   })}
 
-                  <div className="mx-0.5 hidden h-5 w-px bg-zinc-800 sm:block" />
+                  <div className="mx-0.5 h-4 w-px shrink-0 bg-zinc-800" />
 
-                  {/* Shared Timeframe Selector */}
-                  <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
+                  {/* Shared Timeframe Selector (single source of truth for ODA 01) */}
+                  <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 sm:gap-1">
                     {(["1m", "5m", "15m", "1h"] as ReplayInterval[]).map((iv) => (
                       <button
                         key={iv}
@@ -1815,7 +1879,7 @@ export default function App() {
                           hapticShort();
                           setActiveInterval(iv);
                         }}
-                        className={`min-h-[30px] cursor-pointer rounded-md px-2 font-mono text-[11px] font-bold transition ${
+                        className={`min-h-[26px] cursor-pointer rounded-md px-1.5 font-mono text-[10px] font-bold transition sm:min-h-[28px] sm:px-2 sm:text-[11px] ${
                           activeInterval === iv
                             ? "bg-amber-500/20 text-amber-200"
                             : "text-zinc-500 hover:text-zinc-200"
@@ -1827,34 +1891,38 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Live Feed Freshness, Crosshair Sync Timestamp & Data Source Inventory Toggle */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <DataProvenanceBadge
-                    kind="real_market"
-                    sourceLabel="Binance Futures"
-                    freshnessLabel={
-                      ticks[activeSymbol]?.updatedAtMs
-                        ? (() => {
-                            const age = Math.max(
-                              0,
-                              Math.round((clockNowMs - ticks[activeSymbol].updatedAtMs) / 1000)
-                            );
-                            return age <= 2 ? "Canlı" : `${age}s`;
-                          })()
-                        : undefined
-                    }
-                    disconnected={!binanceConnected}
-                  />
-                  <DataProvenanceBadge
-                    kind="simulation"
-                    sourceLabel={`${openPositions.length} Açık Poz`}
-                  />
+                {/* Live Feed Freshness, Layout Resizer & Data Source Inventory Toggle */}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="hidden md:inline-flex">
+                    <DataProvenanceBadge
+                      kind="real_market"
+                      sourceLabel="Binance Futures"
+                      freshnessLabel={
+                        ticks[activeSymbol]?.updatedAtMs
+                          ? (() => {
+                              const age = Math.max(
+                                0,
+                                Math.round((clockNowMs - ticks[activeSymbol].updatedAtMs) / 1000)
+                              );
+                              return age <= 2 ? "Canlı" : `${age}s`;
+                            })()
+                          : undefined
+                      }
+                      disconnected={!binanceConnected}
+                    />
+                  </span>
+                  <span className="hidden lg:inline-flex">
+                    <DataProvenanceBadge
+                      kind="simulation"
+                      sourceLabel={`${openPositions.length} Açık Poz`}
+                    />
+                  </span>
                   {crosshairTimeSec && (
-                    <span className="rounded-md border border-sky-500/35 bg-sky-950/30 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-300 tabular-nums">
+                    <span className="hidden rounded-md border border-sky-500/35 bg-sky-950/30 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-300 tabular-nums md:inline-block">
                       İmleç: {new Date(crosshairTimeSec * 1000).toLocaleTimeString("tr-TR")}
                     </span>
                   )}
-                  {/* FAZ 1: Desktop Panel Layout Resizer (65/35 · 75/25 · 100% Odak) */}
+                  {/* Desktop Panel Layout Resizer (65/35 · 75/25 · 100% Odak) */}
                   <div className="hidden items-center gap-0.5 rounded-md border border-zinc-800 bg-zinc-950 p-0.5 font-mono text-[9px] xl:inline-flex">
                     {(
                       [
@@ -1888,19 +1956,20 @@ export default function App() {
                       setTelemetryOpen((o) => !o);
                     }}
                     aria-expanded={telemetryOpen}
-                    className={`inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-bold transition ${
+                    title="Canlı Veri Envanteri"
+                    className={`inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-bold whitespace-nowrap transition ${
                       telemetryOpen
                         ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
                         : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
                     <Radio className="h-3 w-3" />
-                    Veri Envanteri
+                    <span className="hidden sm:inline">Veri Envanteri</span>
                   </button>
                 </div>
               </div>
 
-              {/* FAZ 7: Live Data Source Inventory & Separation Inspector */}
+              {/* Live Data Source Inventory & Separation Inspector */}
               {telemetryOpen && (
                 <div className="mt-2.5 grid gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 p-2">
@@ -1948,7 +2017,7 @@ export default function App() {
               )}
             </section>
 
-            {/* ROW 1 — ANALYTICAL CORE: Resizable Unified Quant Chart + Separated Real & Sim Liquidation Maps */}
+            {/* ROW 1 — ANALYTICAL CORE: Unified Quant Chart (deduplicated controls) + Tabbed Liquidation Rail */}
             <section className="grid gap-4 xl:grid-cols-12">
               <div
                 className={`min-w-0 ${
@@ -1959,109 +2028,235 @@ export default function App() {
                     : "xl:col-span-8"
                 }`}
               >
-                <LiveCandlestickBoard
-                  symbol={activeSymbol}
-                  interval={activeInterval}
-                  onSymbolChange={setActiveSymbol}
-                  onIntervalChange={setActiveInterval}
-                  openPositions={openPositions}
-                  closedLedger={closedLedger}
-                  livePrices={livePrices}
-                  binanceConnected={binanceConnected}
-                  marketLiquidations={liquidations}
-                  fundingSnapshots={fundingSnapshots}
-                  focusedTimeSec={focusedTimeSec}
-                  onCrosshairTimeChange={setCrosshairTimeSec}
-                  onCandlesLoaded={setActiveCandles}
-                />
+                <Suspense fallback={<LazyPanelFallback label="Canlı mum grafiği yükleniyor..." />}>
+                  <LiveCandlestickBoard
+                    symbol={activeSymbol}
+                    interval={activeInterval}
+                    onSymbolChange={setActiveSymbol}
+                    onIntervalChange={setActiveInterval}
+                    openPositions={openPositions}
+                    closedLedger={closedLedger}
+                    livePrices={livePrices}
+                    binanceConnected={binanceConnected}
+                    marketLiquidations={liquidations}
+                    fundingSnapshots={fundingSnapshots}
+                    focusedTimeSec={focusedTimeSec}
+                    onCrosshairTimeChange={setCrosshairTimeSec}
+                    onCandlesLoaded={setActiveCandles}
+                    hideExternalSelector
+                  />
+                </Suspense>
               </div>
               <div
-                className={`min-w-0 space-y-4 ${
+                className={`min-w-0 space-y-2.5 ${
                   chartSplitMode === "100"
-                    ? "grid gap-4 space-y-0 xl:col-span-12 xl:grid-cols-2"
+                    ? "xl:col-span-12"
                     : chartSplitMode === "75"
                     ? "xl:col-span-3"
                     : "xl:col-span-4"
                 }`}
               >
+                {chartSplitMode !== "100" && (
+                  <div className="flex items-center gap-1 rounded-xl border border-zinc-800/90 bg-[#080b11] p-1 font-mono text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticShort();
+                        setLiqPanelTab("market");
+                      }}
+                      className={`min-h-[30px] flex-1 cursor-pointer rounded-lg px-2.5 font-bold transition ${
+                        liqPanelTab === "market"
+                          ? "bg-sky-500/18 text-sky-200 ring-1 ring-sky-500/35"
+                          : "text-zinc-500 hover:text-zinc-200"
+                      }`}
+                    >
+                      Piyasa Likidasyon
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticShort();
+                        setLiqPanelTab("sim");
+                      }}
+                      className={`min-h-[30px] flex-1 cursor-pointer rounded-lg px-2.5 font-bold transition ${
+                        liqPanelTab === "sim"
+                          ? "bg-amber-500/18 text-amber-200 ring-1 ring-amber-500/35"
+                          : "text-zinc-500 hover:text-zinc-200"
+                      }`}
+                    >
+                      Sim Duvarları ({openPositions.filter((p) => p.symbol === activeSymbol).length})
+                    </button>
+                  </div>
+                )}
                 <Suspense fallback={<LazyPanelFallback label="Likidasyon Haritası yükleniyor..." />}>
-                  <MarketLiquidationMap
-                    symbol={activeSymbol}
-                    items={liquidations}
-                    livePrices={livePrices}
-                    binanceConnected={binanceConnected}
-                    onFocusTimestamp={(sec: number) => handleFocusChartTimestamp(sec)}
-                  />
-                  <LiquidationHeatmap
-                    symbol={activeSymbol}
-                    openPositions={openPositions}
-                    livePrices={livePrices}
-                  />
+                  {chartSplitMode === "100" ? (
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      <MarketLiquidationMap
+                        symbol={activeSymbol}
+                        items={liquidations}
+                        livePrices={livePrices}
+                        binanceConnected={binanceConnected}
+                        onFocusTimestamp={(sec: number) => handleFocusChartTimestamp(sec)}
+                      />
+                      <LiquidationHeatmap
+                        symbol={activeSymbol}
+                        openPositions={openPositions}
+                        livePrices={livePrices}
+                      />
+                    </div>
+                  ) : liqPanelTab === "market" ? (
+                    <MarketLiquidationMap
+                      symbol={activeSymbol}
+                      items={liquidations}
+                      livePrices={livePrices}
+                      binanceConnected={binanceConnected}
+                      onFocusTimestamp={(sec: number) => handleFocusChartTimestamp(sec)}
+                    />
+                  ) : (
+                    <LiquidationHeatmap
+                      symbol={activeSymbol}
+                      openPositions={openPositions}
+                      livePrices={livePrices}
+                    />
+                  )}
                 </Suspense>
               </div>
             </section>
 
-            {/* ROW 2 — ORDER FLOW INTELLIGENCE + FUNDING & OPEN INTEREST ANALYTICS */}
-            <section className="grid gap-4 xl:grid-cols-12">
-              <div className="min-w-0 xl:col-span-7">
-                <OrderbookDepthVisualizer
-                  symbol={activeSymbol}
-                  fundingSnapshots={fundingSnapshots}
-                  openPositions={openPositions}
-                  onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
-                />
+            {/* TODO-VIS-006: Modular 3-Tab Market Intelligence Deck (eliminates 4,300px/9,100px vertical sprawl) */}
+            <section className="space-y-4">
+              <div
+                role="tablist"
+                aria-label="Piyasa alt panelleri"
+                className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-zinc-800/90 bg-[#080b11]/95 p-1.5 font-mono text-xs"
+              >
+                {(
+                  [
+                    {
+                      id: "flow" as const,
+                      shortLabel: "Emir Akışı",
+                      label: "Emir Akışı & Fonlama",
+                      badge: `${fundingSnapshots.length}`,
+                    },
+                    {
+                      id: "positions" as const,
+                      shortLabel: "Pozisyonlar",
+                      label: "Açık Pozisyon & Özsermaye",
+                      badge: `${openPositions.length}`,
+                    },
+                    {
+                      id: "radar" as const,
+                      shortLabel: "Radar",
+                      label: "Likidasyon Radarı",
+                      badge: `${liqStats.eventCount}`,
+                    },
+                  ] as const
+                ).map((sub) => {
+                  const active = marketSubTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        hapticShort();
+                        playClick();
+                        setMarketSubTab(sub.id);
+                      }}
+                      className={`inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold whitespace-nowrap transition sm:gap-2 sm:px-3 sm:text-xs ${
+                        active
+                          ? "border border-sky-500/45 bg-sky-500/15 text-sky-100 shadow-inner"
+                          : "border border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"
+                      }`}
+                    >
+                      <span className="sm:hidden">{sub.shortLabel}</span>
+                      <span className="hidden sm:inline">{sub.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                          active
+                            ? "bg-sky-500/25 text-sky-200"
+                            : "bg-zinc-900 text-zinc-500"
+                        }`}
+                      >
+                        {sub.badge}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="min-w-0 xl:col-span-5">
-                <Suspense fallback={<LazyPanelFallback label="Fonlama & OI Matrisi yükleniyor..." />}>
-                  <FundingOIMatrix
-                    symbol={activeSymbol}
-                    fundingSnapshots={fundingSnapshots}
-                    livePrices={livePrices}
-                    candles={activeCandles}
-                    crosshairTimeSec={crosshairTimeSec}
+
+              {marketSubTab === "flow" && (
+                <div className="grid gap-4 xl:grid-cols-12">
+                  <div className="min-w-0 xl:col-span-7">
+                    <Suspense fallback={<LazyPanelFallback label="Emir defteri derinliği yükleniyor..." />}>
+                      <OrderbookDepthVisualizer
+                        symbol={activeSymbol}
+                        fundingSnapshots={fundingSnapshots}
+                        openPositions={openPositions}
+                        onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
+                      />
+                    </Suspense>
+                  </div>
+                  <div className="min-w-0 xl:col-span-5">
+                    <Suspense fallback={<LazyPanelFallback label="Fonlama & OI Matrisi yükleniyor..." />}>
+                      <FundingOIMatrix
+                        symbol={activeSymbol}
+                        fundingSnapshots={fundingSnapshots}
+                        livePrices={livePrices}
+                        candles={activeCandles}
+                        crosshairTimeSec={crosshairTimeSec}
+                      />
+                    </Suspense>
+                  </div>
+                </div>
+              )}
+
+              {marketSubTab === "positions" && (
+                <div className="space-y-4">
+                  {livePnlSection}
+                  <KpiBar
+                    tefeciProfit={tefeciProfit}
+                    totalOwed={totalOwed}
+                    overdueCount={overdueCount}
+                    liveUnrealizedPnl={totalUnrealizedPnl}
+                    openPositionCount={openPositions.length}
+                    totalLiquidations={totalLiquidations}
+                    totalCollected={totalCollected}
                   />
-                </Suspense>
-              </div>
-            </section>
+                  <div className="grid gap-4 lg:grid-cols-12">
+                    <div className="min-w-0 lg:col-span-8">
+                      <Suspense fallback={<LazyPanelFallback label="Özsermaye eğrisi yükleniyor..." />}>
+                        <LiveEquityChart
+                          snapshots={snapshots}
+                          livePoint={liveEquityPoint}
+                          crosshairTimeSec={crosshairTimeSec}
+                        />
+                      </Suspense>
+                    </div>
+                    <div className="min-w-0 lg:col-span-4">
+                      <NotificationFeed events={events} />
+                    </div>
+                  </div>
+                </div>
+              )}
 
-            {/* ROW 3 — LIVE OPEN POSITIONS + REAL-TIME LIQUIDATION TAPE & RADAR */}
-            {livePnlSection}
-
-            <section className="grid gap-4 xl:grid-cols-12">
-              <div className="min-w-0 xl:col-span-7">
-                {liquidationBanner}
-              </div>
-              <div className="min-w-0 xl:col-span-5">
-                <LiquidationRadarVisualizer
-                  items={liquidations}
-                  binanceConnected={binanceConnected}
-                  cumulativeUsdt={liqStats.cumulativeUsdt}
-                />
-              </div>
-            </section>
-
-            <KpiBar
-              tefeciProfit={tefeciProfit}
-              totalOwed={totalOwed}
-              overdueCount={overdueCount}
-              liveUnrealizedPnl={totalUnrealizedPnl}
-              openPositionCount={openPositions.length}
-              totalLiquidations={totalLiquidations}
-              totalCollected={totalCollected}
-            />
-
-            {/* Equity Curve + Notification Feed */}
-            <section className="grid gap-4 lg:grid-cols-12">
-              <div className="min-w-0 lg:col-span-8">
-                <LiveEquityChart
-                  snapshots={snapshots}
-                  livePoint={liveEquityPoint}
-                  crosshairTimeSec={crosshairTimeSec}
-                />
-              </div>
-              <div className="min-w-0 lg:col-span-4">
-                <NotificationFeed events={events} />
-              </div>
+              {marketSubTab === "radar" && (
+                <div className="grid gap-4 xl:grid-cols-12">
+                  <div className="min-w-0 xl:col-span-7">
+                    {liquidationBanner}
+                  </div>
+                  <div className="min-w-0 xl:col-span-5">
+                    <Suspense fallback={<LazyPanelFallback label="Likidasyon radarı yükleniyor..." />}>
+                      <LiquidationRadarVisualizer
+                        items={liquidations}
+                        binanceConnected={binanceConnected}
+                        cumulativeUsdt={liqStats.cumulativeUsdt}
+                      />
+                    </Suspense>
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* TODO-002: Underground Room Portals — zero-duplication fast doorways to specialized rooms */}
@@ -2170,81 +2365,85 @@ export default function App() {
                 { label: "Aktif Poz", value: String(openPositions.length) },
               ]}
             />
-            <IsometricKahvehaneCanvas
-              traders={traders}
-              openPositions={kahvehanePositions}
-              debts={debtRows}
-              openPnlByTrader={openPnlByTrader}
-              recentLiqTraders={flashingTraderIds}
-              livePrices={livePrices}
-              tefeciProfit={tefeciProfit}
-              fxEvents={kahvehaneFxEvents}
-              playerSeat={playerSeatSummary}
-              onlineCount={onlineCount}
-              reactions={roomReactions}
-              onSendReaction={handleSendRoomReaction}
-              onOpenDossier={(tid) => {
-                playClick();
-                setDossierTraderId(tid);
-              }}
-            />
-            <YeraltiKahvehaneMap
-              traders={traders}
-              openPositions={openPositions}
-              debts={debtRows}
-              livePrices={livePrices}
-              fundingSnapshots={fundingSnapshots}
-              binanceConnected={binanceConnected}
-              openPnlByTrader={openPnlByTrader}
-              recentLiqTraders={flashingTraderIds}
-              onOpenDossier={(tid) => {
-                playClick();
-                setDossierTraderId(tid);
-              }}
-            />
-            <PlayerSeatDesk
-              seat={playerSeat}
-              livePrices={livePrices}
-              binanceConnected={binanceConnected}
-              traders={traders}
-              openPnlByTrader={openPnlByTrader}
-              onSitToggle={handleSitAtTable}
-              onChangeAvatar={handleChangePlayerAvatar}
-              onOpenTrade={handleOpenPlayerTrade}
-              onClosePosition={handleClosePlayerPosition}
-              onResetBalance={handleResetPlayerSeat}
-            />
-            <KahvehaneSocialDeck
-              nickname={playerSeat.nickname}
-              avatarId={playerSeat.avatarId}
-              rankTitle={patronRank.title}
-              livePrices={livePrices}
-              onJumpToLeague={() => navigateToRoom("debts")}
-              onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
-            />
+            <Suspense fallback={<LazyPanelFallback label="2.5D Yeraltı Kahvehanesi yükleniyor..." />}>
+              <IsometricKahvehaneCanvas
+                traders={traders}
+                openPositions={kahvehanePositions}
+                debts={debtRows}
+                openPnlByTrader={openPnlByTrader}
+                recentLiqTraders={flashingTraderIds}
+                livePrices={livePrices}
+                tefeciProfit={tefeciProfit}
+                fxEvents={kahvehaneFxEvents}
+                playerSeat={playerSeatSummary}
+                onlineCount={onlineCount}
+                reactions={roomReactions}
+                onSendReaction={handleSendRoomReaction}
+                onOpenDossier={(tid) => {
+                  playClick();
+                  setDossierTraderId(tid);
+                }}
+              />
+            </Suspense>
+            <Suspense fallback={<LazyPanelFallback label="Kahvehane bölge haritası yükleniyor..." />}>
+              <YeraltiKahvehaneMap
+                traders={traders}
+                openPositions={openPositions}
+                debts={debtRows}
+                livePrices={livePrices}
+                fundingSnapshots={fundingSnapshots}
+                binanceConnected={binanceConnected}
+                openPnlByTrader={openPnlByTrader}
+                recentLiqTraders={flashingTraderIds}
+                onOpenDossier={(tid) => {
+                  playClick();
+                  setDossierTraderId(tid);
+                }}
+              />
+              <PlayerSeatDesk
+                seat={playerSeat}
+                livePrices={livePrices}
+                binanceConnected={binanceConnected}
+                traders={traders}
+                openPnlByTrader={openPnlByTrader}
+                onSitToggle={handleSitAtTable}
+                onChangeAvatar={handleChangePlayerAvatar}
+                onOpenTrade={handleOpenPlayerTrade}
+                onClosePosition={handleClosePlayerPosition}
+                onResetBalance={handleResetPlayerSeat}
+              />
+              <KahvehaneSocialDeck
+                nickname={playerSeat.nickname}
+                avatarId={playerSeat.avatarId}
+                rankTitle={patronRank.title}
+                livePrices={livePrices}
+                onJumpToLeague={() => navigateToRoom("debts")}
+                onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+              />
+            </Suspense>
             <LiveQuotesTicker
               quotes={liveQuotes}
               binanceConnected={binanceConnected}
               ttsOn={ttsOn}
             />
-            <TraderRacetrackGauge
-              traders={traders}
-              openPnlByTrader={openPnlByTrader}
-              lockedMarginByTrader={lockedMarginByTrader}
-            />
-            <Suspense fallback={<LazyPanelFallback label="Radar grafiği yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback label="Yarış pisti & analitik yükleniyor..." />}>
+              <TraderRacetrackGauge
+                traders={traders}
+                openPnlByTrader={openPnlByTrader}
+                lockedMarginByTrader={lockedMarginByTrader}
+              />
               <TraderRadarChart
                 traders={traders}
                 openPnlByTrader={openPnlByTrader}
               />
+              {traderRosterSection}
+              <TraderIntelligenceDashboard
+                traders={traders}
+                positions={positionRows}
+                livePrices={livePrices}
+                onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
+              />
             </Suspense>
-            {traderRosterSection}
-            <TraderIntelligenceDashboard
-              traders={traders}
-              positions={positionRows}
-              livePrices={livePrices}
-              onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
-            />
           </>
         )}
 
@@ -2289,7 +2488,7 @@ export default function App() {
           </>
         )}
 
-        {/* TAB 4: TEFECİ MASASI & SENETLER (ODA 04 — Patron Desk, Career, Debt Network & Archival Ledger) */}
+        {/* TAB 4: TEFECİ MASASI & SENETLER (ODA 04 — 3-Drawer Crimson Vault + Paginated Revenge Ledger) */}
         {activeTab === "debts" && (
           <>
             <RoomHeaderBanner
@@ -2309,91 +2508,170 @@ export default function App() {
               ]}
             />
 
-            <PatronCareerPanel
-              career={patronCareer}
-              nickname={playerSeat.nickname}
-              avatarSrc={getPlayerAvatarSrc(playerSeat.avatarId)}
-              tefeciProfit={tefeciProfit}
-              fitilPoints={fitilStats.points}
-              fitilWins={fitilStats.wins}
-              fitilLosses={fitilStats.losses}
-              fitilBestStreak={fitilStats.bestStreak}
-              playerSeatEquity={playerSeatTotals.totalEquity}
-              playerSeatPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
-              btcPrice={livePrices.BTCUSDT ?? 0}
-              onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
-            />
-
-            <WeeklyLeagueBoard
-              nickname={playerSeat.nickname}
-              avatarId={playerSeat.avatarId}
-              career={patronCareer}
-              seatEquity={playerSeatTotals.totalEquity}
-              seatRealizedPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
-              fitilPoints={fitilStats.points}
-              fitilBestStreak={fitilStats.bestStreak}
-              onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
-            />
-
-            {darkPatternDesk}
-
-            {debtNetworkGraphSection}
-
-            {wantedLedgerSection}
-
-            <DebtEndurancePanel
-              debts={debtRows}
-              traders={traders}
-              openPnlByTrader={openPnlByTrader}
-            />
-
-            <Suspense fallback={<LazyPanelFallback label="Ekonomik simülasyon yükleniyor..." />}>
-              <EconomicSimulationSuite
-                traders={traders}
-                debts={debtRows}
-                events={events}
-                snapshots={snapshots}
-                openPnlByTrader={openPnlByTrader}
-                tefeciProfit={tefeciProfit}
-                onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
-                crosshairTimeSec={crosshairTimeSec}
-              />
-            </Suspense>
-
-            {/* Mobile Bottom-Sheet Drawer Trigger for DebtLedger */}
-            <section className="rounded-xl border border-rose-500/30 bg-zinc-950/90 p-4 shadow-xl lg:hidden">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display flex items-center gap-2 text-sm font-black tracking-wider text-rose-400 uppercase">
-                    <BookOpen className="h-4 w-4 text-rose-500" />
-                    İntikam Defteri ({closedLedger.length})
-                  </h2>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    Tüm kapanan pozisyonları, likidasyon kayıtlarını ve JSON/MD dışa aktarımını alt çekmecede aç.
-                  </p>
+            {/* TODO-VIS-005: Crimson Vault KPI Ribbon + 3-Drawer Vault Selector */}
+            <section className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-xl border border-rose-500/25 bg-[#0f0609]/95 px-3 py-2 font-mono">
+                  <div className="text-[10px] tracking-wider text-zinc-500 uppercase">Toplam Alacak</div>
+                  <div className="mt-0.5 text-sm font-black text-rose-300 tabular-nums sm:text-base">
+                    ${Math.round(totalOwed).toLocaleString("en-US")}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticShort();
-                    playClick();
-                    setLedgerSheetOpen(true);
-                  }}
-                  className="min-h-[48px] shrink-0 cursor-pointer rounded-xl border border-rose-500/60 bg-rose-950/60 px-4 text-xs font-black tracking-wider text-rose-100 uppercase transition hover:bg-rose-900/70 active:scale-95"
-                >
-                  Defteri Aç
-                </button>
+                <div className="rounded-xl border border-amber-500/25 bg-[#0f0a06]/95 px-3 py-2 font-mono">
+                  <div className="text-[10px] tracking-wider text-zinc-500 uppercase">Tahsil Edilen</div>
+                  <div className="mt-0.5 text-sm font-black text-amber-300 tabular-nums sm:text-base">
+                    ${Math.round(totalCollected).toLocaleString("en-US")}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-500/25 bg-[#060f0b]/95 px-3 py-2 font-mono">
+                  <div className="text-[10px] tracking-wider text-zinc-500 uppercase">Kasa Kârı</div>
+                  <div className="mt-0.5 text-sm font-black text-emerald-300 tabular-nums sm:text-base">
+                    ${Math.round(tefeciProfit).toLocaleString("en-US")}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-zinc-800 bg-[#09090d]/95 px-3 py-2 font-mono">
+                  <div className="text-[10px] tracking-wider text-zinc-500 uppercase">Arşiv İşlem</div>
+                  <div className="mt-0.5 text-sm font-black text-zinc-100 tabular-nums sm:text-base">
+                    {closedLedger.length} Kayıt
+                  </div>
+                </div>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Tefeci kasası çekmeceleri"
+                className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-rose-500/30 bg-[#0d0609]/95 p-1.5 font-mono text-xs"
+              >
+                {(
+                  [
+                    {
+                      id: "wanted" as const,
+                      shortLabel: "Arananlar",
+                      label: "1. Arananlar & Borç Ağı",
+                      badge: `${overdueCount}`,
+                    },
+                    {
+                      id: "career" as const,
+                      shortLabel: "Kariyer",
+                      label: "2. Patron Kariyeri & Lig",
+                      badge: patronRank.title,
+                    },
+                    {
+                      id: "ledger" as const,
+                      shortLabel: "Defter",
+                      label: "3. İntikam Defteri & Analiz",
+                      badge: `${closedLedger.length}`,
+                    },
+                  ] as const
+                ).map((drawer) => {
+                  const active = vaultDrawer === drawer.id;
+                  return (
+                    <button
+                      key={drawer.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        hapticShort();
+                        playClick();
+                        setVaultDrawer(drawer.id);
+                      }}
+                      className={`inline-flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold whitespace-nowrap transition sm:gap-2 sm:px-3 sm:text-xs ${
+                        active
+                          ? "border border-rose-500/50 bg-rose-500/18 text-rose-100 shadow-inner"
+                          : "border border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-zinc-100"
+                      }`}
+                    >
+                      <span className="sm:hidden">{drawer.shortLabel}</span>
+                      <span className="hidden sm:inline">{drawer.label}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                          active
+                            ? "bg-rose-500/25 text-rose-200"
+                            : "bg-zinc-900 text-zinc-500"
+                        }`}
+                      >
+                        {drawer.badge}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
-            {/* Full inline DebtLedger on Desktop */}
-            <div className="hidden lg:block">
-              <DebtLedger
-                entries={closedLedger}
-                onExportJson={handleExportLedgerJson}
-                onExportMarkdown={handleExportLedgerMd}
-              />
-            </div>
+            {/* DRAWER 1: Arananlar, Borç Ağı & Karanlık Senet Masası */}
+            {vaultDrawer === "wanted" && (
+              <div className="space-y-4">
+                {wantedLedgerSection}
+                {debtNetworkGraphSection}
+                {darkPatternDesk}
+              </div>
+            )}
+
+            {/* DRAWER 2: Patron Kariyeri, Haftalık Lig & Borç Dayanımı */}
+            {vaultDrawer === "career" && (
+              <div className="space-y-4">
+                <Suspense fallback={<LazyPanelFallback label="Patron kariyeri & lig yükleniyor..." />}>
+                  <PatronCareerPanel
+                    career={patronCareer}
+                    nickname={playerSeat.nickname}
+                    avatarSrc={getPlayerAvatarSrc(playerSeat.avatarId)}
+                    tefeciProfit={tefeciProfit}
+                    fitilPoints={fitilStats.points}
+                    fitilWins={fitilStats.wins}
+                    fitilLosses={fitilStats.losses}
+                    fitilBestStreak={fitilStats.bestStreak}
+                    playerSeatEquity={playerSeatTotals.totalEquity}
+                    playerSeatPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
+                    btcPrice={livePrices.BTCUSDT ?? 0}
+                    onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+                  />
+
+                  <WeeklyLeagueBoard
+                    nickname={playerSeat.nickname}
+                    avatarId={playerSeat.avatarId}
+                    career={patronCareer}
+                    seatEquity={playerSeatTotals.totalEquity}
+                    seatRealizedPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
+                    fitilPoints={fitilStats.points}
+                    fitilBestStreak={fitilStats.bestStreak}
+                    onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+                  />
+
+                  <DebtEndurancePanel
+                    debts={debtRows}
+                    traders={traders}
+                    openPnlByTrader={openPnlByTrader}
+                  />
+                </Suspense>
+              </div>
+            )}
+
+            {/* DRAWER 3: Sayfalı İntikam Defteri (20 Satır/Sayfa) + Ekonomik Simülasyon */}
+            {vaultDrawer === "ledger" && (
+              <div className="space-y-4">
+                <Suspense fallback={<LazyPanelFallback label="İntikam Defteri yükleniyor..." />}>
+                  <DebtLedger
+                    entries={closedLedger}
+                    onExportJson={handleExportLedgerJson}
+                    onExportMarkdown={handleExportLedgerMd}
+                  />
+                </Suspense>
+
+                <Suspense fallback={<LazyPanelFallback label="Ekonomik simülasyon yükleniyor..." />}>
+                  <EconomicSimulationSuite
+                    traders={traders}
+                    debts={debtRows}
+                    events={events}
+                    snapshots={snapshots}
+                    openPnlByTrader={openPnlByTrader}
+                    tefeciProfit={tefeciProfit}
+                    onFocusTimestamp={(sec) => handleFocusChartTimestamp(sec)}
+                    crosshairTimeSec={crosshairTimeSec}
+                  />
+                </Suspense>
+              </div>
+            )}
           </>
         )}
 
@@ -2431,23 +2709,27 @@ export default function App() {
         }}
       />
 
-      {/* FAZ A3 + D4: AI Voice Studio & Visual Quality Drawer */}
-      <AudioVisualSettingsSheet
-        open={settingsSheetOpen}
-        onClose={() => setSettingsSheetOpen(false)}
-        sfxOn={sfxOn}
-        ttsOn={ttsOn}
-        hapticsOn={hapticsOn}
-        shakeOn={shakeOn}
-        crtOn={crtOn}
-        btcPrice={livePrices.BTCUSDT ?? 0}
-        onToggleSfx={handleToggleSfx}
-        onToggleTts={handleToggleTts}
-        onToggleHaptics={handleToggleHaptics}
-        onToggleShake={handleToggleShake}
-        onToggleCrt={handleToggleCrt}
-        onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
-      />
+      {/* FAZ A3 + D4: AI Voice Studio & Visual Quality Drawer (Lazy-loaded on open) */}
+      {settingsSheetOpen && (
+        <Suspense fallback={null}>
+          <AudioVisualSettingsSheet
+            open={settingsSheetOpen}
+            onClose={() => setSettingsSheetOpen(false)}
+            sfxOn={sfxOn}
+            ttsOn={ttsOn}
+            hapticsOn={hapticsOn}
+            shakeOn={shakeOn}
+            crtOn={crtOn}
+            btcPrice={livePrices.BTCUSDT ?? 0}
+            onToggleSfx={handleToggleSfx}
+            onToggleTts={handleToggleTts}
+            onToggleHaptics={handleToggleHaptics}
+            onToggleShake={handleToggleShake}
+            onToggleCrt={handleToggleCrt}
+            onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+          />
+        </Suspense>
+      )}
 
       {/* Mobile Fixed Bottom Navigation (Hayri) */}
       <BottomNav
@@ -2468,77 +2750,89 @@ export default function App() {
         maxWidthClass="sm:max-w-3xl"
         onClose={() => setLedgerSheetOpen(false)}
       >
-        <DebtLedger
-          embedded
-          entries={closedLedger}
-          onExportJson={handleExportLedgerJson}
-          onExportMarkdown={handleExportLedgerMd}
-        />
+        {ledgerSheetOpen && (
+          <Suspense fallback={<LazyPanelFallback label="İntikam Defteri yükleniyor..." />}>
+            <DebtLedger
+              embedded
+              entries={closedLedger}
+              onExportJson={handleExportLedgerJson}
+              onExportMarkdown={handleExportLedgerMd}
+            />
+          </Suspense>
+        )}
       </BottomSheet>
 
-      {/* TODO-007: Interactive Trader Character Dossier Sheet */}
-      <TraderDossierSheet
-        open={Boolean(dossierTrader)}
-        trader={dossierTrader}
-        debts={debtRows}
-        positions={positionRows}
-        livePrices={livePrices}
-        openPnl={dossierTrader ? openPnlByTrader[dossierTrader.id] ?? 0 : 0}
-        onClose={() => setDossierTraderId(null)}
-        onOpenLoanFor={(tid) => {
-          playClick();
-          setLoanModalTrader(tid);
-          setLoanModalOpen(true);
-        }}
-        onSendEnforcerTo={(tid, nickname) => {
-          playEnforcerKnock();
-          triggerKahvehaneFx("enforcer", tid);
-          recordPatronAction("send_enforcer", 1);
-          speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
-            priority: 0,
-            eventKind: "enforcer",
-          });
-          pushCommand("SEND_ENFORCER", tid, `Çırak ${nickname}'in kapısına gönderildi!`, {
-            trader_id: tid,
-          });
-          addToast("Çırak Gönderildi", `${nickname} korku moduna geçiyor!`, "gold");
-        }}
-        onTriggerTradeFor={(tid, nickname) => handleTriggerPulse(tid, nickname)}
-        onCollectFromTrader={handleCollectFromTrader}
-        onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
-      />
+      {/* TODO-007: Interactive Trader Character Dossier Sheet (Lazy-loaded on open) */}
+      {Boolean(dossierTrader) && (
+        <Suspense fallback={null}>
+          <TraderDossierSheet
+            open={Boolean(dossierTrader)}
+            trader={dossierTrader}
+            debts={debtRows}
+            positions={positionRows}
+            livePrices={livePrices}
+            openPnl={dossierTrader ? openPnlByTrader[dossierTrader.id] ?? 0 : 0}
+            onClose={() => setDossierTraderId(null)}
+            onOpenLoanFor={(tid) => {
+              playClick();
+              setLoanModalTrader(tid);
+              setLoanModalOpen(true);
+            }}
+            onSendEnforcerTo={(tid, nickname) => {
+              playEnforcerKnock();
+              triggerKahvehaneFx("enforcer", tid);
+              recordPatronAction("send_enforcer", 1);
+              speakAs("tefeci", `Çırağı ${nickname}'in kapısına saldım!`, {
+                priority: 0,
+                eventKind: "enforcer",
+              });
+              pushCommand("SEND_ENFORCER", tid, `Çırak ${nickname}'in kapısına gönderildi!`, {
+                trader_id: tid,
+              });
+              addToast("Çırak Gönderildi", `${nickname} korku moduna geçiyor!`, "gold");
+            }}
+            onTriggerTradeFor={(tid, nickname) => handleTriggerPulse(tid, nickname)}
+            onCollectFromTrader={handleCollectFromTrader}
+            onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
+          />
+        </Suspense>
+      )}
 
-      {/* Bottom-Sheet Loan Modal (Hayri) */}
-      <LoanModal
-        open={loanModalOpen}
-        traders={traders}
-        initialTraderId={loanModalTrader}
-        onClose={() => setLoanModalOpen(false)}
-        onSubmit={({ traderId, nickname, principal, interestRate, durationSec }) => {
-          playCashRegister();
-          recordPatronAction("issue_senet", 1);
-          speakAs(
-            "tefeci",
-            `${nickname}'e ${principal} dolar verdim. Vadesinde ödeyemezsen sonunu sen düşün.`
-          );
-          pushCommand(
-            "ISSUE_DEBT",
-            traderId,
-            `${nickname}'e $${principal} yeni senet kesildi (%${Math.round(interestRate * 100)} faiz)`,
-            {
-              trader_id: traderId,
-              principal,
-              interest_rate: interestRate,
-              duration_s: durationSec,
-            }
-          );
-          addToast(
-            "Yeni Senet İmzalandı!",
-            `${nickname} hesabına $${principal} aktarılıyor.`,
-            "gold"
-          );
-        }}
-      />
+      {/* Bottom-Sheet Loan Modal (Lazy-loaded on open) */}
+      {loanModalOpen && (
+        <Suspense fallback={null}>
+          <LoanModal
+            open={loanModalOpen}
+            traders={traders}
+            initialTraderId={loanModalTrader}
+            onClose={() => setLoanModalOpen(false)}
+            onSubmit={({ traderId, nickname, principal, interestRate, durationSec }) => {
+              playCashRegister();
+              recordPatronAction("issue_senet", 1);
+              speakAs(
+                "tefeci",
+                `${nickname}'e ${principal} dolar verdim. Vadesinde ödeyemezsen sonunu sen düşün.`
+              );
+              pushCommand(
+                "ISSUE_DEBT",
+                traderId,
+                `${nickname}'e $${principal} yeni senet kesildi (%${Math.round(interestRate * 100)} faiz)`,
+                {
+                  trader_id: traderId,
+                  principal,
+                  interest_rate: interestRate,
+                  duration_s: durationSec,
+                }
+              );
+              addToast(
+                "Yeni Senet İmzalandı!",
+                `${nickname} hesabına $${principal} aktarılıyor.`,
+                "gold"
+              );
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
