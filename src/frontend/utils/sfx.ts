@@ -189,3 +189,59 @@ export function playWhaleAlertSiren(): void {
     osc.stop(t + 0.14);
   });
 }
+
+/**
+ * TODO-VIS-010: Procedural Web Audio heavy brass-on-hot-wax seal stamp slam.
+ * Zero external audio files, zero Math.random(), completely safe when SFX is muted
+ * or AudioContext is unavailable.
+ */
+export function playWaxSealStamp(): void {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Heavy wooden desk impact thud (sub-bass drop)
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = "sine";
+    thud.frequency.setValueAtTime(165, now);
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.15);
+    thudGain.gain.setValueAtTime(0.28, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    thud.connect(thudGain).connect(ctx.destination);
+    thud.start(now);
+    thud.stop(now + 0.18);
+
+    // 2. Brass signet contact click/ring (warm metallic transient)
+    [
+      { f0: 680, f1: 240, gain: 0.11, dur: 0.085 },
+      { f0: 1420, f1: 960, gain: 0.055, dur: 0.075 },
+    ].forEach(({ f0, f1, gain: amp, dur }) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
+      g.gain.setValueAtTime(amp, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.01);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.015);
+    });
+
+    // 3. Soft warm wax press settle harmonic
+    const press = ctx.createOscillator();
+    const pressGain = ctx.createGain();
+    press.type = "sine";
+    press.frequency.setValueAtTime(260, now + 0.035);
+    press.frequency.exponentialRampToValueAtTime(160, now + 0.22);
+    pressGain.gain.setValueAtTime(0.075, now + 0.035);
+    pressGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    press.connect(pressGain).connect(ctx.destination);
+    press.start(now + 0.035);
+    press.stop(now + 0.25);
+  } catch {
+    // Gracefully ignore when AudioContext is blocked or unavailable
+  }
+}

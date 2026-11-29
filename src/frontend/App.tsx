@@ -924,17 +924,25 @@ export default function App() {
     () =>
       debtRows
         .filter((d) => d.status === "aktif" || d.status === "gecikti")
-        .map((d) => ({
-          debtId: d.id,
-          traderId: d.trader_id,
-          nickname: traderMap[d.trader_id]?.nickname ?? TRADER_NAMES[d.trader_id] ?? d.trader_id,
-          owedUsdt: Math.max(0, Number(d.principal) - Number(d.total_repaid ?? 0)),
-          interestRate: Number(d.interest_rate ?? 0.08),
-          dueDateMs: Number(d.due_date_ms),
-          status: d.status,
-          enforcerCount: Number(d.enforcer_count ?? 0),
-          traderBalance: Number(traderMap[d.trader_id]?.balance ?? 0),
-        })),
+        .map((d) => {
+          const tr = traderMap[d.trader_id];
+          const parsedCreated = d.created_at ? Date.parse(d.created_at) : NaN;
+          return {
+            debtId: d.id,
+            traderId: d.trader_id,
+            nickname: tr?.nickname ?? TRADER_NAMES[d.trader_id] ?? d.trader_id,
+            owedUsdt: Math.max(0, Number(d.principal) - Number(d.total_repaid ?? 0)),
+            interestRate: Number(d.interest_rate ?? 0.08),
+            dueDateMs: Number(d.due_date_ms),
+            createdAtMs: Number.isFinite(parsedCreated) ? parsedCreated : undefined,
+            status: d.status,
+            enforcerCount: Number(d.enforcer_count ?? 0),
+            traderBalance: Number(tr?.balance ?? 0),
+            traderMood: tr?.mood,
+            fearTradesRemaining: Number(tr?.fear_trades_remaining ?? 0),
+            realizedPnl: Number(tr?.realized_pnl ?? 0),
+          };
+        }),
     [debtRows, traderMap]
   );
 
@@ -2808,14 +2816,8 @@ export default function App() {
             traders={traders}
             initialTraderId={loanModalTrader}
             onClose={() => setLoanModalOpen(false)}
-            onSubmit={({ traderId, nickname, principal, interestRate, durationSec }) => {
-              playCashRegister();
-              recordPatronAction("issue_senet", 1);
-              speakAs(
-                "tefeci",
-                `${nickname}'e ${principal} dolar verdim. Vadesinde ödeyemezsen sonunu sen düşün.`
-              );
-              pushCommand(
+            onSubmit={async ({ traderId, nickname, principal, interestRate, durationSec }) => {
+              const ok = await pushCommand(
                 "ISSUE_DEBT",
                 traderId,
                 `${nickname}'e $${principal} yeni senet kesildi (%${Math.round(interestRate * 100)} faiz)`,
@@ -2826,11 +2828,26 @@ export default function App() {
                   duration_s: durationSec,
                 }
               );
+              if (!ok) {
+                addToast(
+                  "Senet Kaydedilemedi",
+                  "Supabase bağlantısı yanıt vermedi. Lütfen tekrar dene.",
+                  "danger"
+                );
+                return false;
+              }
+              playCashRegister();
+              recordPatronAction("issue_senet", 1);
+              speakAs(
+                "tefeci",
+                `${nickname}'e ${principal} dolar verdim. Vadesinde ödeyemezsen sonunu sen düşün.`
+              );
               addToast(
                 "Yeni Senet İmzalandı!",
                 `${nickname} hesabına $${principal} aktarılıyor.`,
                 "gold"
               );
+              return true;
             }}
           />
         </Suspense>

@@ -384,7 +384,8 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-010` — `LoanModal` Balmumu Mühür Damga Ritüeli (Wax-Seal Slam) & `DarkPatternAlerts` Portre/Baskı Yükseltmesi
+#### `TODO-VIS-010` — `LoanModal` Balmumu Mühür Damga Ritüeli (Wax-Seal Slam) & `DarkPatternAlerts` Portre/Baskı Yükseltmesi ✅ TAMAMLANDI
+- **Durum:** Tamamlandı (`LoanModal.tsx`, `DarkPatternAlerts.tsx`, `sfx.ts`, `index.css`, `App.tsx`, `tests/test_visual_overhaul_sprint2_vis010.py`). 420ms balmumu mühür damga ritüeli (`senet-wax-seal.webp` + kırmızı/altın halka + `MÜHÜRLENDİ` + `playWaxSealStamp`), `120ms` `prefers-reduced-motion` onayı, senkron çift tıklama koruması, başarısız Supabase yazımında mühür/kapanış koruması, özel pirinç/kızıl `.tao-slider` sürgüleri ve `DarkPatternAlerts` canlı borçlu `CharacterAvatar` (`fear`/`tilt`) + `<60s` kritik kırmızı ateş baskı çubuğu + `AnimatePresence` geçişleri doğrulandı.
 - **Öncelik:** `P1`
 - **İlgili oda:** ODA 04 & Global Modal (`LoanModal`)
 - **Mevcut durum:** `LoanModal.tsx:199–215` ve canlı `d_modal_loan.png` doğrulaması: (1) `MÜHÜRLE & İMZALAT` düğmesine basıldığında `onSubmit` ve `onClose` aynı milisaniyede çalışıyor, sıfır mühürleme animasyonu var, (2) faiz slider'ı varsayılan beyaz HTML track ile karanlık temayı bozuyor, (3) `DarkPatternAlerts.tsx` aktif senet kartlarında hiç `CharacterAvatar` ve vade ateş çubuğu yok.
