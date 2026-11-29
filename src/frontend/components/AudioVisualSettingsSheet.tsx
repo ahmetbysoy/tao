@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  CloudRain,
   Cpu,
   Mic,
   MicOff,
@@ -12,6 +13,7 @@ import {
   VolumeX,
   Waves,
 } from "lucide-react";
+import { ambientAudio } from "../utils/ambientAudio";
 import { BottomSheet } from "./BottomSheet";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
@@ -70,6 +72,8 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   onToggleCrt,
 }) => {
   const [volume, setVolumeState] = useState<number>(() => getVoiceVolume());
+  const [ambientOn, setAmbientOn] = useState<boolean>(() => ambientAudio.isEnabled());
+  const [ambientVol, setAmbientVol] = useState<number>(() => ambientAudio.getVolume());
   const [verbosity, setVerbosityState] = useState<VoiceVerbosity>(() =>
     getVoiceVerbosity()
   );
@@ -99,9 +103,14 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       if (s.speaking) setActiveSource(s.source);
     });
     const u2 = cinematicDirector.subscribeQuality(setQualityState);
+    const u3 = ambientAudio.subscribe(() => {
+      setAmbientOn(ambientAudio.isEnabled());
+      setAmbientVol(ambientAudio.getVolume());
+    });
     return () => {
       u1();
       u2();
+      u3();
     };
   }, []);
 
@@ -347,6 +356,55 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
             aria-label="AI ses düzeyi"
             className="h-7 w-full accent-amber-500"
           />
+
+          {/* Wave 5B: Procedural Rainy Istanbul & Kahvehane Tea-Glass Ambient Soundscape */}
+          <div className="rounded-xl border border-cyan-500/25 bg-black/55 p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CloudRain className="h-4 w-4 text-cyan-300" />
+                <div>
+                  <div className="font-display text-[11px] font-black text-cyan-100 uppercase">
+                    Kahvehane &amp; Yağmur Ambiyansı
+                  </div>
+                  <div className="font-mono text-[9px] text-zinc-400">
+                    İstanbul gece yağmuru + çay bardağı tınısı (0 KB Web Audio)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-pressed={ambientOn}
+                onClick={() => {
+                  hapticShort();
+                  ambientAudio.setEnabled(!ambientOn);
+                }}
+                className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 font-mono text-[10px] font-black uppercase transition active:scale-95 ${
+                  ambientOn
+                    ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-100"
+                    : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {ambientOn ? "AÇIK" : "KAPALI"}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={5}
+                max={100}
+                value={Math.round(ambientVol * 100)}
+                onChange={(e) => {
+                  const v = Number(e.target.value) / 100;
+                  ambientAudio.setVolume(v);
+                }}
+                aria-label="Ambiyans ses düzeyi"
+                className="h-5 w-full accent-cyan-400"
+              />
+              <span className="w-9 text-right font-mono text-[10px] font-bold text-cyan-300">
+                %{Math.round(ambientVol * 100)}
+              </span>
+            </div>
+          </div>
 
           <div>
             <div className="mb-1.5 font-mono text-[10px] font-bold text-zinc-400 uppercase">

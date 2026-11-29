@@ -39,7 +39,9 @@ import { LoanModal } from "./components/LoanModal";
 import { TraderDossierSheet } from "./components/TraderDossierSheet";
 import { TerminalSkeleton } from "./components/TerminalSkeleton";
 import { PatronCareerPanel } from "./components/PatronCareerPanel";
+import { WeeklyLeagueBoard } from "./components/WeeklyLeagueBoard";
 import { PlayerSeatDesk } from "./components/PlayerSeatDesk";
+import { ambientAudio } from "./utils/ambientAudio";
 import { cinematicDirector } from "./utils/cinematicDirector";
 import {
   loadPatronCareer,
@@ -894,6 +896,7 @@ export default function App() {
   const handleEnterNeighborhood = async () => {
     unlockSfx();
     unlockAudio();
+    ambientAudio.resumeIfEnabled();
     hapticMedium();
     playCashRegister();
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
@@ -2302,6 +2305,17 @@ export default function App() {
               playerSeatEquity={playerSeatTotals.totalEquity}
               playerSeatPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
               btcPrice={livePrices.BTCUSDT ?? 0}
+              onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+            />
+
+            <WeeklyLeagueBoard
+              nickname={playerSeat.nickname}
+              avatarId={playerSeat.avatarId}
+              career={patronCareer}
+              seatEquity={playerSeatTotals.totalEquity}
+              seatRealizedPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
+              fitilPoints={fitilStats.points}
+              fitilBestStreak={fitilStats.bestStreak}
               onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
             />
 

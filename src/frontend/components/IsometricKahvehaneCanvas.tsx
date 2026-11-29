@@ -974,17 +974,29 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         const p = elapsed / durationMs;
 
         if (fx.type === "enforcer") {
+          const cr = 18;
           const travel = p < 0.45 ? p / 0.45 : p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;
           const ease = 1 - Math.pow(1 - travel, 3);
           const ex = cx + (tx - cx) * ease;
           const ey = bossY + (ty - bossY) * ease - Math.sin(ease * Math.PI) * 26;
 
+          // Wave 5B: Dark crimson shadow trail + dual shockwave on Çırak Raid
           ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(ex, ey + cr + 4, cr * 0.9, 5, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+          ctx.fill();
           ctx.beginPath();
           ctx.moveTo(cx, bossY);
           ctx.lineTo(ex, ey);
-          ctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
-          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
+          ctx.lineWidth = 6;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(cx, bossY);
+          ctx.lineTo(ex, ey);
+          ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+          ctx.lineWidth = 2.6;
           ctx.setLineDash([7, 5]);
           ctx.stroke();
           ctx.restore();
@@ -996,6 +1008,11 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
             ctx.strokeStyle = `rgba(250, 204, 21, ${(1 - impactP) * 0.95})`;
             ctx.lineWidth = 3.5;
             ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(tx, ty, avatarR + impactP * 54, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - impactP) * 0.65})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
 
             ctx.font = "bold 11px ui-monospace, SFMono-Regular, monospace";
             ctx.textAlign = "center";
@@ -1003,7 +1020,6 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
             ctx.fillText("ÇIRAK KAPIDA!", tx, ty - avatarR - 12 - impactP * 14);
           }
 
-          const cr = 18;
           const raidImg = avatarImagesRef.current.cirak_raid ?? cirakImg;
           if (raidImg && raidImg.complete && raidImg.naturalWidth > 0) {
             ctx.save();
@@ -1019,19 +1035,37 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           ctx.lineWidth = 2.6;
           ctx.stroke();
         } else if (fx.type === "collect") {
-          for (let i = 0; i < 5; i++) {
-            const orbP = Math.max(0, Math.min(1, p * 1.35 - i * 0.08));
+          // Wave 5B: 8 Spinning Golden Brass Chips Arcing into Tefeci Kasa
+          for (let i = 0; i < 8; i++) {
+            const orbP = Math.max(0, Math.min(1, p * 1.45 - i * 0.06));
             if (orbP <= 0 || orbP >= 1) continue;
-            const ox = tx + (cx - tx) * orbP;
-            const oy =
-              ty + (bossY - ty) * orbP - Math.sin(orbP * Math.PI) * (42 + i * 7);
+            const arcLift = 44 + (i % 4) * 11;
+            const spreadX = ((i % 3) - 1) * 10 * Math.sin(orbP * Math.PI);
+            const ox = tx + (cx - tx) * orbP + spreadX;
+            const oy = ty + (bossY - ty) * orbP - Math.sin(orbP * Math.PI) * arcLift;
+            const spinW = Math.max(2.2, 6.8 * Math.abs(Math.cos(tick * 11 + i * 0.9)));
+
+            ctx.save();
             ctx.beginPath();
-            ctx.arc(ox, oy, 6, 0, Math.PI * 2);
-            ctx.fillStyle = i % 2 === 0 ? "#10b981" : "#fbbf24";
+            ctx.ellipse(ox, oy, spinW, 6.8, 0, 0, Math.PI * 2);
+            ctx.fillStyle = i % 3 === 0 ? "#34d399" : "#fbbf24";
             ctx.fill();
-            ctx.strokeStyle = "#ffffff";
+            ctx.strokeStyle = "#fef3c7";
             ctx.lineWidth = 1.2;
             ctx.stroke();
+            ctx.restore();
+          }
+          if (p >= 0.62 && p <= 0.98) {
+            const burstP = (p - 0.62) / 0.36;
+            ctx.beginPath();
+            ctx.arc(cx, bossY, 26 + burstP * 32, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(251, 191, 36, ${(1 - burstP) * 0.9})`;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.font = "900 11px ui-monospace, SFMono-Regular, monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#fde68a";
+            ctx.fillText("+$ KASA", cx, bossY - 30 - burstP * 14);
           }
 
           const amtText = fx.amount ? `+$${fx.amount.toFixed(0)} TAHSİL!` : "+TAHSİL EDİLDİ!";
