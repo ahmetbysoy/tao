@@ -3,6 +3,7 @@ import {
   Activity,
   BadgePlus,
   Database,
+  Download,
   Mic,
   MicOff,
   Radio,
@@ -12,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hapticShort } from "../utils/haptics";
+import { pwaNotifications } from "../utils/pwaNotifications";
 import { ROOM_ORDER, ROOM_THEMES } from "../utils/roomThemes";
 import { NavTab } from "./BottomNav";
 import { CharacterAvatar } from "./CharacterAvatar";
@@ -70,10 +72,19 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
   triggerBusy,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [canInstallPwa, setCanInstallPwa] = useState(() =>
+    pwaNotifications.canPromptInstall()
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
+    const unsubPwa = pwaNotifications.subscribe(() => {
+      setCanInstallPwa(pwaNotifications.canPromptInstall());
+    });
+    return () => {
+      window.clearInterval(id);
+      unsubPwa();
+    };
   }, []);
 
   const activeRoomTheme = ROOM_THEMES[activeTab] ?? ROOM_THEMES.market;
@@ -307,6 +318,21 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
               <span className="lg:hidden">SFX</span>
             </button>
+
+            {canInstallPwa && (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  void pwaNotifications.promptInstall();
+                }}
+                title="TEFECİ Terminalini Ana Ekrana Kur (PWA)"
+                className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/55 bg-amber-500/20 px-2.5 text-[11px] font-black text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+              >
+                <Download className="h-3.5 w-3.5 text-amber-300" />
+                <span>Kur</span>
+              </button>
+            )}
 
             <button
               type="button"

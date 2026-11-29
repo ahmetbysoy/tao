@@ -41,6 +41,16 @@ const FALLBACK_VOICE_PROFILES: Record<TraderVoiceId, { pitch: number; rate: numb
   tefeci: { pitch: 0.72, rate: 0.96 },
 };
 
+/** Subtle Web Audio detune (cents) giving free single-voice dynamic Turkish MP3s 6 distinct character timbres. */
+const FREE_DYNAMIC_DETUNE_CENTS: Record<TraderVoiceId, number> = {
+  tefeci: -165,
+  kemal: -125,
+  nuri: -55,
+  mehmet: -20,
+  selo: 65,
+  sevil: 0,
+};
+
 const FEMININE_HINTS = ["yelda", "emel", "seda", "filiz", "ayse", "zeynep", "female", "kadın"];
 const MASCULINE_HINTS = ["cem", "ahmet", "tolga", "murat", "mehmet", "male", "erkek"];
 
@@ -381,7 +391,8 @@ class VoiceOrchestratorEngine {
     buffer: AudioBuffer,
     req: VoiceRequest,
     sourceKind: VoiceSourceKind,
-    alignment?: DynamicTtsAlignment
+    alignment?: DynamicTtsAlignment,
+    detuneCents = 0
   ): Promise<boolean> {
     const ctx = this.ensureAudioCtx();
     if (!ctx || !this.gainNode) return false;
@@ -391,6 +402,9 @@ class VoiceOrchestratorEngine {
       try {
         const src = ctx.createBufferSource();
         src.buffer = buffer;
+        if (detuneCents !== 0 && "detune" in src) {
+          src.detune.value = detuneCents;
+        }
         src.connect(this.gainNode!);
         this.activeSource = src;
         this.isPlaying = true;
@@ -437,11 +451,12 @@ class VoiceOrchestratorEngine {
     url: string,
     req: VoiceRequest,
     sourceKind: VoiceSourceKind,
-    alignment?: DynamicTtsAlignment
+    alignment?: DynamicTtsAlignment,
+    detuneCents = 0
   ): Promise<boolean> {
     const buffer = await this.loadAudioBuffer(url);
     if (!buffer) return false;
-    return this.playDecodedBuffer(buffer, req, sourceKind, alignment);
+    return this.playDecodedBuffer(buffer, req, sourceKind, alignment, detuneCents);
   }
 
   private async tryDynamicEdgeAdapter(req: VoiceRequest): Promise<boolean> {
@@ -452,13 +467,17 @@ class VoiceOrchestratorEngine {
       wantTimestamps: true,
     });
     if (!res) return false;
+    const detune =
+      res.provider === "free_google_tr"
+        ? FREE_DYNAMIC_DETUNE_CENTS[req.speaker] ?? 0
+        : 0;
     if (res.audioUrl) {
-      return this.playBuffer(res.audioUrl, req, "ai_dynamic", res.alignment);
+      return this.playBuffer(res.audioUrl, req, "ai_dynamic", res.alignment, detune);
     }
     if (res.audioBase64) {
       const decoded = await this.decodeBase64Buffer(res.audioBase64);
       if (!decoded) return false;
-      return this.playDecodedBuffer(decoded, req, "ai_dynamic", res.alignment);
+      return this.playDecodedBuffer(decoded, req, "ai_dynamic", res.alignment, detune);
     }
     return false;
   }

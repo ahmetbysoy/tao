@@ -1,19 +1,27 @@
 import React, { useEffect, useState } from "react";
 import {
+  Bell,
   CloudRain,
   Cpu,
+  Download,
   Mic,
   MicOff,
   Monitor,
   Play,
   Sliders,
   Smartphone,
+  Sparkles,
   Square,
   Volume2,
   VolumeX,
   Waves,
 } from "lucide-react";
 import { ambientAudio } from "../utils/ambientAudio";
+import {
+  NotificationPrefs,
+  pwaNotifications,
+  WhaleAlertThreshold,
+} from "../utils/pwaNotifications";
 import { BottomSheet } from "./BottomSheet";
 import { CharacterAvatar } from "./CharacterAvatar";
 import {
@@ -27,6 +35,7 @@ import {
   previewCharacterVoice,
   setVoiceVerbosity,
   setVoiceVolume,
+  speakAs,
   stopSpeaking,
   TraderVoiceId,
   VoiceVerbosity,
@@ -43,11 +52,13 @@ interface AudioVisualSettingsSheetProps {
   hapticsOn: boolean;
   shakeOn: boolean;
   crtOn: boolean;
+  btcPrice?: number;
   onToggleSfx: () => void;
   onToggleTts: () => void;
   onToggleHaptics: () => void;
   onToggleShake: () => void;
   onToggleCrt: () => void;
+  onNotify?: (title: string, msg: string, tone?: "gold" | "success" | "danger") => void;
 }
 
 const CAST_ORDER: TraderVoiceId[] = ["selo", "mehmet", "nuri", "kemal", "sevil", "tefeci"];
@@ -65,15 +76,29 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   hapticsOn,
   shakeOn,
   crtOn,
+  btcPrice = 0,
   onToggleSfx,
   onToggleTts,
   onToggleHaptics,
   onToggleShake,
   onToggleCrt,
+  onNotify,
 }) => {
   const [volume, setVolumeState] = useState<number>(() => getVoiceVolume());
   const [ambientOn, setAmbientOn] = useState<boolean>(() => ambientAudio.isEnabled());
   const [ambientVol, setAmbientVol] = useState<number>(() => ambientAudio.getVolume());
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() =>
+    pwaNotifications.getPrefs()
+  );
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | "unsupported">(() =>
+    pwaNotifications.getPermission()
+  );
+  const [canInstallPwa, setCanInstallPwa] = useState<boolean>(() =>
+    pwaNotifications.canPromptInstall()
+  );
+  const [isStandalonePwa, setIsStandalonePwa] = useState<boolean>(() =>
+    pwaNotifications.isStandalone()
+  );
   const [verbosity, setVerbosityState] = useState<VoiceVerbosity>(() =>
     getVoiceVerbosity()
   );
@@ -86,12 +111,14 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   const [edgeStatus, setEdgeStatus] = useState<{
     checked: boolean;
     online: boolean;
+    freeGoogleTr: boolean;
     googleChirp3: boolean;
     elevenlabs: boolean;
     cacheBucket: string;
   }>({
     checked: false,
     online: false,
+    freeGoogleTr: true,
     googleChirp3: false,
     elevenlabs: false,
     cacheBucket: "tts-cache",
@@ -107,10 +134,17 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       setAmbientOn(ambientAudio.isEnabled());
       setAmbientVol(ambientAudio.getVolume());
     });
+    const u4 = pwaNotifications.subscribe(() => {
+      setNotifPrefs(pwaNotifications.getPrefs());
+      setNotifPerm(pwaNotifications.getPermission());
+      setCanInstallPwa(pwaNotifications.canPromptInstall());
+      setIsStandalonePwa(pwaNotifications.isStandalone());
+    });
     return () => {
       u1();
       u2();
       u3();
+      u4();
     };
   }, []);
 
@@ -148,6 +182,7 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
         setEdgeStatus({
           checked: true,
           online: data.status === "ok",
+          freeGoogleTr: Boolean(data.providersConfigured?.free_google_tr ?? true),
           googleChirp3: Boolean(data.providersConfigured?.google_chirp3),
           elevenlabs: Boolean(data.providersConfigured?.elevenlabs),
           cacheBucket: String(data.cacheBucket || "tts-cache"),
@@ -223,28 +258,44 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
                 />
                 Edge TTS: {edgeStatus.checked ? (edgeStatus.online ? "CANLI" : "BEKLEMEDE") : "KONTROL..."}
               </span>
-              <span
-                className={`rounded px-1.5 py-0.5 font-bold ${
-                  edgeStatus.googleChirp3
-                    ? "bg-cyan-500/20 text-cyan-200"
-                    : "bg-zinc-900 text-zinc-400"
-                }`}
-              >
-                Google Chirp 3: {edgeStatus.googleChirp3 ? "AKTİF" : "STÜDYO BANKA YEDEKLİ"}
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-bold text-amber-200">
+                Ücretsiz Dinamik TR: {edgeStatus.freeGoogleTr ? "AKTİF (0 TL)" : "HAZIR"}
               </span>
-              <span
-                className={`rounded px-1.5 py-0.5 font-bold ${
-                  edgeStatus.elevenlabs
-                    ? "bg-purple-500/20 text-purple-200"
-                    : "bg-zinc-900 text-zinc-400"
-                }`}
+              {edgeStatus.googleChirp3 && (
+                <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 font-bold text-cyan-200">
+                  Google Chirp 3: AKTİF
+                </span>
+              )}
+              {edgeStatus.elevenlabs && (
+                <span className="rounded bg-purple-500/20 px-1.5 py-0.5 font-bold text-purple-200">
+                  ElevenLabs: AKTİF
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  const priceLabel =
+                    btcPrice > 0
+                      ? `Bitcoin anlık ${Math.round(btcPrice)} dolar seviyesinde`
+                      : "Canlı piyasa verisi akıyor";
+                  speakAs(
+                    "tefeci",
+                    `${priceLabel}, ücretsiz dinamik Türkçe ses motoru devrede reis!`,
+                    { priority: 0, eventKind: "custom" }
+                  );
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[9px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
               >
-                ElevenLabs: {edgeStatus.elevenlabs ? "AKTİF" : "HAZIR"}
+                <Sparkles className="h-3 w-3" />
+                Canlı Anons Testi
+              </button>
+              <span className="text-[9px] text-zinc-500">
+                Önbellek: {edgeStatus.cacheBucket}
               </span>
             </div>
-            <span className="text-[9px] text-zinc-500">
-              Önbellek: {edgeStatus.cacheBucket}
-            </span>
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -534,6 +585,163 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
               <Monitor className="h-3.5 w-3.5" />
               CRT
             </button>
+          </div>
+
+          {/* Wave 6B: Mobile PWA Install (A2HS) & Local Notification Center */}
+          <div className="mt-2 space-y-2.5 rounded-xl border border-amber-500/25 bg-black/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-amber-300" />
+                <div>
+                  <div className="font-display text-xs font-black text-amber-200 uppercase">
+                    Mobil PWA Kurulum &amp; Bildirim Merkezi
+                  </div>
+                  <div className="font-mono text-[9px] text-zinc-400">
+                    Ana ekrana ekle + kritik balina likidasyonu ve senet vade alarmları
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isStandalonePwa ? (
+                  <span className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 font-mono text-[9px] font-black text-emerald-200 uppercase">
+                    PWA Kurulu
+                  </span>
+                ) : canInstallPwa ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      void pwaNotifications.promptInstall();
+                    }}
+                    className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-amber-400/60 bg-amber-500/20 px-2.5 font-mono text-[10px] font-black text-amber-100 uppercase hover:bg-amber-500/30"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Uygulamayı Kur
+                  </button>
+                ) : (
+                  <span className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-[9px] text-zinc-400">
+                    {pwaNotifications.isIosSafari()
+                      ? "iOS: Paylaş → Ana Ekrana Ekle"
+                      : "Tarayıcı Menüsü → Uygulamayı Yükle"}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-2 border-t border-zinc-800/80 pt-2.5 font-mono text-[10px] sm:grid-cols-3">
+              <button
+                type="button"
+                aria-pressed={notifPrefs.whaleAlerts}
+                onClick={() => {
+                  hapticShort();
+                  pwaNotifications.updatePrefs({ whaleAlerts: !notifPrefs.whaleAlerts });
+                }}
+                className={`min-h-[36px] cursor-pointer rounded-lg border px-2 py-1.5 text-left font-bold transition ${
+                  notifPrefs.whaleAlerts
+                    ? "border-rose-500/55 bg-rose-500/15 text-rose-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-500"
+                }`}
+              >
+                Balina Alarmı: {notifPrefs.whaleAlerts ? "AÇIK" : "KAPALI"}
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={notifPrefs.overdueDebtAlerts}
+                onClick={() => {
+                  hapticShort();
+                  pwaNotifications.updatePrefs({
+                    overdueDebtAlerts: !notifPrefs.overdueDebtAlerts,
+                  });
+                }}
+                className={`min-h-[36px] cursor-pointer rounded-lg border px-2 py-1.5 text-left font-bold transition ${
+                  notifPrefs.overdueDebtAlerts
+                    ? "border-amber-500/55 bg-amber-500/15 text-amber-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-500"
+                }`}
+              >
+                Senet Vadesi: {notifPrefs.overdueDebtAlerts ? "AÇIK" : "KAPALI"}
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={notifPrefs.duelAndLeagueAlerts}
+                onClick={() => {
+                  hapticShort();
+                  pwaNotifications.updatePrefs({
+                    duelAndLeagueAlerts: !notifPrefs.duelAndLeagueAlerts,
+                  });
+                }}
+                className={`min-h-[36px] cursor-pointer rounded-lg border px-2 py-1.5 text-left font-bold transition ${
+                  notifPrefs.duelAndLeagueAlerts
+                    ? "border-cyan-500/55 bg-cyan-500/15 text-cyan-200"
+                    : "border-zinc-800 bg-zinc-950 text-zinc-500"
+                }`}
+              >
+                Düello &amp; Lig: {notifPrefs.duelAndLeagueAlerts ? "AÇIK" : "KAPALI"}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+              <div className="flex items-center gap-1">
+                <span className="text-zinc-500">Balina Eşiği:</span>
+                {([250_000, 500_000, 1_000_000] as WhaleAlertThreshold[]).map((th) => (
+                  <button
+                    key={th}
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      pwaNotifications.updatePrefs({ whaleThresholdUsd: th });
+                    }}
+                    className={`cursor-pointer rounded border px-2 py-0.5 font-bold ${
+                      notifPrefs.whaleThresholdUsd === th
+                        ? "border-rose-400/65 bg-rose-500/20 text-rose-200"
+                        : "border-zinc-800 bg-zinc-900 text-zinc-400"
+                    }`}
+                  >
+                    ${th >= 1_000_000 ? "1M" : `${th / 1000}K`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      void pwaNotifications.requestPermission();
+                    }}
+                    className="cursor-pointer rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[9px] font-black text-emerald-200 uppercase hover:bg-emerald-500/25"
+                  >
+                    Bildirim İzni Ver
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    const sent = pwaNotifications.sendLocalAlert(
+                      "duel",
+                      "TEFECİ TERMİNALİ // Test Alarmı",
+                      "Yerel bildirim kanalın aktif — kritik balina ve senet alarmları hazır!",
+                      { force: true }
+                    );
+                    onNotify?.(
+                      sent ? "Tarayıcı Bildirimi Gönderildi" : "Uygulama İçi Test Alarmı",
+                      sent
+                        ? "İşletim sistemi bildirimi başarıyla tetiklendi."
+                        : "Tarayıcı izni kapalı olduğundan uygulama içi bildirim gösterildi.",
+                      "gold"
+                    );
+                  }}
+                  className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[9px] font-bold text-zinc-200 hover:border-amber-500/50 hover:text-amber-200"
+                >
+                  Test Bildirimi
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* TODO-016: Live Runtime Performance Telemetry & Keyboard Shortcuts */}

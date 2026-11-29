@@ -41,7 +41,9 @@ import { TerminalSkeleton } from "./components/TerminalSkeleton";
 import { PatronCareerPanel } from "./components/PatronCareerPanel";
 import { WeeklyLeagueBoard } from "./components/WeeklyLeagueBoard";
 import { PlayerSeatDesk } from "./components/PlayerSeatDesk";
+import { KahvehaneSocialDeck } from "./components/KahvehaneSocialDeck";
 import { ambientAudio } from "./utils/ambientAudio";
+import { pwaNotifications } from "./utils/pwaNotifications";
 import { cinematicDirector } from "./utils/cinematicDirector";
 import {
   loadPatronCareer,
@@ -520,8 +522,14 @@ export default function App() {
 
             const now = Date.now();
 
-            // Tier 2 ($100K+) & Tier 3 ($1M+): micro-shake + affected trader red flash + haptic
+            // Tier 2 ($100K+) & Tier 3 ($1M+): micro-shake + affected trader red flash + haptic + Wave 6B local alert
             if (item.tier === "impact" || item.tier === "whale") {
+              pwaNotifications.sendLocalAlert(
+                "whale",
+                `Balina Likidasyonu: ${item.symbol.replace("USDT", "")} ${item.liquidatedSide}`,
+                `$${Math.round(item.notionalUsdt).toLocaleString("en-US")} tutarında pozisyon $${item.price.toFixed(2)} seviyesinde patladı!`,
+                { usdAmount: item.notionalUsdt }
+              );
               if (shakeOnRef.current && now - lastShakeMsRef.current >= SHAKE_COOLDOWN_MS) {
                 lastShakeMsRef.current = now;
                 setMicroShakeActive(true);
@@ -2206,6 +2214,14 @@ export default function App() {
               onClosePosition={handleClosePlayerPosition}
               onResetBalance={handleResetPlayerSeat}
             />
+            <KahvehaneSocialDeck
+              nickname={playerSeat.nickname}
+              avatarId={playerSeat.avatarId}
+              rankTitle={patronRank.title}
+              livePrices={livePrices}
+              onJumpToLeague={() => navigateToRoom("debts")}
+              onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+            />
             <LiveQuotesTicker
               quotes={liveQuotes}
               binanceConnected={binanceConnected}
@@ -2424,11 +2440,13 @@ export default function App() {
         hapticsOn={hapticsOn}
         shakeOn={shakeOn}
         crtOn={crtOn}
+        btcPrice={livePrices.BTCUSDT ?? 0}
         onToggleSfx={handleToggleSfx}
         onToggleTts={handleToggleTts}
         onToggleHaptics={handleToggleHaptics}
         onToggleShake={handleToggleShake}
         onToggleCrt={handleToggleCrt}
+        onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
       />
 
       {/* Mobile Fixed Bottom Navigation (Hayri) */}
