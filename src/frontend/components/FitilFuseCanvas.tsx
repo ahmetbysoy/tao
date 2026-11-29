@@ -40,6 +40,7 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
   lockFlashUntilMs,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const particlePoolRef = useRef<AmbientParticlePool | null>(null);
   const lifecycle = useCanvasLifecycle(canvasRef, {
     minWidth: 240,
     minHeight: 54,
@@ -47,6 +48,14 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
     defaultHeight: 68,
     threshold: 0.05,
   });
+  const {
+    isPaused,
+    resetFpsWindow,
+    qualityRef,
+    getFrameIntervalMs,
+    reportFrame,
+    syncBackingStore,
+  } = lifecycle;
 
   const stateRef = useRef({
     active,
@@ -86,7 +95,10 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
         ? window.matchMedia("(prefers-reduced-motion: reduce)")
         : null;
 
-    const particlePool = new AmbientParticlePool(44);
+    if (!particlePoolRef.current) {
+      particlePoolRef.current = new AmbientParticlePool(44);
+    }
+    const particlePool = particlePoolRef.current;
     let rafId = 0;
     let tick = 0;
     let lastFrameMs = 0;
@@ -95,13 +107,13 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
 
     const render = (tsMs: number) => {
       rafId = window.requestAnimationFrame(render);
-      if (lifecycle.isPaused()) {
-        lifecycle.resetFpsWindow(tsMs);
+      if (isPaused()) {
+        resetFpsWindow(tsMs);
         return;
       }
 
       const st = stateRef.current;
-      const quality = lifecycle.qualityRef.current ?? "high";
+      const quality = qualityRef.current ?? "high";
       const reducedMotion = Boolean(reducedMotionMql?.matches);
       const isIdle = !st.active;
       const targetFps =
@@ -113,18 +125,18 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
           ? 45
           : 30;
 
-      const minFrameMs = lifecycle.getFrameIntervalMs(targetFps);
+      const minFrameMs = getFrameIntervalMs(targetFps);
       if (tsMs - lastFrameMs < minFrameMs) {
         return;
       }
       lastFrameMs = tsMs;
-      lifecycle.reportFrame(tsMs, targetFps);
+      reportFrame(tsMs, targetFps);
 
       if (!reducedMotion) {
         tick += isIdle ? 0.035 : 0.095;
       }
 
-      const { width, height, dpr } = lifecycle.syncBackingStore(canvas);
+      const { width, height, dpr } = syncBackingStore(canvas);
       const nowMs = Date.now();
       const clampedProg = Math.max(0, Math.min(1, st.progress01));
       const isCritical = st.active && st.remainingMs <= 3000;
@@ -448,7 +460,14 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [lifecycle]);
+  }, [
+    isPaused,
+    resetFpsWindow,
+    qualityRef,
+    getFrameIntervalMs,
+    reportFrame,
+    syncBackingStore,
+  ]);
 
   return (
     <div className="relative overflow-hidden rounded-lg border border-amber-500/30 bg-black/90">

@@ -77,6 +77,11 @@ export function useCanvasLifecycle(
   );
 
   useEffect(() => {
+    const current = cinematicDirector.getQuality();
+    if (qualityRef.current !== current) {
+      qualityRef.current = current;
+      setQuality(current);
+    }
     return cinematicDirector.subscribeQuality((q) => {
       qualityRef.current = q;
       setQuality(q);
@@ -196,12 +201,15 @@ export function useCanvasLifecycle(
     };
   }, []);
 
-  return {
-    isVisibleRef,
-    isDocumentHiddenRef,
-    qualityRef,
-    sizeRef,
-    quality,
-    ...stableApi,
-  };
+  return useMemo(
+    () => ({
+      isVisibleRef,
+      isDocumentHiddenRef,
+      qualityRef,
+      sizeRef,
+      quality,
+      ...stableApi,
+    }),
+    [quality, stableApi]
+  );
 }
