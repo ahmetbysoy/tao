@@ -366,7 +366,8 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-009` — `TraderRacetrackGauge` Adaptif Ölçek (%85 Ölü Alan Giderimi) & `TraderRadarChart` Etiket Çakışma Düzeltmesi
+#### `TODO-VIS-009` — `TraderRacetrackGauge` Adaptif Ölçek (%85 Ölü Alan Giderimi) & `TraderRadarChart` Etiket Çakışma Düzeltmesi ✅ TAMAMLANDI
+- **Durum:** Tamamlandı (`TraderRacetrackGauge.tsx`, `TraderRadarChart.tsx`, `tests/test_visual_overhaul_sprint2_vis009.py`). `computeAdaptiveRacetrackScale` ile her pozitif özkaynak dağılımında liderin `%65–88` bandında konumlanması (canlı `$196` liderde `%12.2 → %78.4` genişlik kullanımı, `%87.8 → %21.6` sağ boşluk düşüşü), sağ kenar kesikli damalı bayrak (`Sonraki Hedef: $1,600+`), lider rüzgâr izi, podyum madalyaları ve `prefers-reduced-motion` uyumlu yaylı geçişler eklendi; `TraderRadarChart` `viewBox="0 0 500 320"` + açıya duyarlı `textAnchor` + `20px` güvenli tamponla 5/5 eksen etiketindeki çakışma (`5 → 0`) hem `Tümü` hem tekil trader odak modunda (260ms poligon morph + parıltı filtresiyle) masaüstü ve `390×844` mobilde sıfırlandı.
 - **Öncelik:** `P1`
 - **İlgili oda:** ODA 02 — Yeraltı Kahvehanesi
 - **Mevcut durum:** Canlı `d_oda02_kahvehane_mid.png` ekran görüntüsü iki somut görsel kusuru kanıtlamaktadır: (1) `TraderRacetrackGauge` `$0 – $1,600` sabit lineer ölçekte olduğundan tüm 5 trader (`$88 – $190`) sol `%12`'ye sıkışmış, kartın sağ **`%85`'i tamamen boş siyah boşluk** kalmıştır; (2) `TraderRadarChart` beşgenindeki `Hayatta Kalma` etiketi grafiğin sol kenar çizgisiyle doğrudan üst üste binmektedir.
