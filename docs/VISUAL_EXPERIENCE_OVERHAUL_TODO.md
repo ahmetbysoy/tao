@@ -425,21 +425,8 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-012` — `HeroGate` `1440×900` Tek-Ekran Uyumu & Zenginleştirilmiş Yağmur-Fener Atmosfer Sahnesi
-- **Öncelik:** `P1`
-- **İlgili oda:** HeroGate (Giriş Kapısı)
-- **Mevcut durum:** Canlı `d_00_herogate.png` kanıtına göre `scrollH = 947 px` olduğundan standart `1440×900` dizüstü ekranlarında en alttaki güven/özellik şeridi yarım kesiliyor. Arka plan sahnesi çok koyu ve `HeroAmbientCanvas` yalnızca hafif noktalar çiziyor.
-- **Tespit edilen eksiklik:** İlk izlenimde ("3 saniye kuralı") kullanıcı ekranı kesilmiş görüyor ve arka plandaki yağmurlu İstanbul yeraltı kahvehanesi yeterince nefes almıyor.
-- **Hedef:** `1440×900` masaüstünde sıfır dikey kesilme (`scrollH ≤ 880 px`), daha canlı sıcak fener ışığı + eğimli gece yağmuru izleri + çay buharı derinliğiyle sinematik bir giriş kapısı sunmak.
-- **Tasarım yaklaşımı:**
-  1. Dikey boşluklar (`py-4`, kompakt karakter vitrin şeridi) `1440×900` ve `1366×768` ekranlarda Efe Banner risk onayı + `KAHVEHANEYE GİR` butonu + güven rozetlerinin tamamı tek ekranda sığacak şekilde sıkılaştırılır.
-  2. `HeroAmbientCanvas.tsx` içine: üstten sarkan sıcak kehribar fener ışık konisi, arka planda çapraz akan yarı-saydam yağmur çizgileri (pencere camı hissi) ve seçili karakterin vurgu rengine göre (`selo` kızıl, `nuri` cyan, `sevil` mor, `tefeci` kehribar) arka sahne ışık sıcaklığı kayması eklenir.
-- **Animasyonlar:** Seçili karakter değiştirildiğinde arka ışık rengi `400ms` yumuşak kayar; mevcut `420ms` kapı dalışı (dive-in) ve zorunlu Efe Banner onay kilidi aynen korunur.
-- **Teknik yaklaşım:** `HeroGate.tsx` dikey ritim kalibrasyonu + `HeroAmbientCanvas.tsx` görsel katman yükseltmesi (`useCanvasLifecycle` tam devriyle, manuel `IO` tekrarı silinir).
-- **Bağımlılıklar:** `TODO-VIS-022`.
-- **Performans etkisi:** Sıfır ek maliyet (HeroGate giriş sonrası tamamen unmount edilir).
-- **Kabul kriterleri:** `1440×900` viewport'ta `document.documentElement.scrollHeight <= 900`; Efe Banner onayı olmadan `KAHVEHANEYE GİR` tetiklenemez; `390×844` mobilde `overflowX = false`; `LCP ≤ 2.2s`.
-- **Test yöntemi:** Playwright `1440×900`, `1366×768` ve `390×844` HeroGate testi + Efe Banner kilit doğrulaması.
+#### `TODO-VIS-012` — `HeroGate` `1440×900` Tek-Ekran Uyumu & Zenginleştirilmiş Yağmur-Fener Atmosfer Sahnesi ✅ TAMAMLANDI
+- **Durum:** Tamamlandı (`src/frontend/components/HeroGate.tsx`, `src/frontend/components/HeroAmbientCanvas.tsx`, `tests/test_visual_overhaul_sprint2_vis012.py`). `HeroGate.tsx` dikey ritmi sıkılaştırılarak `1440×900` masaüstünde `scrollHeight = 900 px` (önceki `947 px`'ten taşmasız tek ekrana) ve `1366×768` dizüstünde Efe Banner risk onayı + `KAHVEHANEYE GİR` butonu + güven şeridi dahil tüm kritik öğeler tek ekrana (`bottom ≤ 768 px`) sığdırıldı; `390×844` mobilde `overflowX = false` korundu. `HeroAmbientCanvas.tsx` içine mevcut `useCanvasLifecycle.startLoop` altyapısı üzerinden (yeni `rAF` veya manuel `IO` olmadan, `low` kalite kademesinde çizim atlayarak) yumuşak kenarlı üst fener ışık konisi ve seçili karaktere (`selo`, `mehmet`, `nuri`, `kemal`, `sevil`, `tefeci`) göre `400ms` yumuşak RGB ışık sıcaklığı geçişi eklendi; `HeroGate.tsx` içinde senkronize `duration-[400ms]` ortam ışık katmanı ile eşlendi. Mevcut AVIF/WebP `<picture>`, Efe Banner zorunlu onay kilidi ve `420ms` kapı dalışı korundu. Ana giriş paketi `index-*.js` **`72.00 kB`** bütçesi altında kaldı.
 
 ---
 

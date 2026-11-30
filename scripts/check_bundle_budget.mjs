@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * CI & Local Main Entry JS Bundle Gzip Budget Gate.
- * Uses Vite's exact decimal kB measurement (bytes / 1000) with zlib level 9 gzip
+ * Uses Vite's exact decimal kB measurement (bytes / 1000) with Node zlib's default compression level (level 6)
  * and exits non-zero whenever dist/assets/index-*.js exceeds the 72.00 kB budget.
  */
 
