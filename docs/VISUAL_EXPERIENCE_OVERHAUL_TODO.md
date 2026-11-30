@@ -445,7 +445,8 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ### BÖLÜM C — Global Motion Dili, Ses-Görsel Senkron & Etkileşim Katmanı (`P1`–`P2`)
 
-#### `TODO-VIS-013` — Yönlü Mekânsal Oda Geçişleri, View Transitions Progressive Enhancement & Oda-Özel `TerminalSkeleton`
+#### `TODO-VIS-013` — Yönlü Mekânsal Oda Geçişleri, View Transitions Progressive Enhancement & Oda-Özel `TerminalSkeleton` ✅ TAMAMLANDI
+- **Durum:** Tamamlandı (`utils/roomTransition.ts`, `components/RoomTransitionStage.tsx`, `components/TerminalSkeleton.tsx`, `components/BottomNav.tsx`, `index.css`, `App.tsx`, `tests/test_visual_overhaul_sprint2_vis013.py`). `ROOM_ORDER` indeks farkına bağlı yönlü oda geçişleri (`1 → 2` sağdan `+24px → 0`, `4 → 2` soldan `-24px → 0`, `210ms`), oda aksan renginde üst ışık süpürmesi (`ROOM_THEMES[next].accentHex`), destekleyen tarayıcılarda `document.startViewTransition` progressive enhancement (geçiş sonunda `viewTransitionName` otomatik temizlenir), desteklemeyen tarayıcılarda yönlü Framer Motion `AnimatePresence custom={direction}` yedeği, `prefers-reduced-motion: reduce` altında anlık geçiş + sabit shimmer, `BottomNav` yön senkronu & yaylı rozet vurgusu ve 5 odaya özel `CLS = 0` `.tao-shimmer` (`@layer components`) `TerminalSkeleton` varyantları (`market`/`traders`/`fitil`/`debts`/`replay` + `generic`) uygulandı; `index-*.js` gzip `70.72 kB` (`≤ 72 kB gz` bütçesi içinde), `0` `animate-pulse`, `0` `Math.random(`, `0` yeni npm bağımlılığı.
 - **Öncelik:** `P1`
 - **İlgili oda:** Global / Navigasyon & Yükleme
 - **Mevcut durum:** `App.tsx:1732` 5 oda arasında hep aynı düz `opacity: 0, y: 8` geçişini kullanıyor; `TerminalSkeleton.tsx` (30 satır) her oda için aynı genel spinner + 2 gri çubuğu gösteriyor.

@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, m } from "framer-motion";
+import { flushSync } from "react-dom";
 import { ArrowRight, BookOpen, Flame, Loader2, Radio, ScrollText, Skull, Sparkles, Users } from "lucide-react";
 import { HeroGate } from "./components/HeroGate";
 import { PriceTick, TerminalHeader } from "./components/TerminalHeader";
@@ -7,6 +7,7 @@ import { BottomNav, NavTab } from "./components/BottomNav";
 import { BottomSheet } from "./components/BottomSheet";
 import { AtmosphereBackdrop } from "./components/AtmosphereBackdrop";
 import { RoomHeaderBanner } from "./components/RoomHeaderBanner";
+import { RoomTransitionStage } from "./components/RoomTransitionStage";
 import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
 import { WhaleCinematicBanner } from "./components/WhaleCinematicBanner";
 import { LiveQuotesTicker } from "./components/LiveQuotesTicker";
@@ -19,7 +20,14 @@ import { DarkPatternAlerts, UrgentDebt } from "./components/DarkPatternAlerts";
 import { LivePnL, OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
 import type { LedgerEntry } from "./components/DebtLedger";
-import { TerminalSkeleton } from "./components/TerminalSkeleton";
+import { SkeletonVariant, TerminalSkeleton } from "./components/TerminalSkeleton";
+import {
+  computeRoomDirection,
+  isPrefersReducedMotion,
+  runRoomViewTransition,
+  supportsViewTransitions,
+  type RoomDirection,
+} from "./utils/roomTransition";
 import { fireConfetti } from "./utils/confetti";
 import { ambientAudio } from "./utils/ambientAudio";
 import { pwaNotifications } from "./utils/pwaNotifications";
@@ -163,8 +171,12 @@ const FundingOIMatrix = React.lazy(() =>
   }))
 );
 
-const LazyPanelFallback: React.FC<{ label?: string }> = ({ label = "Modül yükleniyor..." }) => (
-  <TerminalSkeleton label={label} heightClass="min-h-[160px]" />
+const LazyPanelFallback: React.FC<{
+  label?: string;
+  variant?: SkeletonVariant;
+  heightClass?: string;
+}> = ({ label = "Modül yükleniyor...", variant = "generic", heightClass }) => (
+  <TerminalSkeleton label={label} variant={variant} heightClass={heightClass} />
 );
 import { computeDebtEndurance } from "./utils/debtEndurance";
 import { FitilStats, loadFitilStats } from "./utils/fitilScoring";
@@ -258,6 +270,49 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     initialInviteCupCode ? "fitil" : "market"
   );
+  // TODO-VIS-013: Spatial directional room transition state & View Transitions stage ref
+  const prevTabRef = useRef<NavTab>(initialInviteCupCode ? "fitil" : "market");
+  const roomStageRef = useRef<HTMLDivElement>(null);
+  const [navDirection, setNavDirection] = useState<RoomDirection>(1);
+  const [transitionSeq, setTransitionSeq] = useState<number>(0);
+  const [lastTransitionUsedVt, setLastTransitionUsedVt] = useState<boolean>(() =>
+    supportsViewTransitions()
+  );
+
+  const navigateToRoom = useCallback((tab: NavTab) => {
+    if (tab === prevTabRef.current) {
+      window.scrollTo({
+        top: 0,
+        behavior: isPrefersReducedMotion() ? "auto" : "smooth",
+      });
+      return;
+    }
+    const dir = computeRoomDirection(prevTabRef.current, tab);
+    prevTabRef.current = tab;
+    const reduced = isPrefersReducedMotion();
+
+    runRoomViewTransition({
+      direction: dir,
+      stageEl: roomStageRef.current,
+      reducedMotion: reduced,
+      commit: (viaVt) => {
+        const apply = () => {
+          setNavDirection(dir);
+          setLastTransitionUsedVt(viaVt);
+          setTransitionSeq((seq) => seq + 1);
+          setActiveTab(tab);
+        };
+        if (viaVt) {
+          flushSync(apply);
+          window.scrollTo({ top: 0, behavior: "auto" });
+        } else {
+          apply();
+          window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+        }
+      },
+    });
+    cinematicDirector.emit({ kind: "tab_change", label: tab });
+  }, []);
 
   // FAZ 1 + FAZ 7: Master Shared Visualization State (Symbol, Timeframe, Shared Candles & Cross-Panel Event Sync)
   const [activeSymbol, setActiveSymbol] = useState<ReplaySymbol>("BTCUSDT");
@@ -280,11 +335,10 @@ export default function App() {
       if (targetSymbol) setActiveSymbol(targetSymbol);
       setFocusedTimeSec(timeSec);
       if (activeTab !== "market") {
-        setActiveTab("market");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        navigateToRoom("market");
       }
     },
-    [activeTab]
+    [activeTab, navigateToRoom]
   );
 
   const [ticks, setTicks] = useState<Record<string, PriceTick>>({});
@@ -1409,12 +1463,6 @@ export default function App() {
     [patronCareer.xp]
   );
 
-  const navigateToRoom = useCallback((tab: NavTab) => {
-    setActiveTab(tab);
-    cinematicDirector.emit({ kind: "tab_change", label: tab });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
-
   // TODO-014: Global terminal keyboard shortcuts (1-5 rooms, M mute voice, S studio) — strictly above early return
   useEffect(() => {
     if (!entered) return;
@@ -1510,7 +1558,7 @@ export default function App() {
   );
 
   const liquidationBanner = (
-    <Suspense fallback={<LazyPanelFallback label="Likidasyon şovu yükleniyor..." />}>
+    <Suspense fallback={<LazyPanelFallback variant={activeTab} label="Likidasyon şovu yükleniyor..." heightClass="min-h-[180px]" />}>
       <LiquidationShow
         items={liquidations}
         cumulativeUsdt={liqStats.cumulativeUsdt}
@@ -1552,7 +1600,7 @@ export default function App() {
   );
 
   const debtNetworkGraphSection = (
-    <Suspense fallback={<LazyPanelFallback label="Borç Ağı Grafiği yükleniyor..." />}>
+    <Suspense fallback={<LazyPanelFallback variant="debts" label="Borç Ağı Grafiği yükleniyor..." />}>
       <DebtNetworkGraph
         traders={traders}
         debts={debtRows}
@@ -1596,7 +1644,7 @@ export default function App() {
   );
 
   const wantedLedgerSection = (
-    <Suspense fallback={<LazyPanelFallback label="Arananlar panosu yükleniyor..." />}>
+    <Suspense fallback={<LazyPanelFallback variant="debts" label="Arananlar panosu yükleniyor..." />}>
       <WantedLedgerCards
         traders={traders}
         debts={debtRows}
@@ -1638,7 +1686,7 @@ export default function App() {
   );
 
   const traderRosterSection = (
-    <Suspense fallback={<LazyPanelFallback label="Mahalle kadrosu yükleniyor..." />}>
+    <Suspense fallback={<LazyPanelFallback variant="traders" label="Mahalle kadrosu yükleniyor..." />}>
       <TraderRoster
       traders={traders}
       debts={debtRows}
@@ -1801,15 +1849,13 @@ export default function App() {
         {/* Global Whale Panic shortcut banner whenever real $1M+ Whale Panic strikes outside Tefeci Masası & ODA 03 Fitil Arena */}
         {whalePanicActive && activeTab !== "debts" && activeTab !== "fitil" && darkPatternDesk}
 
-        <AnimatePresence mode="wait">
-          <m.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="space-y-5"
-          >
+        <RoomTransitionStage
+          activeRoom={activeTab}
+          direction={navDirection}
+          transitionSeq={transitionSeq}
+          usingViewTransition={lastTransitionUsedVt}
+          stageRef={roomStageRef}
+        >
 
         {/* TAB 1: PİYASA (ODA 01 — Institutional Quant Trading Terminal, <=2 Custom Canvases) */}
         {activeTab === "market" && (
@@ -2036,7 +2082,7 @@ export default function App() {
                     : "xl:col-span-8"
                 }`}
               >
-                <Suspense fallback={<LazyPanelFallback label="Canlı mum grafiği yükleniyor..." />}>
+                <Suspense fallback={<LazyPanelFallback variant="market" label="Canlı mum grafiği yükleniyor..." />}>
                   <LiveCandlestickBoard
                     symbol={activeSymbol}
                     interval={activeInterval}
@@ -2096,7 +2142,7 @@ export default function App() {
                     </button>
                   </div>
                 )}
-                <Suspense fallback={<LazyPanelFallback label="Likidasyon Haritası yükleniyor..." />}>
+                <Suspense fallback={<LazyPanelFallback variant="market" label="Likidasyon Haritası yükleniyor..." />}>
                   {chartSplitMode === "100" ? (
                     <div className="grid gap-4 xl:grid-cols-2">
                       <MarketLiquidationMap
@@ -2197,7 +2243,7 @@ export default function App() {
               {marketSubTab === "flow" && (
                 <div className="grid gap-4 xl:grid-cols-12">
                   <div className="min-w-0 xl:col-span-7">
-                    <Suspense fallback={<LazyPanelFallback label="Emir defteri derinliği yükleniyor..." />}>
+                    <Suspense fallback={<LazyPanelFallback variant="market" label="Emir defteri derinliği yükleniyor..." />}>
                       <OrderbookDepthVisualizer
                         symbol={activeSymbol}
                         fundingSnapshots={fundingSnapshots}
@@ -2207,7 +2253,7 @@ export default function App() {
                     </Suspense>
                   </div>
                   <div className="min-w-0 xl:col-span-5">
-                    <Suspense fallback={<LazyPanelFallback label="Fonlama & OI Matrisi yükleniyor..." />}>
+                    <Suspense fallback={<LazyPanelFallback variant="market" label="Fonlama & OI Matrisi yükleniyor..." />}>
                       <FundingOIMatrix
                         symbol={activeSymbol}
                         fundingSnapshots={fundingSnapshots}
@@ -2234,7 +2280,7 @@ export default function App() {
                   />
                   <div className="grid gap-4 lg:grid-cols-12">
                     <div className="min-w-0 lg:col-span-8">
-                      <Suspense fallback={<LazyPanelFallback label="Özsermaye eğrisi yükleniyor..." />}>
+                      <Suspense fallback={<LazyPanelFallback variant="market" label="Özsermaye eğrisi yükleniyor..." />}>
                         <LiveEquityChart
                           snapshots={snapshots}
                           livePoint={liveEquityPoint}
@@ -2255,7 +2301,7 @@ export default function App() {
                     {liquidationBanner}
                   </div>
                   <div className="min-w-0 xl:col-span-5">
-                    <Suspense fallback={<LazyPanelFallback label="Likidasyon radarı yükleniyor..." />}>
+                    <Suspense fallback={<LazyPanelFallback variant="market" label="Likidasyon radarı yükleniyor..." />}>
                       <LiquidationRadarVisualizer
                         items={liquidations}
                         binanceConnected={binanceConnected}
@@ -2373,7 +2419,7 @@ export default function App() {
                 { label: "Aktif Poz", value: String(openPositions.length) },
               ]}
             />
-            <Suspense fallback={<LazyPanelFallback label="2.5D Yeraltı Kahvehanesi yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback variant="traders" label="2.5D Yeraltı Kahvehanesi yükleniyor..." />}>
               <IsometricKahvehaneCanvas
                 traders={traders}
                 openPositions={kahvehanePositions}
@@ -2393,7 +2439,7 @@ export default function App() {
                 }}
               />
             </Suspense>
-            <Suspense fallback={<LazyPanelFallback label="Kahvehane bölge haritası yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback variant="traders" label="Kahvehane bölge haritası yükleniyor..." />}>
               <YeraltiKahvehaneMap
                 traders={traders}
                 openPositions={openPositions}
@@ -2434,7 +2480,7 @@ export default function App() {
               binanceConnected={binanceConnected}
               ttsOn={ttsOn}
             />
-            <Suspense fallback={<LazyPanelFallback label="Yarış pisti & analitik yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback variant="traders" label="Yarış pisti & analitik yükleniyor..." />}>
               <TraderRacetrackGauge
                 traders={traders}
                 openPnlByTrader={openPnlByTrader}
@@ -2474,7 +2520,7 @@ export default function App() {
                 { label: "En İyi Seri", value: `${fitilStats.bestStreak}x` },
               ]}
             />
-            <Suspense fallback={<LazyPanelFallback label="Mahalle Kupası yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback variant="fitil" label="Mahalle Kupası yükleniyor..." heightClass="min-h-[160px]" />}>
               <MahalleKupasi
                 activeSession={cupSession}
                 initialInviteCode={initialInviteCupCode}
@@ -2483,7 +2529,7 @@ export default function App() {
                 onNotify={addToast}
               />
             </Suspense>
-            <Suspense fallback={<LazyPanelFallback label="Fitil Avı arenası yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback variant="fitil" label="Fitil Avı arenası yükleniyor..." />}>
               <FitilAvi
                 ticks={ticks}
                 binanceConnected={binanceConnected}
@@ -2621,7 +2667,7 @@ export default function App() {
             {/* DRAWER 2: Patron Kariyeri, Haftalık Lig & Borç Dayanımı */}
             {vaultDrawer === "career" && (
               <div className="space-y-4">
-                <Suspense fallback={<LazyPanelFallback label="Patron kariyeri & lig yükleniyor..." />}>
+                <Suspense fallback={<LazyPanelFallback variant="debts" label="Patron kariyeri & lig yükleniyor..." />}>
                   <PatronCareerPanel
                     career={patronCareer}
                     nickname={playerSeat.nickname}
@@ -2660,7 +2706,7 @@ export default function App() {
             {/* DRAWER 3: Sayfalı İntikam Defteri (20 Satır/Sayfa) + Ekonomik Simülasyon */}
             {vaultDrawer === "ledger" && (
               <div className="space-y-4">
-                <Suspense fallback={<LazyPanelFallback label="İntikam Defteri yükleniyor..." />}>
+                <Suspense fallback={<LazyPanelFallback variant="debts" label="İntikam Defteri yükleniyor..." />}>
                   <DebtLedger
                     entries={closedLedger}
                     onExportJson={handleExportLedgerJson}
@@ -2668,7 +2714,7 @@ export default function App() {
                   />
                 </Suspense>
 
-                <Suspense fallback={<LazyPanelFallback label="Ekonomik simülasyon yükleniyor..." />}>
+                <Suspense fallback={<LazyPanelFallback variant="debts" label="Ekonomik simülasyon yükleniyor..." />}>
                   <EconomicSimulationSuite
                     traders={traders}
                     debts={debtRows}
@@ -2696,7 +2742,7 @@ export default function App() {
                 { label: "Canlı Lik.", value: String(liquidations.length), tone: "danger" },
               ]}
             />
-            <Suspense fallback={<LazyPanelFallback label="Mum Tekrarı laboratuvarı yükleniyor..." />}>
+            <Suspense fallback={<LazyPanelFallback variant="replay" label="Mum Tekrarı laboratuvarı yükleniyor..." />}>
               <CandleReplay
                 events={events}
                 fundingSnapshots={fundingSnapshots}
@@ -2708,8 +2754,7 @@ export default function App() {
             {liquidationBanner}
           </>
         )}
-          </m.div>
-        </AnimatePresence>
+        </RoomTransitionStage>
       </main>
 
       {/* FAZ C2 + D2 + TODO-015: Floating Real-Time AI Voice Waveform, Lip-Sync & 1-Click Dossier HUD */}
@@ -2749,6 +2794,7 @@ export default function App() {
         openPositionCount={openPositions.length}
         overdueDebtCount={overdueCount}
         whalePanicActive={whalePanicActive}
+        transitionDirection={navDirection}
       />
 
       {/* Mobile Bottom-Sheet DebtLedger Drawer (Hayri) */}
@@ -2762,7 +2808,7 @@ export default function App() {
         onClose={() => setLedgerSheetOpen(false)}
       >
         {ledgerSheetOpen && (
-          <Suspense fallback={<LazyPanelFallback label="İntikam Defteri yükleniyor..." />}>
+          <Suspense fallback={<LazyPanelFallback variant="debts" label="İntikam Defteri yükleniyor..." />}>
             <DebtLedger
               embedded
               entries={closedLedger}
