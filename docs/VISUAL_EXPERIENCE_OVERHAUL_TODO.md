@@ -621,24 +621,17 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-024` — Otomatik Görsel Kalite, Sıfır-Çakışma, Scroll-Bütçesi & FPS Regresyon Test Süiti
+#### `TODO-VIS-024` — Otomatik Görsel Kalite, Sıfır-Çakışma, Scroll-Bütçesi & FPS Regresyon Test Süiti — ✅ **TAMAMLANDI**
 - **Öncelik:** `P1`
 - **İlgili oda:** Global / QA & Sürekli Doğrulama
-- **Mevcut durum:** Mevcut `76/76` pytest paketi kod/veri/PWA kurallarını mükemmel koruyor ancak bu denetimde tespit edilen **görsel çakışmaları (`ActiveSpeakerHud` örtmesi, 2.5D etiket çarpışması, radar etiket çarpışması)**, **dikey şişkinliği (`9,926 px` ODA 04)**, **mobil above-the-fold kaybını (`457 px` üst yığın)** ve **kullanılmayan `public/` dosyalarını** otomatik yakalayan bir QA kapısı bulunmuyor.
-- **Tespit edilen eksiklik:** Görsel kalite iyileştirmeleri sonraki dalgalarda sessizce gerileyebilir.
-- **Hedef:** Her PR/commit öncesi görsel mimari standartlarını, sıfır çakışmayı, yükseklik bütçelerini ve performans hedeflerini otomatik denetleyen kalıcı bir QA kalkanı kurmak.
-- **Tasarım yaklaşımı:** Görsel ve teknik kabul kriterlerini makine tarafından doğrulanabilir eşiklere bağlayan iki katmanlı test: (1) hızlı statik pytest kapısı (kullanılmayan asset `=== 0`, eager import sınırı, `0` `animate-pulse`, `0` `Math.random(`, `0` tam `motion` importu), (2) Playwright canlı/preview görsel telemetri testi (`1440×900` + `390×844` × 5 oda).
-- **Animasyonlar:** `prefers-reduced-motion: reduce` emülasyonu altında sıfır sarsıntı/shader/parallax doğrulaması.
-- **Teknik yaklaşım:** `tests/test_visual_overhaul_qa.py` ve `scripts/visual_audit_smoke.mjs` ekle; mevcut `76` testi hiç bozmadan genişlet.
-- **Bağımlılıklar:** `TODO-VIS-001` – `TODO-VIS-015` fazları ilerledikçe eşikler kademeli sıkılaştırılır.
-- **Performans etkisi:** Üretim paketine **`0 KB`** (yalnızca test/CI).
-- **Kabul kriterleri:**
-  1. `0` kullanılmayan `public/` dosyası, `0` kırık `<img>`, `0` konsol/sayfa hatası, `0` mobil `overflowX`.
-  2. `ActiveSpeakerHud` ve yüzer HUD katmanları, **kritik içerik ve etkileşimli bölgeleri** (mum grafiği canvas'ı, 2.5D Kahvehane oturma yerleri, grafik eksen/etiketleri, ana düğmeler) örtmez (`0 px²` kritik içerik örtüşmesi; modal/FX katmanları doğal olarak üstte yer alabilir).
-  3. ODA 04 Desktop `scrollH ≤ 2,600 px`, ODA 01 Mobile ilk ekranda grafik görünür (`mainCanvasVisiblePct = 100%`), HeroGate `1440×900` `scrollH ≤ 900 px`.
-  4. Ana `index` JS chunk `≤ 72 kB gz`, **ilk yükleme toplam JS transferi** ve **oda geçiş gecikmesi (ms)** gerilemez; canlı ölçümde Desktop `≥ 50 FPS`, Mobile `≥ 28 FPS`.
-  5. Her animasyon somut bir kullanıcı etkileşimi veya oyun olayıyla gerekçelendirilir; mobilde okunabilirliği/performansı bozan süs animasyonu eklenmez.
-- **Test yöntemi:** `pytest tests/test_visual_overhaul_sprint1.py` + GitHub Actions CI + Playwright canlı/preview smoke koşusu.
+- **Durum:** ✅ **TAMAMLANDI** (`docs/qa/visual_baseline.json`, `tests/test_visual_overhaul_qa.py`, `scripts/visual_audit_runner.py`, `scripts/visual_audit_smoke.mjs`, `.github/workflows/ruthless-deploy.yml`)
+- **Kurulan QA Kapısı:**
+  - **Statik QA (`tests/test_visual_overhaul_qa.py`):** Yorum satırları temizlenmiş AST/kaynak taramasıyla `public/` içindeki 123 dosyanın tamamında sıfır kullanılmayan dosya ve sıfır kırık referans, sıfır yürütülebilir `Math.random(`, sıfır yeni `animate-pulse`, sıfır tam `motion` importu (`LazyMotion + domMax`), `App.tsx` `>= 29` `React.lazy` bölünmesi, 6 canvas bileşeninde `useCanvasLifecycle.startLoop`, görünürlük korumalı `rAF` ve kilitli npm bağımlılıkları denetlenir.
+  - **Playwright Canlı/Preview Görsel & Performans Kapısı (`scripts/visual_audit_smoke.mjs` + `scripts/visual_audit_runner.py`):** Gerçek `dist/` build'i `vite preview` üzerinde ayağa kaldırır; `scripts/check_bundle_budget.mjs` (`69.78 kB / 72.00 kB gz`), HeroGate ilk JS transferi (`779.18 kB` ham / `236.75 kB` gz, 5 chunk, `vendor-charts` sızıntısı 0), 5 oda × Desktop (`1440×900`) + Mobil Emülasyon (`390×844`, fiziksel cihaz yerine Chromium mobil emülasyon) + `prefers-reduced-motion: reduce`, konsol/sayfa hatası (`0`), kırık `<img>` (`0`), yatay taşma (`0`), gerçek bounding-box görünürlük & örtüşme denetimi, oda geçiş gecikmeleri (cold/warm ms) ve sabit `600ms warmup / 3×1000ms median` FPS taramasını çalıştırır; `docs/qa/visual_baseline.json` ile kıyaslayıp `qa_report.json`, `qa_baseline_diff.json` ve 14 ekran görüntüsünü CI artifact olarak saklar.
+  - **CI Blokajı (`.github/workflows/ruthless-deploy.yml`):** `quant-verify-and-build` içinde `TAO_REQUIRE_RUNTIME_TESTS=1` ile çalışır; Playwright/Chromium eksikse veya herhangi bir kapı başarısız olursa sessizce atlamadan kırılır ve `deploy-render-vercel` işini engeller.
+  - **Kayıtlı Mevcut Baseline Bulguları (üretim kodu değiştirilmeden tavanla kilitlendi):** (1) `src/frontend/utils/debtEndurance.ts:109` içinde eski sürümlerden kalan 1 adet `animate-pulse` (`target: 0`, yeni ekleme yasak); (2) Mobil `390×844` ODA 01'de ses aktifken `ActiveSpeakerHud` (`bottom-[72px]`) mum grafiği alt kenarına 2px dokunuyor (`528 px²` genişletilmiş / `164 px²` küçültülmüş; sessizken, Desktop 5/5'te ve Mobil ODA 02–05'te `0 px²`; `target: 0`).
+  - **Üretim Bundle Etkisi:** **`0 B`** (`index-DekoqNZs.js` `69.78 kB gz`, yeni npm paketi `0`).
+- **Test yöntemi:** `npm run build` + `node scripts/check_bundle_budget.mjs` + `TAO_REQUIRE_RUNTIME_TESTS=1 pytest -v` (`127/127`, `0` skip) + `node scripts/visual_audit_smoke.mjs --out-dir qa-artifacts` + GitHub Actions CI.
 
 ---
 

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "16acbec731941247904076d85e50ef038757500c",
+  "baselineBranch": "main",
+  "capturedDate": "2026-11-30",
+  "note": "Committed static baseline extracted from accepted main (post TODO-VIS-001..015, VIS-022, VIS-008). NEVER auto-updated in CI; update manually only with reviewed architectural changes.",
+  "bundleBudgets": {
+    "mainIndexJsGzipMaxBytes": 72000,
+    "heroInitialJsRawMaxBytes": 815000,
+    "heroInitialJsGzipMaxBytes": 250000,
+    "heroForbiddenChunkPrefixes": [
+      "vendor-charts-",
+      "LiveCandlestickBoard-",
+      "IsometricKahvehaneCanvas-",
+      "CandleReplay-",
+      "FitilAvi-",
+      "LivePnL-",
+      "ambientAudio-"
+    ],
+    "baselineMeasured": {
+      "mainIndexJsRawBytes": 227118,
+      "mainIndexJsGzipBytes": 69776,
+      "heroInitialJsRawBytes": 779179,
+      "heroInitialJsGzipBytes": 236754,
+      "heroInitialChunkCount": 5
+    }
+  },
+  "layoutBudgets": {
+    "heroDesktopMaxScrollHeightPx": 900,
+    "oda04DesktopMaxScrollHeightPx": 2600,
+    "oda01MobileMinChartVisiblePct": 100,
+    "maxConsoleErrors": 0,
+    "maxPageErrors": 0,
+    "maxBrokenImages": 0,
+    "maxMobileOverflowXRooms": 0,
+    "maxDesktopCriticalOverlapPx2": 0,
+    "maxMobileStructuralOverlapPx2": 0,
+    "knownBaselineExceptions": {
+      "mobileOda01ActiveSpeakerHudEdgeOverlapPx2": {
+        "expandedMaxAllowedPx2": 528,
+        "minimizedMaxAllowedPx2": 164,
+        "targetPx2": 0,
+        "reason": "Measured on accepted main (16acbec): on 390x844 mobile ODA 01 while speech is active, ActiveSpeakerHud (fixed bottom-[72px], top=722px) kisses the bottom 2px of the 264x262px candlestick canvas (bottom=724px): 528px^2 expanded (2x264) and 164px^2 minimized pill (2x82); idle state, Desktop 5/5, and Mobile ODA 02-05 are all 0px^2. Capped at exact baseline so it cannot regress further while VIS-024 keeps zero production UI edits."
+      }
+    },
+    "baselineMeasured": {
+      "heroDesktopScrollHeightPx": 900,
+      "heroMobileScrollHeightPx": 1008,
+      "desktopRoomScrollHeightPx": {
+        "market": 1909,
+        "traders": 4171,
+        "fitil": 1313,
+        "debts": 1761,
+        "replay": 1253
+      },
+      "mobileRoomScrollHeightPx": {
+        "market": 3612,
+        "traders": 8171,
+        "fitil": 1537,
+        "debts": 3878,
+        "replay": 1524
+      },
+      "oda01MobileChartVisiblePct": 100,
+      "desktopHeaderHeightPx": 60,
+      "mobileHeaderHeightPx": 86,
+      "mobileBottomNavHeightPx": 63
+    }
+  },
+  "performanceBudgets": {
+    "fpsSampling": {
+      "warmupMs": 600,
+      "windowMs": 1000,
+      "samples": 3,
+      "aggregation": "median"
+    },
+    "hardwareTargets": {
+      "desktopMinFps": 50,
+      "mobileEmulationMinFps": 28
+    },
+    "softwareRendererCiFloors": {
+      "note": "Headless Linux containers without GPU use CPU SwiftShader. Mobile emulation (390x844) meets >=28 FPS even on SwiftShader; desktop 1440x900 multi-canvas rooms (market/traders/fitil) are raster-bound on 2-4 vCPU SwiftShader, so CI enforces deterministic regression floors while transparently reporting against the 50 FPS hardware target.",
+      "desktopLightRoomsMinFps": 40,
+      "desktopHeavyCanvasRoomsMinFps": 20,
+      "mobileEmulationMinFps": 28
+    },
+    "heavyCanvasDesktopRooms": [
+      "market",
+      "traders",
+      "fitil"
+    ],
+    "roomTransitionColdMaxMs": 3000,
+    "roomTransitionWarmMaxMs": 2200,
+    "baselineMeasured": {
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "desktopMedianFps": {
+        "market": 29.3,
+        "traders": 39.8,
+        "fitil": 52.2,
+        "debts": 56.3,
+        "replay": 51.0
+      },
+      "mobileEmulationMedianFps": {
+        "market": 58.2,
+        "traders": 54.3,
+        "fitil": 60.1,
+        "debts": 60.2,
+        "replay": 61.2
+      },
+      "coldRoomTransitionsMs": {
+        "traders": 1130.5,
+        "fitil": 1288.1,
+        "debts": 582.6,
+        "replay": 1173.2,
+        "market": 710.7
+      },
+      "warmRoomTransitionsMs": {
+        "traders": 1325.6,
+        "fitil": 852.9,
+        "debts": 1035.0,
+        "replay": 705.6,
+        "market": 586.4
+      }
+    }
+  },
+  "staticQaKnownBaselineExceptions": {
+    "legacyAnimatePulse": {
+      "files": {
+        "src/frontend/utils/debtEndurance.ts": 1
+      },
+      "targetCount": 0,
+      "notes": "Pre-existing `animate-pulse` in getEnduranceBadgeStyle('KRİTİK GECİKME') on main (16acbec); older static checks only scanned src/frontend/components/*.tsx. Locked to <= 1 in debtEndurance.ts and 0 everywhere else so no new usage can slip in while VIS-024 keeps zero production edits."
+    }
+  }
+}

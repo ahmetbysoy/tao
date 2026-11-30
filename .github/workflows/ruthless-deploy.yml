@@ -66,6 +66,19 @@ jobs:
       - name: Enforce Main Entry JS Gzip Budget (<= 72.00 kB)
         run: node scripts/check_bundle_budget.mjs
 
+      - name: Run Automated Visual, Layout, Overlap & Performance QA Gate (5 Rooms × Desktop/Mobile/Reduced-Motion)
+        env:
+          TAO_REQUIRE_RUNTIME_TESTS: "1"
+        run: node scripts/visual_audit_smoke.mjs --out-dir qa-artifacts
+
+      - name: Upload Visual QA Telemetry & Screenshots Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tefeci-visual-qa-artifacts
+          path: qa-artifacts/
+          if-no-files-found: warn
+
       - name: Verify Live Supabase Health
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
