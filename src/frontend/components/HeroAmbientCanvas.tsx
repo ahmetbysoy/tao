@@ -54,13 +54,10 @@ export const HeroAmbientCanvas: React.FC<HeroAmbientCanvasProps> = ({
 
     const pool = new AmbientParticlePool(34);
     let seededQuality: string | null = null;
-    let rafId = 0;
     let lastMs = 0;
     const startMs = performance.now();
 
-    const frame = (ts: number) => {
-      rafId = window.requestAnimationFrame(frame);
-
+    return lifecycle.startLoop((ts: number) => {
       if (lifecycle.isPaused()) {
         lifecycle.resetFpsWindow(ts);
         return;
@@ -117,12 +114,7 @@ export const HeroAmbientCanvas: React.FC<HeroAmbientCanvasProps> = ({
       }
 
       pool.stepAndRender(ctx, width, height, cinematicDirector.getParticleCap());
-    };
-
-    rafId = window.requestAnimationFrame(frame);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
+    });
   }, [lifecycle, rain]);
 
   return (

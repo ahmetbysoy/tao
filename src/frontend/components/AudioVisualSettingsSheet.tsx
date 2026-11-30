@@ -174,13 +174,15 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
     }
   }, [activeRoom]);
 
-  // TODO-016: Lightweight live FPS meter running ONLY while the Studio Drawer is open
+  // TODO-016 + TODO-VIS-022: Lightweight live FPS meter running ONLY while Studio is open & tab visible
   useEffect(() => {
     if (!open) return;
     let rafId = 0;
     let frames = 0;
     let lastTs = performance.now();
     const tick = (now: number) => {
+      rafId = 0;
+      if (document.hidden) return;
       frames += 1;
       if (now - lastTs >= 650) {
         const fps = Math.round((frames * 1000) / (now - lastTs));
@@ -190,11 +192,27 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       }
       rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const sync = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        frames = 0;
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [open]);
 
-  // TODO-VIS-015: Live 5-bar mini acoustic level readout ONLY while Studio is open & ambient active
+  // TODO-VIS-015 + TODO-VIS-022: Live 5-bar acoustic level readout ONLY while Studio is open, ambient active & tab visible
   useEffect(() => {
     if (!open || !ambientOn || ambientHidden) {
       setAcousticBars([0.1, 0.1, 0.1, 0.1, 0.1]);
@@ -203,15 +221,31 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
     let rafId = 0;
     let lastSample = 0;
     const sample = (now: number) => {
+      rafId = 0;
+      if (document.hidden) return;
       if (now - lastSample >= 55) {
         lastSample = now;
         setAcousticBars(ambientAudio.getAcousticLevels(Date.now()));
       }
       rafId = requestAnimationFrame(sample);
     };
-    setAcousticBars(ambientAudio.getAcousticLevels(Date.now()));
-    rafId = requestAnimationFrame(sample);
-    return () => cancelAnimationFrame(rafId);
+    const sync = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        setAcousticBars(ambientAudio.getAcousticLevels(Date.now()));
+        rafId = requestAnimationFrame(sample);
+      }
+    };
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [open, ambientOn, ambientHidden, ambientRoom, ambientDucked, ambientVol]);
 
   // Wave 4 (#4): Live Tier-1 Edge TTS Provider Status Probe when drawer opens

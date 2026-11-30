@@ -23,6 +23,7 @@ const TAB_SCENES: Record<
   {
     desktop: string;
     mobile: string;
+    avif?: boolean;
     baseBg: string;
     veil: string;
     opacityHigh: string;
@@ -50,6 +51,7 @@ const TAB_SCENES: Record<
   traders: {
     desktop: "/scenes/hero-kahvehane-bg.webp",
     mobile: "/scenes/hero-kahvehane-bg-mobile.webp",
+    avif: true,
     baseBg: "bg-[#0c0704]",
     veil: "from-[#180d05]/36 via-[#0d0805]/58 to-[#070504]/82",
     opacityHigh: "opacity-[0.58]",
@@ -76,6 +78,7 @@ const TAB_SCENES: Record<
   debts: {
     desktop: "/scenes/senet-desk-texture.webp",
     mobile: "/scenes/senet-desk-texture-mobile.webp",
+    avif: true,
     baseBg: "bg-[#0b0606]",
     veil: "from-[#180a08]/38 via-[#0e0707]/60 to-[#080505]/84",
     opacityHigh: "opacity-[0.56]",
@@ -89,6 +92,7 @@ const TAB_SCENES: Record<
   replay: {
     desktop: "/scenes/replay-archive-bg.webp",
     mobile: "/scenes/replay-archive-bg-mobile.webp",
+    avif: true,
     baseBg: "bg-[#040811]",
     veil: "from-[#05101c]/38 via-[#050a14]/60 to-[#04070d]/84",
     opacityHigh: "opacity-[0.56]",
@@ -154,12 +158,10 @@ const RoomAmbientCanvas: React.FC<{
       replay: createDeterministicParticles(TAB_SCENES.replay.particleCount, 505),
     };
 
-    let rafId = 0;
     let lastDrawMs = 0;
     const TARGET_INTERVAL_MS = 42; // ~24 FPS ultra-light ambient budget
 
-    const renderFrame = (nowMs: number) => {
-      rafId = window.requestAnimationFrame(renderFrame);
+    return lifecycle.startLoop((nowMs: number) => {
       if (lifecycle.isPaused()) return;
       if (nowMs - lastDrawMs < Math.max(TARGET_INTERVAL_MS, lifecycle.getFrameIntervalMs(24))) {
         return;
@@ -263,10 +265,7 @@ const RoomAmbientCanvas: React.FC<{
           ctx.fill();
         }
       }
-    };
-
-    rafId = window.requestAnimationFrame(renderFrame);
-    return () => window.cancelAnimationFrame(rafId);
+    });
   }, [lifecycle]);
 
   return (
@@ -322,7 +321,20 @@ const AtmosphereBackdropInner: React.FC<AtmosphereBackdropProps> = ({
     >
       {quality !== "low" && (
         <picture>
-          <source media="(max-width: 767px)" srcSet={scene.mobile} />
+          {scene.avif && (
+            <>
+              <source
+                media="(max-width: 767px)"
+                srcSet={scene.mobile.replace(".webp", ".avif")}
+                type="image/avif"
+              />
+              <source
+                srcSet={scene.desktop.replace(".webp", ".avif")}
+                type="image/avif"
+              />
+            </>
+          )}
+          <source media="(max-width: 767px)" srcSet={scene.mobile} type="image/webp" />
           <img
             src={scene.desktop}
             alt=""

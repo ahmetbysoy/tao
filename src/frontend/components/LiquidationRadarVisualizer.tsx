@@ -56,12 +56,10 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let rafId = 0;
     let lastMs = 0;
     const startMs = performance.now();
 
-    const draw = (nowPerf: number) => {
-      rafId = window.requestAnimationFrame(draw);
+    return lifecycle.startLoop((nowPerf: number) => {
       if (lifecycle.isPaused()) {
         lifecycle.resetFpsWindow(nowPerf);
         return;
@@ -198,12 +196,7 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
       ctx.fillText("● SHORT PATLADI", w - 8, 26);
 
       ctx.restore();
-    };
-
-    rafId = window.requestAnimationFrame(draw);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
+    });
   }, [lifecycle]);
 
   return (

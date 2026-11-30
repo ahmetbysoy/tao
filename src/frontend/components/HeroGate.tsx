@@ -160,7 +160,17 @@ export const HeroGate: React.FC<HeroGateProps> = ({
           transform: `translate3d(${(parallax.x * 0.65).toFixed(1)}px, ${(parallax.y * 0.65).toFixed(1)}px, 0) scale(1.05)`,
         }}
       >
-        <source media="(max-width: 767px)" srcSet="/scenes/hero-kahvehane-bg-mobile.webp" />
+        <source
+          media="(max-width: 767px)"
+          srcSet="/scenes/hero-kahvehane-bg-mobile.avif"
+          type="image/avif"
+        />
+        <source srcSet="/scenes/hero-kahvehane-bg.avif" type="image/avif" />
+        <source
+          media="(max-width: 767px)"
+          srcSet="/scenes/hero-kahvehane-bg-mobile.webp"
+          type="image/webp"
+        />
         <img
           src="/scenes/hero-kahvehane-bg.webp"
           alt=""

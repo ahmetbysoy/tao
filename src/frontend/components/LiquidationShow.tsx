@@ -46,11 +46,35 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
     const start = currentValRef.current;
     const target = cumulativeUsdt;
     if (start === target) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || (typeof document !== "undefined" && document.hidden)) {
+      currentValRef.current = target;
+      setDisplayTotal(target);
+      return;
+    }
+
     const startTime = performance.now();
     const duration = 420;
     let rafId = 0;
 
+    const snapFinal = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      currentValRef.current = target;
+      setDisplayTotal(target);
+    };
+
     const step = (now: number) => {
+      rafId = 0;
+      if (typeof document !== "undefined" && document.hidden) {
+        snapFinal();
+        return;
+      }
       const progress = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       const val = start + (target - start) * eased;
@@ -60,8 +84,15 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
         rafId = requestAnimationFrame(step);
       }
     };
+    const onVis = () => {
+      if (document.hidden) snapFinal();
+    };
+    document.addEventListener("visibilitychange", onVis);
     rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      cancelAnimationFrame(rafId);
+    };
   }, [cumulativeUsdt]);
 
   return (

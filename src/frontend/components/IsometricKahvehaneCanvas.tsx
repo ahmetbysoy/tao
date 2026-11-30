@@ -370,12 +370,10 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     let seededForSize = false;
     const seenFxIds = new Set<number>();
 
-    let rafId = 0;
     let tick = 0;
     let lastFrameMs = 0;
 
-    const render = (tsMs: number) => {
-      rafId = window.requestAnimationFrame(render);
+    return lifecycle.startLoop((tsMs: number) => {
       if (lifecycle.isPaused()) {
         lifecycle.resetFpsWindow(tsMs);
         return;
@@ -1360,12 +1358,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       }
 
       ctx.restore();
-    };
-
-    rafId = window.requestAnimationFrame(render);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
+    });
   }, [lifecycle]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {

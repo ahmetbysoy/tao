@@ -56,6 +56,8 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
     reportFrame,
     syncBackingStore,
   } = lifecycle;
+  const startLoopRef = useRef(lifecycle.startLoop);
+  startLoopRef.current = lifecycle.startLoop;
 
   const stateRef = useRef({
     active,
@@ -99,14 +101,12 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
       particlePoolRef.current = new AmbientParticlePool(44);
     }
     const particlePool = particlePoolRef.current;
-    let rafId = 0;
     let tick = 0;
     let lastFrameMs = 0;
     let lastSparkEmitTick = -10;
     let lastLockBurstMs = 0;
 
-    const render = (tsMs: number) => {
-      rafId = window.requestAnimationFrame(render);
+    return startLoopRef.current((tsMs: number) => {
       if (isPaused()) {
         resetFpsWindow(tsMs);
         return;
@@ -454,12 +454,7 @@ export const FitilFuseCanvas: React.FC<FitilFuseCanvasProps> = ({
       ctx.restore();
 
       ctx.restore();
-    };
-
-    rafId = window.requestAnimationFrame(render);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
+    });
   }, [
     isPaused,
     resetFpsWindow,

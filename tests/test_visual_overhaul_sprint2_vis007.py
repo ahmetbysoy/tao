@@ -427,12 +427,19 @@ root.render(<ProbeHarness />);
                 "Off-screen canvas must not draw frames"
             )
 
-            # Unmount cleanup must call cancelAnimationFrame exactly once
+            # TODO-VIS-022: document.hidden + off-screen IO each actively cancel pending rAF (1 + 1 = 2);
+            # unmounting while already paused off-screen leaves cancelCalls cleanly at 2 (0 spurious restarts).
             page.evaluate("window.__TEST_API__.unmountCanvas()")
             page.wait_for_timeout(100)
             m_unmount = page.evaluate("window.__TEST_API__.getMetrics()")
-            assert m_unmount["cancelCalls"] == 1, (
-                f"Unmount should cancel rAF exactly once, got {m_unmount['cancelCalls']}"
+            assert m_hid_b["cancelCalls"] == 1, (
+                f"document.hidden pause should cancel active rAF once, got {m_hid_b['cancelCalls']}"
+            )
+            assert m_off_b["cancelCalls"] == 2, (
+                f"off-screen IO pause should cancel resumed rAF once more, got {m_off_b['cancelCalls']}"
+            )
+            assert m_unmount["cancelCalls"] == 2, (
+                f"Unmount while already paused off-screen should keep cancelCalls at 2, got {m_unmount['cancelCalls']}"
             )
             assert errors == [], f"Runtime page errors in lifecycle test: {errors}"
             ctx.close()

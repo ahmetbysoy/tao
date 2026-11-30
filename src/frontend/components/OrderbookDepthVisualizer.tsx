@@ -282,11 +282,9 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let rafId = 0;
     let lastMs = 0;
 
-    const draw = (nowPerf: number) => {
-      rafId = window.requestAnimationFrame(draw);
+    return lifecycle.startLoop((nowPerf: number) => {
       if (lifecycle.isPaused()) {
         lifecycle.resetFpsWindow(nowPerf);
         return;
@@ -467,12 +465,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
       }
 
       ctx.restore();
-    };
-
-    rafId = window.requestAnimationFrame(draw);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
+    });
   }, [lifecycle]);
 
   const obiPct = Math.round(meta.obi * 100);

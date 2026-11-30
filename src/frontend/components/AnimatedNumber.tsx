@@ -40,7 +40,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
 
     setDeltaSign(diff > 0 ? "up" : "down");
 
-    if (prefersReducedMotion()) {
+    if (prefersReducedMotion() || (typeof document !== "undefined" && document.hidden)) {
       displayRef.current = value;
       setDisplay(value);
       const clearTone = window.setTimeout(() => setDeltaSign(null), 300);
@@ -51,7 +51,21 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
     const startMs = performance.now();
     let rafId = 0;
 
+    const snapFinal = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      displayRef.current = value;
+      setDisplay(value);
+    };
+
     const step = (now: number) => {
+      rafId = 0;
+      if (typeof document !== "undefined" && document.hidden) {
+        snapFinal();
+        return;
+      }
       const p = Math.min(1, (now - startMs) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
       const cur = startVal + diff * eased;
@@ -64,10 +78,15 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
       }
     };
 
+    const onVis = () => {
+      if (document.hidden) snapFinal();
+    };
+    document.addEventListener("visibilitychange", onVis);
     rafId = window.requestAnimationFrame(step);
     const clearTone = window.setTimeout(() => setDeltaSign(null), 550);
 
     return () => {
+      document.removeEventListener("visibilitychange", onVis);
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(clearTone);
     };

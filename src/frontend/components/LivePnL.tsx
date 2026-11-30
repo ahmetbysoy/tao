@@ -46,16 +46,33 @@ const HoldToForceCloseButton: React.FC<{ onConfirm: () => void }> = ({ onConfirm
     setProgress(0);
   };
 
-  useEffect(() => stopHold, []);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) stopHold();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("blur", stopHold);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("blur", stopHold);
+      stopHold();
+    };
+  }, []);
 
   const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    if (typeof document !== "undefined" && document.hidden) return;
     firedRef.current = false;
     startRef.current = performance.now();
     setHolding(true);
     hapticShort();
 
     const tick = (now: number) => {
+      rafRef.current = 0;
+      if (typeof document !== "undefined" && document.hidden) {
+        stopHold();
+        return;
+      }
       const pct = Math.min(100, ((now - startRef.current) / HOLD_DURATION_MS) * 100);
       setProgress(pct);
       if (pct >= 100) {

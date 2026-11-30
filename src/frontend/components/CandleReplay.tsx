@@ -915,13 +915,18 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
       data-testid="candle-replay-desk"
       className="relative overflow-hidden rounded-xl border border-zinc-800/90 bg-[#080b11] p-2.5 shadow-xl sm:p-4"
     >
-      {/* FAZ B5: Vintage Archive Header Backdrop */}
+      {/* FAZ B5 + TODO-VIS-022: Vintage Archive Header Backdrop (AVIF + WebP fallback) */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-24 overflow-hidden opacity-25 sm:h-28">
-        <img
-          src="/scenes/replay-archive-bg.webp"
-          alt=""
-          className="h-full w-full object-cover"
-        />
+        <picture>
+          <source media="(max-width: 767px)" srcSet="/scenes/replay-archive-bg-mobile.avif" type="image/avif" />
+          <source srcSet="/scenes/replay-archive-bg.avif" type="image/avif" />
+          <source media="(max-width: 767px)" srcSet="/scenes/replay-archive-bg-mobile.webp" type="image/webp" />
+          <img
+            src="/scenes/replay-archive-bg.webp"
+            alt=""
+            className="h-full w-full object-cover"
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-b from-black/40 to-[#080b11]" />
       </div>
 

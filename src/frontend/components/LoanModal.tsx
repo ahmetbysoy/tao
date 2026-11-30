@@ -272,11 +272,14 @@ export const LoanModal: React.FC<LoanModalProps> = ({
               : "border-amber-500/45"
           }`}
         >
-          <img
-            src="/scenes/senet-desk-texture-mobile.webp"
-            alt=""
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
-          />
+          <picture>
+            <source srcSet="/scenes/senet-desk-texture-mobile.avif" type="image/avif" />
+            <img
+              src="/scenes/senet-desk-texture-mobile.webp"
+              alt=""
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+            />
+          </picture>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/85 via-black/78 to-amber-950/65" />
 
           <div className="relative z-10 flex items-center justify-between gap-3">

@@ -86,6 +86,7 @@ class VoiceOrchestratorEngine {
   private analyser: AnalyserNode | null = null;
   private activeSource: AudioBufferSourceNode | null = null;
   private ampRafId = 0;
+  private ampVisCleanup: (() => void) | null = null;
   private fallbackTimerId: number | null = null;
 
   private bufferCache = new Map<string, AudioBuffer>(); // Insertion-order LRU
@@ -202,11 +203,19 @@ class VoiceOrchestratorEngine {
     }
   }
 
-  stopCurrent(): void {
+  private stopAnalyserLoop(): void {
     if (this.ampRafId) {
       window.cancelAnimationFrame(this.ampRafId);
       this.ampRafId = 0;
     }
+    if (this.ampVisCleanup) {
+      this.ampVisCleanup();
+      this.ampVisCleanup = null;
+    }
+  }
+
+  stopCurrent(): void {
+    this.stopAnalyserLoop();
     if (this.fallbackTimerId !== null) {
       window.clearInterval(this.fallbackTimerId);
       this.fallbackTimerId = null;
@@ -329,11 +338,14 @@ class VoiceOrchestratorEngine {
     const maxBin = Math.min(freqData.length - 1, Math.ceil(3400 / binHz));
     const vowels = new Set(["a", "e", "ı", "i", "o", "ö", "u", "ü", "A", "E", "I", "İ", "O", "Ö", "U", "Ü"]);
 
+    this.stopAnalyserLoop();
     const tick = () => {
+      this.ampRafId = 0;
       if (!this.isPlaying) {
         voiceBus.pushAmplitude(0, "closed");
         return;
       }
+      if (typeof document !== "undefined" && document.hidden) return;
       analyser.getByteTimeDomainData(timeData);
       analyser.getByteFrequencyData(freqData);
 
@@ -371,7 +383,23 @@ class VoiceOrchestratorEngine {
       voiceBus.pushAmplitude(norm, explicitMouth);
       this.ampRafId = window.requestAnimationFrame(tick);
     };
-    this.ampRafId = window.requestAnimationFrame(tick);
+    const onVis = () => {
+      if (document.hidden) {
+        if (this.ampRafId) {
+          window.cancelAnimationFrame(this.ampRafId);
+          this.ampRafId = 0;
+        }
+      } else if (this.isPlaying && !this.ampRafId) {
+        this.ampRafId = window.requestAnimationFrame(tick);
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVis);
+      this.ampVisCleanup = () => document.removeEventListener("visibilitychange", onVis);
+    }
+    if (typeof document === "undefined" || !document.hidden) {
+      this.ampRafId = window.requestAnimationFrame(tick);
+    }
   }
 
   private async decodeBase64Buffer(base64: string): Promise<AudioBuffer | null> {
@@ -427,10 +455,7 @@ class VoiceOrchestratorEngine {
         this.resolveActivePlay = resolve;
 
         src.onended = () => {
-          if (this.ampRafId) {
-            window.cancelAnimationFrame(this.ampRafId);
-            this.ampRafId = 0;
-          }
+          this.stopAnalyserLoop();
           this.activeSource = null;
           this.isPlaying = false;
           this.activePriority = null;

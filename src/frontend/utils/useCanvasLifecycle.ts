@@ -32,6 +32,7 @@ export interface CanvasLifecycleState {
   };
   reportFrame: (nowPerf: number, targetFps?: number) => void;
   resetFpsWindow: (nowPerf: number) => void;
+  startLoop: (onFrame: (ts: number) => void) => () => void;
 }
 
 /**
@@ -75,6 +76,7 @@ export function useCanvasLifecycle(
   const fpsWindowStartRef = useRef<number>(
     typeof performance !== "undefined" ? performance.now() : 0
   );
+  const pauseListenersRef = useRef<Set<() => void>>(new Set());
 
   useEffect(() => {
     const current = cinematicDirector.getQuality();
@@ -91,6 +93,7 @@ export function useCanvasLifecycle(
   useEffect(() => {
     const onVis = () => {
       isDocumentHiddenRef.current = document.hidden;
+      pauseListenersRef.current.forEach((fn) => fn());
     };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
@@ -128,7 +131,10 @@ export function useCanvasLifecycle(
         ? new IntersectionObserver(
             (entries) => {
               const entry = entries[0];
-              if (entry) isVisibleRef.current = entry.isIntersecting;
+              if (entry) {
+                isVisibleRef.current = entry.isIntersecting;
+                pauseListenersRef.current.forEach((fn) => fn());
+              }
             },
             { threshold }
           )
@@ -191,6 +197,50 @@ export function useCanvasLifecycle(
       }
     };
 
+    const startLoop = (onFrame: (ts: number) => void): (() => void) => {
+      let rafId = 0;
+      let disposed = false;
+
+      const stop = () => {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      };
+
+      const tick = (ts: number) => {
+        rafId = 0;
+        if (disposed || isPaused()) {
+          resetFpsWindow(ts);
+          return;
+        }
+        onFrame(ts);
+        if (!disposed && !isPaused()) {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+
+      const sync = () => {
+        if (disposed) return;
+        if (isPaused()) {
+          stop();
+          if (typeof performance !== "undefined") resetFpsWindow(performance.now());
+        } else if (!rafId) {
+          if (typeof performance !== "undefined") resetFpsWindow(performance.now());
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+
+      pauseListenersRef.current.add(sync);
+      sync();
+
+      return () => {
+        disposed = true;
+        pauseListenersRef.current.delete(sync);
+        stop();
+      };
+    };
+
     return {
       isPaused,
       getDpr,
@@ -198,6 +248,7 @@ export function useCanvasLifecycle(
       syncBackingStore,
       reportFrame,
       resetFpsWindow,
+      startLoop,
     };
   }, []);
 

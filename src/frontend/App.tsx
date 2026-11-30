@@ -9,14 +9,13 @@ import { AtmosphereBackdrop } from "./components/AtmosphereBackdrop";
 import { RoomHeaderBanner } from "./components/RoomHeaderBanner";
 import { RoomTransitionStage } from "./components/RoomTransitionStage";
 import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
-import { WhaleCinematicBanner } from "./components/WhaleCinematicBanner";
 import { LiveQuotesTicker } from "./components/LiveQuotesTicker";
 import { SimulationDisclaimerBanner } from "./components/SimulationDisclaimerBanner";
 import type { KahvehaneFxEvent } from "./components/IsometricKahvehaneCanvas";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
 import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
 import { KpiBar } from "./components/KpiBar";
-import { DarkPatternAlerts, UrgentDebt } from "./components/DarkPatternAlerts";
+import type { UrgentDebt } from "./components/DarkPatternAlerts";
 import { LivePnL, OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
 import type { LedgerEntry } from "./components/DebtLedger";
@@ -132,6 +131,12 @@ const PatronCareerPanel = React.lazy(() =>
 );
 const WeeklyLeagueBoard = React.lazy(() =>
   import("./components/WeeklyLeagueBoard").then((mod) => ({ default: mod.WeeklyLeagueBoard }))
+);
+const DarkPatternAlerts = React.lazy(() =>
+  import("./components/DarkPatternAlerts").then((mod) => ({ default: mod.DarkPatternAlerts }))
+);
+const WhaleCinematicBanner = React.lazy(() =>
+  import("./components/WhaleCinematicBanner").then((mod) => ({ default: mod.WhaleCinematicBanner }))
 );
 const WantedLedgerCards = React.lazy(() =>
   import("./components/WantedLedgerCards").then((mod) => ({ default: mod.WantedLedgerCards }))
@@ -1556,7 +1561,8 @@ export default function App() {
   }
 
   const darkPatternDesk = (
-    <DarkPatternAlerts
+    <Suspense fallback={null}>
+      <DarkPatternAlerts
       debts={urgentDebts}
       whalePanicActive={whalePanicActive}
       whaleBannerText={whaleBannerText}
@@ -1604,6 +1610,7 @@ export default function App() {
         );
       }}
     />
+    </Suspense>
   );
 
   const liquidationBanner = (
@@ -1888,12 +1895,16 @@ export default function App() {
       <SimulationDisclaimerBanner />
 
       <main className="mx-auto max-w-[1440px] space-y-5 px-3 pt-4 sm:px-6 sm:pt-5">
-        {/* FAZ B1: Non-Blocking Real $1M+ Whale Cinematic HUD Banner */}
-        <WhaleCinematicBanner
-          active={whalePanicActive}
-          bannerText={whaleBannerText ?? ""}
-          onDismiss={() => setWhalePanicActive(false)}
-        />
+        {/* FAZ B1: Non-Blocking Real $1M+ Whale Cinematic HUD Banner (Lazy-mounted on panic) */}
+        {whalePanicActive && (
+          <Suspense fallback={null}>
+            <WhaleCinematicBanner
+              active={whalePanicActive}
+              bannerText={whaleBannerText ?? ""}
+              onDismiss={() => setWhalePanicActive(false)}
+            />
+          </Suspense>
+        )}
 
         {/* Global Whale Panic shortcut banner whenever real $1M+ Whale Panic strikes outside Tefeci Masası & ODA 03 Fitil Arena */}
         {whalePanicActive && activeTab !== "debts" && activeTab !== "fitil" && darkPatternDesk}
