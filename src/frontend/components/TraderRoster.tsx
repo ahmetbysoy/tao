@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { m } from "framer-motion";
 import {
   BadgePlus,
   Banknote,
@@ -13,6 +14,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import { TAO_EASE_OUT, tactileTapSubtle } from "../utils/motion";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { TraderVoiceId } from "../utils/tts";
 import {
@@ -191,7 +193,11 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
   const readyToCollect = swipeX >= SWIPE_COLLECT_THRESHOLD_PX;
 
   return (
-    <div className="relative overflow-hidden rounded-xl">
+    <m.div
+      whileHover={swiping ? undefined : { y: -2 }}
+      transition={{ duration: 0.14, ease: TAO_EASE_OUT }}
+      className="relative overflow-hidden rounded-xl"
+    >
       {canCollect && (
         <div
           aria-hidden="true"
@@ -387,55 +393,59 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-zinc-900 pt-2.5 sm:grid-cols-4 xl:grid-cols-2">
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               onOpenLoanFor(t.id);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-500/20 active:scale-95"
+            className="tao-btn-primary min-h-[44px] gap-1 rounded-lg px-2 text-[11px] font-bold"
             title="Bu trader'a yeni borç ver"
           >
-            <BadgePlus className="h-3.5 w-3.5" /> Borç
-          </button>
-          <button
+            <BadgePlus className="h-3.5 w-3.5 text-amber-300" /> Borç
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticMedium();
               onSendEnforcerTo(t.id, t.nickname);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-fuchsia-500/35 bg-fuchsia-500/10 px-2 text-[11px] font-bold text-fuchsia-300 transition hover:bg-fuchsia-500/20 active:scale-95"
+            className="tao-btn-danger min-h-[44px] gap-1 rounded-lg px-2 text-[11px] font-bold"
             title="Çırağı gönder (Korku modu)"
           >
-            <ShieldAlert className="h-3.5 w-3.5" /> Çırak
-          </button>
-          <button
+            <ShieldAlert className="h-3.5 w-3.5 text-rose-200" /> Çırak
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               onTriggerTradeFor(t.id, t.nickname);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-red-500/35 bg-red-500/10 px-2 text-[11px] font-bold text-red-300 transition hover:bg-red-500/20 active:scale-95"
+            className="tao-btn-danger min-h-[44px] gap-1 rounded-lg px-2 text-[11px] font-bold"
             title="Canlı emir defteri dengesiyle pozisyon açtır"
           >
-            <Zap className="h-3.5 w-3.5" /> Kışkırt
-          </button>
-          <button
+            <Zap className="h-3.5 w-3.5 text-red-300" /> Kışkırt
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             disabled={!canCollect}
             onClick={() => {
               if (!activeDebtObj || !canCollect) return;
               hapticMedium();
               onCollectFromTrader(t, activeDebtObj);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 text-[11px] font-bold text-emerald-300 transition hover:bg-emerald-500/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            className="tao-btn-ghost min-h-[44px] gap-1 rounded-lg border-emerald-500/40 bg-emerald-500/12 px-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/22"
             title="Kasadan tahsilat yap"
           >
-            <Banknote className="h-3.5 w-3.5" /> Tahsil
-          </button>
+            <Banknote className="h-3.5 w-3.5 text-emerald-300" /> Tahsil
+          </m.button>
         </div>
       </div>
-    </div>
+    </m.div>
   );
 };
 

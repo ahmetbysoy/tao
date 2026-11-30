@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import {
   AlertTriangle,
   Banknote,
@@ -10,6 +11,12 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { EventRow } from "../utils/supabase";
+import {
+  listItemEnter,
+  listItemTransition,
+  MAX_STAGGER_ITEMS,
+  TAO_SPRING_SNAPPY,
+} from "../utils/motion";
 import { CharacterAvatar } from "./CharacterAvatar";
 
 interface NotificationFeedProps {
@@ -19,14 +26,14 @@ interface NotificationFeedProps {
 type FeedFilter = "ALL" | "TRADES" | "COLLECTIONS" | "LIQUIDATION";
 
 function detectCharacterId(msg: string, type: string): string | null {
-  const m = msg.toLowerCase();
-  if (m.includes("selo")) return "selo";
-  if (m.includes("mehmet")) return "mehmet";
-  if (m.includes("nuri")) return "nuri";
-  if (m.includes("kemal")) return "kemal";
-  if (m.includes("sevil")) return "sevil";
+  const txt = msg.toLowerCase();
+  if (txt.includes("selo")) return "selo";
+  if (txt.includes("mehmet")) return "mehmet";
+  if (txt.includes("nuri")) return "nuri";
+  if (txt.includes("kemal")) return "kemal";
+  if (txt.includes("sevil")) return "sevil";
   if (
-    m.includes("tefeci") ||
+    txt.includes("tefeci") ||
     type === "DOUBLE_INTEREST" ||
     type === "COLLECT_DEBT" ||
     type === "ISSUE_DEBT" ||
@@ -127,19 +134,32 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
               ["COLLECTIONS", "Tahsilat"],
               ["LIQUIDATION", "Liq"],
             ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              onClick={() => setFilter(id)}
-              className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-bold transition ${
-                filter === id
-                  ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([id, label]) => {
+            const active = filter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(id)}
+                className={`relative cursor-pointer rounded border px-2 py-0.5 text-[10px] font-bold transition ${
+                  active
+                    ? "border-amber-500/60 text-amber-200"
+                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {active && (
+                  <m.span
+                    layoutId="notif-filter-pill"
+                    transition={TAO_SPRING_SNAPPY}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded bg-amber-500/18"
+                  />
+                )}
+                <span className="relative z-10">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -150,48 +170,55 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
             Bu filtrede henüz olay yok.
           </div>
         ) : (
-          filtered.slice(0, 40).map((ev) => {
-            const st = eventStyle(ev.type);
-            const Icon = st.icon;
-            const charId = detectCharacterId(ev.message, ev.type);
-            const timeStr = ev.created_at
-              ? new Date(ev.created_at).toLocaleTimeString("tr-TR", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                })
-              : "";
-            return (
-              <div
-                key={ev.id}
-                className="flex items-start gap-2.5 rounded-lg border border-zinc-900 bg-black/50 px-2.5 py-2 text-xs transition hover:border-zinc-800"
-              >
-                {charId && (
-                  <CharacterAvatar
-                    traderId={charId}
-                    alt={charId}
-                    expression={ev.type === "LIQUIDATION" ? "liquidated" : "idle"}
-                    sizeClass="h-7 w-7"
-                    roundedClass="rounded-md"
-                  />
-                )}
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-black ${st.badge}`}
-                    >
-                      <Icon className="h-2.5 w-2.5" />
-                      {st.label}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-                      {timeStr}
-                    </span>
+          <AnimatePresence initial={false}>
+            {filtered.slice(0, 40).map((ev, idx) => {
+              const st = eventStyle(ev.type);
+              const Icon = st.icon;
+              const charId = detectCharacterId(ev.message, ev.type);
+              const timeStr = ev.created_at
+                ? new Date(ev.created_at).toLocaleTimeString("tr-TR", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })
+                : "";
+              const animateRow = idx < MAX_STAGGER_ITEMS;
+              return (
+                <m.div
+                  key={ev.id}
+                  initial={animateRow ? listItemEnter.initial : false}
+                  animate={listItemEnter.animate}
+                  exit={listItemEnter.exit}
+                  transition={listItemTransition(idx)}
+                  className="flex items-start gap-2.5 rounded-lg border border-zinc-900 bg-black/50 px-2.5 py-2 text-xs transition-colors hover:border-zinc-800"
+                >
+                  {charId && (
+                    <CharacterAvatar
+                      traderId={charId}
+                      alt={charId}
+                      expression={ev.type === "LIQUIDATION" ? "liquidated" : "idle"}
+                      sizeClass="h-7 w-7"
+                      roundedClass="rounded-md"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] font-black ${st.badge}`}
+                      >
+                        <Icon className="h-2.5 w-2.5" />
+                        {st.label}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+                        {timeStr}
+                      </span>
+                    </div>
+                    <p className="leading-snug text-zinc-200">{ev.message}</p>
                   </div>
-                  <p className="leading-snug text-zinc-200">{ev.message}</p>
-                </div>
-              </div>
-            );
-          })
+                </m.div>
+              );
+            })}
+          </AnimatePresence>
         )}
       </div>
     </div>

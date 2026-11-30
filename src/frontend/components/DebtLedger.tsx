@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { m } from "framer-motion";
 import {
   BookOpen,
   ChevronLeft,
@@ -10,6 +11,7 @@ import {
   Skull,
 } from "lucide-react";
 import { getTraderAvatarSrc } from "../utils/avatars";
+import { panelReveal, tactileTapSubtle } from "../utils/motion";
 
 export interface LedgerEntry {
   positionId: string;
@@ -136,22 +138,24 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => onExportJson(filtered)}
-            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-200 transition hover:bg-zinc-800 active:scale-95"
+            className="tao-btn-ghost min-h-[38px] gap-1.5 rounded-xl px-3 text-xs font-bold"
           >
             <Download className="h-3.5 w-3.5" />
             JSON
-          </button>
-          <button
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => onExportMarkdown(filtered)}
-            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-rose-700/80 bg-rose-950/60 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-900/60 active:scale-95"
+            className="tao-btn-danger min-h-[38px] gap-1.5 rounded-xl px-3 text-xs font-bold"
           >
             <FileText className="h-3.5 w-3.5" />
             Rapor (MD)
-          </button>
+          </m.button>
         </div>
       </div>
 
@@ -252,7 +256,13 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
                 <th className="py-2">Neden Battı / Çıktı?</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-900/90">
+            <m.tbody
+              key={`${safePage}-${outcomeFilter}-${traderFilter}-${symbolFilter}`}
+              initial={panelReveal.initial}
+              animate={panelReveal.animate}
+              transition={panelReveal.transition}
+              className="divide-y divide-zinc-900/90"
+            >
               {pageRows.map((row) => {
                 const isLiq = row.reasonExit.toUpperCase().includes("LİKİD");
                 return (
@@ -319,7 +329,7 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
                   </tr>
                 );
               })}
-            </tbody>
+            </m.tbody>
           </table>
         )}
       </div>
@@ -335,27 +345,29 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
             / {filtered.length}
           </span>
           <div className="flex items-center gap-1.5">
-            <button
+            <m.button
               type="button"
+              {...tactileTapSubtle}
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-bold text-zinc-300 transition hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-35"
+              className="tao-btn-ghost min-h-[34px] gap-1 rounded-lg px-2.5 font-bold"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               Önceki
-            </button>
+            </m.button>
             <span className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-2.5 py-1 font-bold text-rose-200 tabular-nums">
               {safePage} / {totalPages}
             </span>
-            <button
+            <m.button
               type="button"
+              {...tactileTapSubtle}
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 font-bold text-zinc-300 transition hover:bg-zinc-900 disabled:cursor-not-allowed disabled:opacity-35"
+              className="tao-btn-ghost min-h-[34px] gap-1 rounded-lg px-2.5 font-bold"
             >
               Sonraki
               <ChevronRight className="h-3.5 w-3.5" />
-            </button>
+            </m.button>
           </div>
         </div>
       )}

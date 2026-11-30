@@ -1,9 +1,17 @@
 import React, { useMemo } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import { Banknote, FileText, Flame, ShieldAlert, Skull, UserX } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { computeDebtEndurance } from "../utils/debtEndurance";
 import { isTraderInFearVisualState } from "../utils/avatars";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import {
+  barScaleTransition,
+  cardEnter,
+  cardEnterTransition,
+  MAX_STAGGER_ITEMS,
+  tactileTapSubtle,
+} from "../utils/motion";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { TraderVoiceId } from "../utils/tts";
@@ -115,15 +123,21 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {posters.map(({ debt, trader, endurance, isOverdue, isFear }) => {
+        <AnimatePresence initial={false}>
+        {posters.map(({ debt, trader, endurance, isOverdue, isFear }, idx) => {
           const nickname = trader?.nickname ?? debt.trader_id.toUpperCase();
           const canCollect = Boolean(trader && trader.balance >= 20 && endurance.owedUsdt > 1);
           const interestPct = Math.round(Number(debt.interest_rate ?? 0.08) * 100);
+          const pressureScale = Math.max(0.08, Math.min(1, endurance.pressurePct / 100));
 
           return (
-            <article
+            <m.article
               key={debt.id}
-              className={`relative overflow-hidden rounded-xl border-2 bg-gradient-to-b from-[#1a0d0f] via-zinc-950 to-black p-3 shadow-xl transition ${
+              initial={idx < MAX_STAGGER_ITEMS ? cardEnter.initial : false}
+              animate={cardEnter.animate}
+              exit={cardEnter.exit}
+              transition={cardEnterTransition(idx)}
+              className={`relative overflow-hidden rounded-xl border-2 bg-gradient-to-b from-[#1a0d0f] via-zinc-950 to-black p-3 shadow-xl transition-colors ${
                 isOverdue
                   ? "border-red-500/80 shadow-[0_0_25px_rgba(239,68,68,0.22)]"
                   : isFear
@@ -236,59 +250,66 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
+                  <m.div
+                    initial={false}
+                    animate={{ scaleX: pressureScale }}
+                    transition={barScaleTransition}
+                    style={{ originX: 0 }}
+                    className={`h-full w-full rounded-full ${
                       isOverdue || endurance.pressurePct >= 75
                         ? "bg-gradient-to-r from-red-600 to-rose-400"
                         : endurance.pressurePct >= 45
                         ? "bg-gradient-to-r from-amber-500 to-yellow-400"
                         : "bg-gradient-to-r from-emerald-500 to-teal-400"
                     }`}
-                    style={{ width: `${Math.max(8, Math.min(100, endurance.pressurePct))}%` }}
                   />
                 </div>
               </div>
 
               <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-                <button
+                <m.button
                   type="button"
+                  {...tactileTapSubtle}
                   onClick={() => {
                     hapticMedium();
                     onDoubleInterest(debt.id, debt.trader_id, nickname);
                   }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-500/50 bg-amber-500/15 px-1.5 text-[10px] font-black text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+                  className="tao-btn-primary min-h-[40px] gap-1 rounded-lg px-1.5 text-[10px] font-black"
                 >
-                  <Flame className="h-3 w-3 text-amber-400" />
+                  <Flame className="h-3 w-3 text-amber-300" />
                   2x Faiz
-                </button>
-                <button
+                </m.button>
+                <m.button
                   type="button"
+                  {...tactileTapSubtle}
                   onClick={() => {
                     hapticMedium();
                     onSendEnforcer(debt.id, debt.trader_id, nickname);
                   }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-fuchsia-500/50 bg-fuchsia-600/20 px-1.5 text-[10px] font-black text-fuchsia-200 transition hover:bg-fuchsia-600/35 active:scale-95"
+                  className="tao-btn-danger min-h-[40px] gap-1 rounded-lg px-1.5 text-[10px] font-black"
                 >
-                  <UserX className="h-3 w-3 text-fuchsia-300" />
+                  <UserX className="h-3 w-3 text-rose-200" />
                   Çırak
-                </button>
-                <button
+                </m.button>
+                <m.button
                   type="button"
+                  {...tactileTapSubtle}
                   disabled={!canCollect}
                   onClick={() => {
                     if (!trader) return;
                     hapticShort();
                     onCollectDebt(trader, debt);
                   }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-600/20 px-1.5 text-[10px] font-black text-emerald-200 transition hover:bg-emerald-600/35 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="tao-btn-ghost min-h-[40px] gap-1 rounded-lg border-emerald-500/50 bg-emerald-600/20 px-1.5 text-[10px] font-black text-emerald-200 hover:bg-emerald-600/35"
                 >
                   <Banknote className="h-3 w-3 text-emerald-300" />
                   Tahsil
-                </button>
+                </m.button>
               </div>
-            </article>
+            </m.article>
           );
         })}
+        </AnimatePresence>
       </div>
     </section>
   );

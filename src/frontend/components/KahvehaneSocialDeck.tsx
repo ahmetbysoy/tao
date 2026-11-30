@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import {
   Crown,
   Flame,
@@ -12,6 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { fireConfetti } from "../utils/confetti";
+import {
+  listItemEnter,
+  listItemTransition,
+  MAX_STAGGER_ITEMS,
+  tactileTap,
+  tactileTapSubtle,
+} from "../utils/motion";
 import { getOrCreateClientId } from "../utils/mahalleKupasi";
 import { getPlayerAvatarSrc, PlayerAvatarId } from "../utils/playerSeat";
 import { getIsoWeekKey, subscribeWeeklyLeague, WeeklyLeagueRow } from "../utils/weeklyLeague";
@@ -302,18 +310,19 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
             </div>
           )}
 
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               playClick();
               onJumpToLeague();
             }}
-            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-3 font-mono text-[10px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+            className="tao-btn-ghost min-h-[36px] gap-1.5 rounded-xl border-amber-500/45 bg-amber-500/15 px-3 font-mono text-[10px] font-black text-amber-200 uppercase hover:bg-amber-500/25"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             Haftalık Lige Git
-          </button>
+          </m.button>
         </div>
       </div>
 
@@ -339,15 +348,16 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
           {/* Quick tactical chips */}
           <div className="mt-3 flex flex-wrap gap-1.5">
             {QUICK_TACTIC_CHIPS.map((chip) => (
-              <button
+              <m.button
                 key={chip.label}
                 type="button"
+                {...tactileTapSubtle}
                 disabled={sending}
                 onClick={() => void handleSendChat(chip.text, "tactic")}
-                className="cursor-pointer rounded-lg border border-zinc-800 bg-black/60 px-2 py-1 font-mono text-[10px] font-bold text-zinc-300 transition hover:border-cyan-400/50 hover:text-cyan-200 active:scale-95 disabled:opacity-50"
+                className="tao-btn-ghost rounded-lg px-2 py-1 font-mono text-[10px] font-bold text-zinc-300 hover:border-cyan-400/50 hover:text-cyan-200"
               >
                 + {chip.label}
-              </button>
+              </m.button>
             ))}
           </div>
 
@@ -367,46 +377,53 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                 </p>
               </div>
             ) : (
-              messages.map((m) => {
-                const isMine = m.client_id === myClientId;
-                const isDuel = m.kind === "duel_callout";
-                return (
-                  <div
-                    key={m.id}
-                    className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 ${
-                      isDuel
-                        ? "border-amber-500/40 bg-amber-950/20"
-                        : isMine
-                        ? "border-cyan-500/35 bg-cyan-950/20"
-                        : "border-zinc-800/75 bg-zinc-900/50"
-                    }`}
-                  >
-                    <img
-                      src={getPlayerAvatarSrc(m.avatar_id as PlayerAvatarId)}
-                      alt={m.nickname}
-                      className="h-7 w-7 shrink-0 rounded-lg border border-zinc-700 object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-display text-[11px] font-black text-white">
-                          {m.nickname}
-                        </span>
-                        {m.is_league_leader && (
-                          <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/60 bg-amber-500/20 px-1 py-0.2 font-mono text-[8px] font-black text-amber-200 uppercase">
-                            <Crown className="h-2.5 w-2.5" /> #1
+              <AnimatePresence initial={false}>
+                {messages.map((msg, idx) => {
+                  const isMine = msg.client_id === myClientId;
+                  const isDuel = msg.kind === "duel_callout";
+                  const animateMsg = idx >= Math.max(0, messages.length - MAX_STAGGER_ITEMS);
+                  return (
+                    <m.div
+                      key={msg.id}
+                      initial={animateMsg ? listItemEnter.initial : false}
+                      animate={listItemEnter.animate}
+                      exit={listItemEnter.exit}
+                      transition={listItemTransition(0)}
+                      className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 ${
+                        isDuel
+                          ? "border-amber-500/40 bg-amber-950/20"
+                          : isMine
+                          ? "border-cyan-500/35 bg-cyan-950/20"
+                          : "border-zinc-800/75 bg-zinc-900/50"
+                      }`}
+                    >
+                      <img
+                        src={getPlayerAvatarSrc(msg.avatar_id as PlayerAvatarId)}
+                        alt={msg.nickname}
+                        className="h-7 w-7 shrink-0 rounded-lg border border-zinc-700 object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display text-[11px] font-black text-white">
+                            {msg.nickname}
                           </span>
-                        )}
-                        <span className="font-mono text-[9px] text-zinc-500">
-                          {m.rank_title}
-                        </span>
+                          {msg.is_league_leader && (
+                            <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/60 bg-amber-500/20 px-1 py-0.2 font-mono text-[8px] font-black text-amber-200 uppercase">
+                              <Crown className="h-2.5 w-2.5" /> #1
+                            </span>
+                          )}
+                          <span className="font-mono text-[9px] text-zinc-500">
+                            {msg.rank_title}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 break-words text-[11px] leading-snug text-zinc-200">
+                          {msg.message}
+                        </p>
                       </div>
-                      <p className="mt-0.5 break-words text-[11px] leading-snug text-zinc-200">
-                        {m.message}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })
+                    </m.div>
+                  );
+                })}
+              </AnimatePresence>
             )}
           </div>
 
@@ -427,14 +444,15 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
               aria-label="Kahvehane sohbet mesajı"
               className="min-h-[38px] flex-1 rounded-xl border border-zinc-800 bg-black/75 px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400/60 focus:outline-none"
             />
-            <button
+            <m.button
               type="submit"
+              {...tactileTapSubtle}
               disabled={sending || !draft.trim()}
-              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-3 font-mono text-[11px] font-black text-cyan-100 uppercase transition hover:bg-cyan-500/30 active:scale-95 disabled:opacity-45"
+              className="tao-btn-ghost min-h-[38px] gap-1.5 rounded-xl border-cyan-400/50 bg-cyan-500/20 px-3 font-mono text-[11px] font-black text-cyan-100 uppercase hover:bg-cyan-500/30"
             >
               <Send className="h-3.5 w-3.5" />
               Gönder
-            </button>
+            </m.button>
           </form>
         </div>
 
@@ -522,15 +540,16 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                 ))}
               </div>
 
-              <button
+              <m.button
                 type="button"
+                {...tactileTap}
                 disabled={duelBusy}
                 onClick={() => void handleCreateDuel()}
-                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-500/20 px-3 font-mono text-[10px] font-black text-amber-100 uppercase transition hover:bg-amber-500/30 active:scale-95 disabled:opacity-50"
+                className="tao-btn-primary min-h-[34px] gap-1.5 rounded-xl px-3 font-mono text-[10px] font-black uppercase"
               >
-                <Flame className="h-3.5 w-3.5" />
+                <Flame className="h-3.5 w-3.5 text-amber-300" />
                 Senet Düellosu Aç
-              </button>
+              </m.button>
             </div>
           </div>
 
@@ -547,7 +566,8 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                 </p>
               </div>
             ) : (
-              duels.slice(0, 8).map((d) => {
+              <AnimatePresence initial={false}>
+              {duels.slice(0, 8).map((d, idx) => {
                 const isCreator = d.creator_client_id === myClientId;
                 const mark = livePrices[d.symbol] ?? 0;
                 const remSec =
@@ -558,8 +578,12 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                   d.entry_price && mark > 0 ? ((mark - d.entry_price) / d.entry_price) * 100 : 0;
 
                 return (
-                  <div
+                  <m.div
                     key={d.id}
+                    initial={idx < MAX_STAGGER_ITEMS ? listItemEnter.initial : false}
+                    animate={listItemEnter.animate}
+                    exit={listItemEnter.exit}
+                    transition={listItemTransition(idx)}
                     className={`rounded-xl border p-2.5 ${
                       d.status === "ACTIVE"
                         ? "border-amber-400/60 bg-amber-950/20"
@@ -590,21 +614,25 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                       {d.status === "OPEN" && (
                         <div className="flex items-center gap-1.5">
                           {isCreator ? (
-                            <button
+                            <m.button
                               type="button"
+                              {...tactileTapSubtle}
                               onClick={() => void handleCancelDuel(d.id)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-[9px] font-bold text-zinc-300 hover:border-rose-500/50 hover:text-rose-200"
+                              className="tao-btn-ghost gap-1 rounded-lg px-2 py-1 font-mono text-[9px] font-bold text-zinc-300 hover:border-rose-500/50 hover:text-rose-200"
                             >
                               <X className="h-3 w-3" /> İptal
-                            </button>
+                            </m.button>
                           ) : (
-                            <button
+                            <m.button
                               type="button"
+                              {...tactileTapSubtle}
                               onClick={() => void handleAcceptDuel(d)}
-                              className="cursor-pointer rounded-lg border border-emerald-400/60 bg-emerald-500/20 px-2.5 py-1 font-mono text-[9px] font-black text-emerald-200 uppercase hover:bg-emerald-500/30"
+                              className={`rounded-lg px-2.5 py-1 font-mono text-[9px] font-black uppercase ${
+                                d.creator_side === "LONG" ? "tao-btn-danger" : "tao-btn-primary"
+                              }`}
                             >
                               {d.creator_side === "LONG" ? "SHORT" : "LONG"} Al &amp; Başlat
-                            </button>
+                            </m.button>
                           )}
                         </div>
                       )}
@@ -630,9 +658,10 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                         {d.challenger_side}) · Giriş: ${d.entry_price?.toFixed(2)}
                       </div>
                     )}
-                  </div>
+                  </m.div>
                 );
-              })
+              })}
+              </AnimatePresence>
             )}
           </div>
         </div>

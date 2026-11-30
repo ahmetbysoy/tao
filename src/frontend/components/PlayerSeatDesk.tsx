@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import {
   Flame,
   RotateCcw,
@@ -22,6 +23,13 @@ import {
 } from "../utils/playerSeat";
 import { TraderRow } from "../utils/supabase";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import {
+  listItemEnter,
+  listItemTransition,
+  panelReveal,
+  tactileTap,
+  tactileTapSubtle,
+} from "../utils/motion";
 import { AnimatedNumber } from "./AnimatedNumber";
 
 interface PlayerSeatDeskProps {
@@ -140,17 +148,18 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
               </span>
             </div>
             {totals.totalEquity < 50 && seat.positions.length === 0 && (
-              <button
+              <m.button
                 type="button"
+                {...tactileTapSubtle}
                 onClick={() => {
                   hapticShort();
                   onResetBalance();
                 }}
-                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-[11px] font-black text-amber-200 uppercase"
+                className="tao-btn-primary min-h-[38px] gap-1 rounded-xl px-3 text-[11px] font-black uppercase"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 ${STARTING_SEAT_BALANCE} Yenile
-              </button>
+              </m.button>
             )}
           </div>
         ) : (
@@ -163,17 +172,18 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
               placeholder="Masa lakabın (örn: Kadıköylü)"
               className="min-h-[40px] rounded-xl border border-zinc-700 bg-black/70 px-3 font-mono text-xs text-white placeholder-zinc-500 outline-none focus:border-cyan-400"
             />
-            <button
+            <m.button
               type="button"
+              {...tactileTap}
               onClick={() => {
                 hapticMedium();
                 onSitToggle(nickDraft.trim() || "Misafir Reis");
               }}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/70 bg-cyan-500/20 px-4 font-display text-xs font-black tracking-wider text-cyan-100 uppercase transition hover:bg-cyan-500/30 active:scale-95"
+              className="tao-btn-primary min-h-[40px] gap-1.5 rounded-xl px-4 font-display text-xs font-black tracking-wider uppercase"
             >
               <Flame className="h-4 w-4 text-amber-300" />
               Masaya Otur ($1,000)
-            </button>
+            </m.button>
           </div>
         )}
       </div>
@@ -216,8 +226,16 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
         </div>
       </div>
 
+      <AnimatePresence initial={false}>
       {seat.seated && (
-        <div className="mt-3.5 space-y-3 border-t border-zinc-800/80 pt-3.5">
+        <m.div
+          key="player-seat-console"
+          initial={panelReveal.initial}
+          animate={panelReveal.animate}
+          exit={panelReveal.exit}
+          transition={panelReveal.transition}
+          className="mt-3.5 space-y-3 border-t border-zinc-800/80 pt-3.5"
+        >
           {/* Controls row */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -262,21 +280,21 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
                 </button>
               ))}
               <span className="mx-0.5 text-zinc-700">|</span>
-              {MARGINS.map((m) => (
+              {MARGINS.map((marginVal) => (
                 <button
-                  key={m}
+                  key={marginVal}
                   type="button"
                   onClick={() => {
                     hapticShort();
-                    setMarginUsdt(m);
+                    setMarginUsdt(marginVal);
                   }}
                   className={`min-h-[34px] cursor-pointer rounded-lg border px-2 font-mono text-[10px] font-black transition ${
-                    marginUsdt === m
+                    marginUsdt === marginVal
                       ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
                       : "border-zinc-800 bg-zinc-900 text-zinc-400"
                   }`}
                 >
-                  ${m}
+                  ${marginVal}
                 </button>
               ))}
             </div>
@@ -284,89 +302,98 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
 
           {/* LONG / SHORT Live Execution Buttons */}
           <div className="grid grid-cols-2 gap-2.5">
-            <button
+            <m.button
               type="button"
+              {...tactileTap}
               disabled={!binanceConnected || currentPrice <= 0 || seat.balance < 25}
               onClick={() => {
                 hapticMedium();
                 onOpenTrade({ symbol, side: "LONG", leverage, marginUsdt });
               }}
-              className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-500/70 bg-emerald-500/20 px-4 font-display text-xs font-black tracking-wider text-emerald-200 uppercase transition hover:bg-emerald-500/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className="tao-btn-ghost flex min-h-[48px] gap-2 rounded-xl border-emerald-500/70 bg-emerald-500/20 px-4 font-display text-xs font-black tracking-wider text-emerald-200 uppercase hover:border-emerald-400 hover:bg-emerald-500/30"
             >
               <TrendingUp className="h-4 w-4 text-emerald-400" />
               LONG {leverage}x · {symbol.replace("USDT", "")}
-            </button>
-            <button
+            </m.button>
+            <m.button
               type="button"
+              {...tactileTap}
               disabled={!binanceConnected || currentPrice <= 0 || seat.balance < 25}
               onClick={() => {
                 hapticMedium();
                 onOpenTrade({ symbol, side: "SHORT", leverage, marginUsdt });
               }}
-              className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-500/70 bg-rose-500/20 px-4 font-display text-xs font-black tracking-wider text-rose-200 uppercase transition hover:bg-rose-500/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className="tao-btn-danger flex min-h-[48px] gap-2 rounded-xl px-4 font-display text-xs font-black tracking-wider uppercase"
             >
-              <TrendingDown className="h-4 w-4 text-rose-400" />
+              <TrendingDown className="h-4 w-4 text-rose-300" />
               SHORT {leverage}x · {symbol.replace("USDT", "")}
-            </button>
+            </m.button>
           </div>
 
           {/* Active Player Open Positions */}
           {seat.positions.length > 0 ? (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {seat.positions.map((pos) => {
-                const mark = livePrices[pos.symbol] || pos.entryPrice;
-                const pnl = computePlayerPositionPnl(pos, mark);
-                const roi = (pnl / Math.max(1, pos.marginUsdt)) * 100;
-                const pDec = pos.symbol === "SOLUSDT" ? 3 : 2;
-                return (
-                  <div
-                    key={pos.id}
-                    className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 font-mono text-xs ${
-                      pnl >= 0
-                        ? "border-emerald-500/40 bg-emerald-950/20"
-                        : "border-rose-500/45 bg-rose-950/25"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
-                          pos.side === "LONG"
-                            ? "bg-emerald-500/25 text-emerald-200"
-                            : "bg-rose-500/25 text-rose-200"
-                        }`}
-                      >
-                        {pos.side} {pos.leverage}x · {pos.symbol.replace("USDT", "")}
-                      </span>
-                      <span
-                        className={`text-sm font-black ${
-                          pnl >= 0 ? "text-emerald-300" : "text-rose-300"
-                        }`}
-                      >
-                        {pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} ({roi >= 0 ? "+" : ""}
-                        {roi.toFixed(1)}%)
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-zinc-400">
-                      <span>Giriş: ${pos.entryPrice.toFixed(pDec)}</span>
-                      <span className="inline-flex items-center gap-0.5 text-amber-300">
-                        <Skull className="h-3 w-3" />
-                        Liq: ${pos.liquidationPrice.toFixed(pDec)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticShort();
-                        onClosePosition(pos.id);
-                      }}
-                      className="inline-flex min-h-[34px] w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900/90 text-[10px] font-black text-zinc-100 uppercase hover:border-amber-400 hover:text-amber-200 active:scale-95"
+              <AnimatePresence initial={false}>
+                {seat.positions.map((pos, idx) => {
+                  const mark = livePrices[pos.symbol] || pos.entryPrice;
+                  const pnl = computePlayerPositionPnl(pos, mark);
+                  const roi = (pnl / Math.max(1, pos.marginUsdt)) * 100;
+                  const pDec = pos.symbol === "SOLUSDT" ? 3 : 2;
+                  return (
+                    <m.div
+                      key={pos.id}
+                      initial={listItemEnter.initial}
+                      animate={listItemEnter.animate}
+                      exit={listItemEnter.exit}
+                      transition={listItemTransition(idx)}
+                      className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 font-mono text-xs ${
+                        pnl >= 0
+                          ? "border-emerald-500/40 bg-emerald-950/20"
+                          : "border-rose-500/45 bg-rose-950/25"
+                      }`}
                     >
-                      <X className="h-3.5 w-3.5" />
-                      Canlı Fiyattan Kapat (${mark.toFixed(pDec)})
-                    </button>
-                  </div>
-                );
-              })}
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-black ${
+                            pos.side === "LONG"
+                              ? "bg-emerald-500/25 text-emerald-200"
+                              : "bg-rose-500/25 text-rose-200"
+                          }`}
+                        >
+                          {pos.side} {pos.leverage}x · {pos.symbol.replace("USDT", "")}
+                        </span>
+                        <span
+                          className={`text-sm font-black ${
+                            pnl >= 0 ? "text-emerald-300" : "text-rose-300"
+                          }`}
+                        >
+                          {pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} ({roi >= 0 ? "+" : ""}
+                          {roi.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                        <span>Giriş: ${pos.entryPrice.toFixed(pDec)}</span>
+                        <span className="inline-flex items-center gap-0.5 text-amber-300">
+                          <Skull className="h-3 w-3" />
+                          Liq: ${pos.liquidationPrice.toFixed(pDec)}
+                        </span>
+                      </div>
+                      <m.button
+                        type="button"
+                        {...tactileTapSubtle}
+                        onClick={() => {
+                          hapticShort();
+                          onClosePosition(pos.id);
+                        }}
+                        className="tao-btn-ghost min-h-[34px] w-full gap-1 rounded-lg text-[10px] font-black uppercase hover:border-amber-400 hover:text-amber-200"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Canlı Fiyattan Kapat (${mark.toFixed(pDec)})
+                      </m.button>
+                    </m.div>
+                  );
+                })}
+              </AnimatePresence>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-black/40 px-3 py-2 font-mono text-[11px] text-zinc-400">
@@ -380,8 +407,9 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
               </span>
             </div>
           )}
-        </div>
+        </m.div>
       )}
+      </AnimatePresence>
     </section>
   );
 };

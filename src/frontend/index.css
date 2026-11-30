@@ -655,10 +655,197 @@ body {
   animation-name: taoVtSlideInBackward;
 }
 
+/* TODO-VIS-014: 3-Tier Tactile Game Button System (.tao-btn-primary / .tao-btn-danger / .tao-btn-ghost) */
+@layer components {
+  .tao-btn-primary,
+  .tao-btn-danger,
+  .tao-btn-ghost {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms ease,
+      background-color 160ms ease,
+      color 160ms ease;
+  }
+
+  .tao-btn-primary {
+    border: 1px solid rgba(251, 191, 36, 0.62);
+    background-image: linear-gradient(
+      180deg,
+      rgba(245, 158, 11, 0.28) 0%,
+      rgba(180, 83, 9, 0.24) 100%
+    );
+    color: #fef3c7;
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.3),
+      inset 0 -2px 0 rgba(120, 53, 15, 0.65),
+      0 4px 14px rgba(245, 158, 11, 0.14);
+  }
+
+  .tao-btn-primary::after,
+  .tao-btn-danger::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .tao-btn-primary::after {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(254, 243, 199, 0.26) 50%,
+      transparent 100%
+    );
+  }
+
+  .tao-btn-primary:not(:disabled):hover {
+    border-color: rgba(252, 211, 77, 0.88);
+    background-image: linear-gradient(
+      180deg,
+      rgba(245, 158, 11, 0.38) 0%,
+      rgba(180, 83, 9, 0.32) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(254, 243, 199, 0.42),
+      inset 0 -2px 0 rgba(120, 53, 15, 0.72),
+      0 6px 20px rgba(245, 158, 11, 0.24);
+  }
+
+  .tao-btn-primary:not(:disabled):hover::after,
+  .tao-btn-danger:not(:disabled):hover::after {
+    transform: translate3d(125%, 0, 0) skewX(-20deg);
+  }
+
+  .tao-btn-primary:not(:disabled):active {
+    transform: translateY(1px) scale(0.97);
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.45),
+      0 1px 4px rgba(245, 158, 11, 0.12);
+  }
+
+  .tao-btn-primary:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px rgba(9, 9, 11, 0.95),
+      0 0 0 4px rgba(251, 191, 36, 0.75);
+  }
+
+  .tao-btn-danger {
+    border: 1px solid rgba(244, 63, 94, 0.62);
+    background-image: linear-gradient(
+      180deg,
+      rgba(225, 29, 72, 0.28) 0%,
+      rgba(136, 19, 55, 0.28) 100%
+    );
+    color: #ffe4e6;
+    box-shadow:
+      inset 0 1px 0 rgba(254, 205, 211, 0.24),
+      inset 0 -2px 0 rgba(127, 29, 29, 0.72),
+      0 4px 14px rgba(225, 29, 72, 0.16);
+  }
+
+  .tao-btn-danger::after {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(254, 205, 211, 0.24) 50%,
+      transparent 100%
+    );
+  }
+
+  .tao-btn-danger:not(:disabled):hover {
+    border-color: rgba(251, 113, 133, 0.88);
+    background-image: linear-gradient(
+      180deg,
+      rgba(225, 29, 72, 0.4) 0%,
+      rgba(136, 19, 55, 0.36) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(254, 205, 211, 0.34),
+      inset 0 -2px 0 rgba(127, 29, 29, 0.78),
+      0 6px 20px rgba(225, 29, 72, 0.26);
+  }
+
+  .tao-btn-danger:not(:disabled):active {
+    transform: translateY(1px) scale(0.97);
+    box-shadow:
+      inset 0 2px 4px rgba(0, 0, 0, 0.5),
+      0 1px 4px rgba(225, 29, 72, 0.14);
+  }
+
+  .tao-btn-danger:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px rgba(9, 9, 11, 0.95),
+      0 0 0 4px rgba(251, 113, 133, 0.75);
+  }
+
+  .tao-btn-ghost {
+    border: 1px solid rgba(63, 63, 70, 0.85);
+    background-color: rgba(15, 16, 22, 0.82);
+    color: #e4e4e7;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 2px 8px rgba(0, 0, 0, 0.32);
+  }
+
+  .tao-btn-ghost:not(:disabled):hover {
+    border-color: rgba(113, 113, 122, 0.95);
+    background-color: rgba(28, 30, 40, 0.92);
+    color: #ffffff;
+  }
+
+  .tao-btn-ghost:not(:disabled):active {
+    transform: scale(0.98);
+  }
+
+  .tao-btn-ghost:focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 2px rgba(9, 9, 11, 0.95),
+      0 0 0 4px rgba(161, 161, 170, 0.65);
+  }
+
+  .tao-btn-primary:disabled,
+  .tao-btn-danger:disabled,
+  .tao-btn-ghost:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    box-shadow: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tao-shimmer::after {
     animation: none !important;
     opacity: 0 !important;
+  }
+
+  .tao-btn-primary::after,
+  .tao-btn-danger::after {
+    display: none !important;
+  }
+
+  .tao-btn-primary,
+  .tao-btn-danger,
+  .tao-btn-ghost {
+    transition-duration: 0.01ms !important;
+  }
+
+  .tao-btn-primary:not(:disabled):active,
+  .tao-btn-danger:not(:disabled):active,
+  .tao-btn-ghost:not(:disabled):active {
+    transform: none !important;
   }
 
   ::view-transition-group(*),

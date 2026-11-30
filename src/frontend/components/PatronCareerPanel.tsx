@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { m } from "framer-motion";
 import { Award, CheckCircle2, Circle, Download, ShieldCheck, Sparkles } from "lucide-react";
 import {
   DAILY_MISSIONS,
@@ -7,6 +8,7 @@ import {
   resolvePatronRank,
 } from "../utils/patronCareer";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import { barScaleTransition, tactileTap, tactileTapSubtle } from "../utils/motion";
 import { playCashRegister } from "../utils/sfx";
 import { CharacterAvatar } from "./CharacterAvatar";
 
@@ -26,7 +28,7 @@ interface PatronCareerPanelProps {
 }
 
 /**
- * Wave 4B: Patron Rütbe, Günlük Görevler & Tek Tıkla Mühürlü PNG Karne Paneli.
+ * Wave 4B + TODO-VIS-014: Patron Rütbe, Günlük Görevler & Tek Tıkla Mühürlü PNG Karne Paneli.
  */
 export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
   career,
@@ -45,6 +47,7 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
   const [exporting, setExporting] = useState(false);
   const { current: rank, next, progressPct } = resolvePatronRank(career.xp);
   const doneCount = Object.values(career.completed).filter(Boolean).length;
+  const barScale = Math.max(0.04, Math.min(1, progressPct / 100));
 
   const handleExportKarne = async () => {
     if (exporting) return;
@@ -109,18 +112,19 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
           </div>
         </div>
 
-        <button
+        <m.button
           type="button"
+          {...tactileTap}
           disabled={exporting}
           onClick={handleExportKarne}
-          className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-amber-400/70 bg-gradient-to-r from-amber-500/20 to-orange-600/20 px-3.5 py-2 font-mono text-xs font-black tracking-wide text-amber-200 uppercase shadow transition hover:bg-amber-500/30 active:scale-95 disabled:opacity-60"
+          className="tao-btn-primary min-h-[42px] gap-2 rounded-xl px-3.5 py-2 font-mono text-xs font-black tracking-wide uppercase"
         >
           <Download className="h-4 w-4 text-amber-300" />
           {exporting ? "Mühürleniyor..." : "Mühürlü PNG Karne"}
-        </button>
+        </m.button>
       </div>
 
-      {/* Rank XP Progress Bar */}
+      {/* Rank XP Progress Bar (GPU scaleX) */}
       <div className="mt-3">
         <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-zinc-400">
           <span className="inline-flex items-center gap-1 text-amber-300">
@@ -132,26 +136,30 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
           </span>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-amber-500 via-orange-400 to-emerald-400 transition-all duration-300"
-            style={{ width: `${Math.max(4, progressPct)}%` }}
+          <m.div
+            initial={false}
+            animate={{ scaleX: barScale }}
+            transition={barScaleTransition}
+            style={{ originX: 0 }}
+            className="h-full w-full rounded-full bg-gradient-to-r from-amber-500 via-orange-400 to-emerald-400"
           />
         </div>
       </div>
 
       {/* 6 Daily Missions Grid */}
       <div className="mt-3.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {DAILY_MISSIONS.map((m) => {
-          const done = Boolean(career.completed[m.id]);
-          const prog = Math.min(m.target, career.progress[m.id] ?? 0);
+        {DAILY_MISSIONS.map((mission) => {
+          const done = Boolean(career.completed[mission.id]);
+          const prog = Math.min(mission.target, career.progress[mission.id] ?? 0);
           return (
-            <div
-              key={m.id}
+            <m.div
+              key={mission.id}
+              {...tactileTapSubtle}
               onClick={() => hapticShort()}
-              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+              className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
                 done
                   ? "border-emerald-500/50 bg-emerald-950/30 text-emerald-100"
-                  : "border-zinc-800/90 bg-black/50 text-zinc-300"
+                  : "border-zinc-800/90 bg-black/50 text-zinc-300 hover:border-zinc-700"
               }`}
             >
               <div className="flex min-w-0 items-center gap-2">
@@ -161,7 +169,7 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
                   <Circle className="h-4 w-4 shrink-0 text-zinc-600" />
                 )}
                 <span className={`truncate text-[11px] font-semibold ${done ? "line-through opacity-80" : ""}`}>
-                  {m.title}
+                  {mission.title}
                 </span>
               </div>
               <span
@@ -171,9 +179,9 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
                     : "bg-amber-500/15 text-amber-300"
                 }`}
               >
-                {done ? "TAMAM" : `${prog}/${m.target} · +${m.xpReward}XP`}
+                {done ? "TAMAM" : `${prog}/${mission.target} · +${mission.xpReward}XP`}
               </span>
-            </div>
+            </m.div>
           );
         })}
       </div>

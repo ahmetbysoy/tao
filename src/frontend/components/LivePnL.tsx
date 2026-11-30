@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import { Activity, Crosshair, Flame, WifiOff, XCircle, Zap } from "lucide-react";
 import { hapticLong, hapticShort } from "../utils/haptics";
+import { cardEnter, cardEnterTransition, MAX_STAGGER_ITEMS, tactileTap } from "../utils/motion";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { TraderExpression } from "../utils/avatars";
 
@@ -79,12 +81,12 @@ const HoldToForceCloseButton: React.FC<{ onConfirm: () => void }> = ({ onConfirm
       onPointerCancel={stopHold}
       onContextMenu={(e) => e.preventDefault()}
       title="Zorla kapatmak için basılı tut"
-      className="relative inline-flex min-h-[44px] min-w-[126px] shrink-0 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-red-500/60 bg-zinc-900/95 px-3 text-[11px] font-black text-red-200 uppercase touch-none select-none transition active:scale-[0.98]"
+      className="tao-btn-danger min-h-[44px] min-w-[126px] shrink-0 gap-1.5 rounded-xl px-3 text-[11px] font-black uppercase touch-none"
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-red-600/80 to-rose-500/90"
-        style={{ width: `${progress}%` }}
+        className="pointer-events-none absolute inset-0 origin-left bg-gradient-to-r from-red-600/80 to-rose-500/90"
+        style={{ transform: `scaleX(${progress / 100})` }}
       />
       <span className="relative z-10 inline-flex items-center gap-1.5">
         <XCircle className="h-4 w-4 shrink-0" />
@@ -138,63 +140,69 @@ export const LivePnL: React.FC<LivePnLProps> = ({
               </p>
             </div>
           </div>
-          <button
+          <m.button
             type="button"
+            {...tactileTap}
             onClick={() => {
               hapticShort();
               onTriggerPulse();
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-red-500/60 bg-red-600/20 px-4 text-xs font-black tracking-wider text-red-200 uppercase transition hover:bg-red-600/35 active:scale-95"
+            className="tao-btn-danger min-h-[44px] gap-2 rounded-xl px-4 text-xs font-black tracking-wider uppercase"
           >
-            <Zap className="h-4 w-4 text-red-400" />
+            <Zap className="h-4 w-4 text-red-300" />
             Anında İşlem Kışkırt
-          </button>
+          </m.button>
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
-          {positions.map((pos) => {
-            const livePx = binanceConnected ? livePrices[pos.symbol] : undefined;
-            const current = livePx ?? pos.entryPrice;
-            const rawPnl =
-              pos.side === "LONG"
-                ? (current - pos.entryPrice) * pos.qty
-                : (pos.entryPrice - current) * pos.qty;
-            const roiPct =
-              pos.isolatedMargin > 0 ? (rawPnl / pos.isolatedMargin) * 100 : 0;
-            const isProfit = rawPnl >= 0;
+          <AnimatePresence initial={false}>
+            {positions.map((pos, idx) => {
+              const livePx = binanceConnected ? livePrices[pos.symbol] : undefined;
+              const current = livePx ?? pos.entryPrice;
+              const rawPnl =
+                pos.side === "LONG"
+                  ? (current - pos.entryPrice) * pos.qty
+                  : (pos.entryPrice - current) * pos.qty;
+              const roiPct =
+                pos.isolatedMargin > 0 ? (rawPnl / pos.isolatedMargin) * 100 : 0;
+              const isProfit = rawPnl >= 0;
 
-            const distEntryToLiq = Math.abs(pos.entryPrice - pos.liquidationPrice);
-            const adverseMove =
-              pos.side === "LONG"
-                ? Math.max(0, pos.entryPrice - current)
-                : Math.max(0, current - pos.entryPrice);
-            const liqDangerPct =
-              distEntryToLiq > 0
-                ? Math.min(100, Math.round((adverseMove / distEntryToLiq) * 100))
-                : 0;
-            const distToLiqPct =
-              current > 0
-                ? (Math.abs(current - pos.liquidationPrice) / current) * 100
-                : 0;
-            const decimals = pos.symbol === "SOLUSDT" ? 3 : 2;
-            const expression: TraderExpression =
-              liqDangerPct >= 65
-                ? "fear"
-                : roiPct >= 20
-                ? "profit"
-                : roiPct <= -20
-                ? "tilt"
-                : "idle";
+              const distEntryToLiq = Math.abs(pos.entryPrice - pos.liquidationPrice);
+              const adverseMove =
+                pos.side === "LONG"
+                  ? Math.max(0, pos.entryPrice - current)
+                  : Math.max(0, current - pos.entryPrice);
+              const liqDangerPct =
+                distEntryToLiq > 0
+                  ? Math.min(100, Math.round((adverseMove / distEntryToLiq) * 100))
+                  : 0;
+              const distToLiqPct =
+                current > 0
+                  ? (Math.abs(current - pos.liquidationPrice) / current) * 100
+                  : 0;
+              const decimals = pos.symbol === "SOLUSDT" ? 3 : 2;
+              const expression: TraderExpression =
+                liqDangerPct >= 65
+                  ? "fear"
+                  : roiPct >= 20
+                  ? "profit"
+                  : roiPct <= -20
+                  ? "tilt"
+                  : "idle";
 
-            return (
-              <div
-                key={pos.positionId}
-                className={`relative rounded-xl border p-3.5 transition-all sm:p-4 ${
-                  isProfit
-                    ? "border-emerald-500/55 bg-gradient-to-br from-emerald-950/35 via-zinc-950/95 to-zinc-950"
-                    : "border-red-600/70 bg-gradient-to-br from-red-950/40 via-zinc-950/95 to-zinc-950"
-                }`}
-              >
+              return (
+                <m.div
+                  key={pos.positionId}
+                  initial={idx < MAX_STAGGER_ITEMS ? cardEnter.initial : false}
+                  animate={cardEnter.animate}
+                  exit={cardEnter.exit}
+                  transition={cardEnterTransition(idx)}
+                  className={`relative rounded-xl border p-3.5 transition-colors sm:p-4 ${
+                    isProfit
+                      ? "border-emerald-500/55 bg-gradient-to-br from-emerald-950/35 via-zinc-950/95 to-zinc-950"
+                      : "border-red-600/70 bg-gradient-to-br from-red-950/40 via-zinc-950/95 to-zinc-950"
+                  }`}
+                >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <CharacterAvatar
@@ -325,9 +333,10 @@ export const LivePnL: React.FC<LivePnLProps> = ({
                     </div>
                   </div>
                 </div>
-              </div>
+              </m.div>
             );
           })}
+          </AnimatePresence>
         </div>
       )}
     </section>

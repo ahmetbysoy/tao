@@ -5,18 +5,28 @@ interface AnimatedNumberProps {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  showSign?: boolean;
   className?: string;
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
- * FAZ B4 + FAZ 6: Data-Triggered Tabular Numeric Counter.
- * Smoothly interpolates real numeric transitions and flashes subtle semantic tint ONLY on value change.
+ * FAZ B4 + FAZ 6 + TODO-VIS-014: Data-Triggered Tabular Numeric Counter.
+ * Smoothly interpolates real numeric transitions, snaps cleanly under prefers-reduced-motion,
+ * and flashes subtle semantic tint ONLY on value change.
  */
 export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   value,
   prefix = "",
   suffix = "",
   decimals = 2,
+  showSign = false,
   className = "",
 }) => {
   const [display, setDisplay] = useState<number>(value);
@@ -29,6 +39,14 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
     if (Math.abs(diff) < 1e-6) return;
 
     setDeltaSign(diff > 0 ? "up" : "down");
+
+    if (prefersReducedMotion()) {
+      displayRef.current = value;
+      setDisplay(value);
+      const clearTone = window.setTimeout(() => setDeltaSign(null), 300);
+      return () => window.clearTimeout(clearTone);
+    }
+
     const duration = 360;
     const startMs = performance.now();
     let rafId = 0;
@@ -55,7 +73,9 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
     };
   }, [value]);
 
-  const formatted = display.toLocaleString("en-US", {
+  const absValue = showSign ? Math.abs(display) : display;
+  const signPrefix = showSign ? (display >= 0 ? "+" : "-") : "";
+  const formatted = absValue.toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
@@ -70,6 +90,7 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
           : ""
       } ${className}`}
     >
+      {signPrefix}
       {prefix}
       {formatted}
       {suffix}

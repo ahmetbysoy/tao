@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import {
   CheckCircle2,
   Crown,
@@ -23,6 +24,14 @@ import {
 import { isSupabaseConfigured } from "../utils/supabase";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playCashRegister, playClick } from "../utils/sfx";
+import {
+  barScaleTransition,
+  listItemEnter,
+  listItemTransition,
+  MAX_STAGGER_ITEMS,
+  TAO_SPRING_GENTLE,
+  tactileTap,
+} from "../utils/motion";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 
 interface WeeklyLeagueBoardProps {
@@ -184,13 +193,16 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
               </div>
 
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
+                <m.div
+                  initial={false}
+                  animate={{ scaleX: Math.max(0.04, Math.min(1, c.pct / 100)) }}
+                  transition={barScaleTransition}
+                  style={{ originX: 0 }}
+                  className={`h-full w-full rounded-full ${
                     c.done
                       ? "bg-gradient-to-r from-emerald-500 to-teal-300"
                       : "bg-gradient-to-r from-amber-500 to-yellow-300"
                   }`}
-                  style={{ width: `${Math.max(4, c.pct)}%` }}
                 />
               </div>
             </div>
@@ -224,11 +236,12 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
               </div>
             </div>
 
-            <button
+            <m.button
               type="button"
+              {...tactileTap}
               disabled={syncing || !isSupabaseConfigured()}
               onClick={handleSyncScore}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/65 bg-amber-500/20 px-3.5 font-mono text-xs font-black text-amber-100 uppercase transition hover:bg-amber-500/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+              className="tao-btn-primary min-h-[44px] gap-1.5 rounded-xl px-3.5 font-mono text-xs font-black uppercase"
             >
               {syncing ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -236,7 +249,7 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
                 <UploadCloud className="h-3.5 w-3.5 text-amber-300" />
               )}
               {syncing ? "Yazılıyor..." : "Skorumu Lige Yaz"}
-            </button>
+            </m.button>
           </div>
         </div>
 
@@ -260,14 +273,23 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
               </p>
             </div>
           ) : (
-            rows.slice(0, 10).map((row, idx) => {
+            <AnimatePresence initial={false}>
+            {rows.slice(0, 10).map((row, idx) => {
               const isMe = row.client_id === myClientId;
               const avatarSrc = getPlayerAvatarSrc(row.avatar_id as PlayerAvatarId);
               return (
-                <div
+                <m.div
                   key={row.id}
+                  layout="position"
+                  initial={idx < MAX_STAGGER_ITEMS ? listItemEnter.initial : false}
+                  animate={listItemEnter.animate}
+                  exit={listItemEnter.exit}
+                  transition={{
+                    ...listItemTransition(idx),
+                    layout: TAO_SPRING_GENTLE,
+                  }}
                   onClick={() => hapticShort()}
-                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 transition ${
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
                     isMe
                       ? "border-amber-400/65 bg-amber-950/25 shadow-[0_0_18px_rgba(245,158,11,0.14)]"
                       : "border-zinc-800/85 bg-black/55"
@@ -321,9 +343,10 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
                     </div>
                     <div className="text-[9px] text-zinc-500 uppercase">LİG PUANI</div>
                   </div>
-                </div>
+                </m.div>
               );
-            })
+            })}
+            </AnimatePresence>
           )}
         </div>
       </div>

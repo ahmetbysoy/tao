@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import {
   Award,
   Check,
@@ -16,6 +17,7 @@ import {
 import { formatDurationCompact } from "../utils/debtEndurance";
 import { FitilStats } from "../utils/fitilScoring";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import { panelReveal, TAO_SPRING_SNAPPY, tactileTap, tactileTapSubtle } from "../utils/motion";
 import {
   ActiveCupSession,
   buildCupInviteUrl,
@@ -259,8 +261,9 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
             )}
           </div>
 
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             aria-expanded={false}
             data-testid="mahalle-kupasi-toggle"
             onClick={() => {
@@ -268,14 +271,21 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
               playClick();
               setDrawerOpen(true);
             }}
-            className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2.5 py-1.5 font-mono text-[11px] font-black text-amber-200 transition hover:bg-amber-500/30 active:scale-95 sm:px-3"
+            className="tao-btn-primary min-h-[38px] shrink-0 gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-black sm:px-3"
           >
             <span>{activeSession ? "Kürsüyü Aç" : "Kupa Kur / Katıl"}</span>
             <ChevronDown className="h-3.5 w-3.5" />
-          </button>
+          </m.button>
         </div>
       ) : (
-        <>
+        <AnimatePresence initial={false}>
+        <m.div
+          key="mahalle-kupasi-expanded"
+          initial={panelReveal.initial}
+          animate={panelReveal.animate}
+          exit={panelReveal.exit}
+          transition={panelReveal.transition}
+        >
           {/* Expanded Header with bespoke Ottoman-cyberpunk trophy crest */}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -302,17 +312,19 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
 
             <div className="flex items-center gap-1.5">
               {activeSession && (
-                <button
+                <m.button
                   type="button"
+                  {...tactileTapSubtle}
                   onClick={handleLeave}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs font-bold text-zinc-300 transition hover:bg-zinc-800 active:scale-95"
+                  className="tao-btn-ghost min-h-[40px] gap-1.5 rounded-xl px-3 text-xs font-bold"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Ayrıl
-                </button>
+                </m.button>
               )}
-              <button
+              <m.button
                 type="button"
+                {...tactileTapSubtle}
                 aria-expanded={true}
                 data-testid="mahalle-kupasi-toggle"
                 onClick={() => {
@@ -320,11 +332,11 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
                   playClick();
                   setDrawerOpen(false);
                 }}
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-950/35 px-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-900/45 active:scale-95"
+                className="tao-btn-ghost min-h-[40px] gap-1 rounded-xl border-amber-500/40 bg-amber-950/35 px-2.5 text-xs font-bold text-amber-200 hover:bg-amber-900/45"
               >
                 <span>Daralt</span>
                 <ChevronUp className="h-3.5 w-3.5" />
-              </button>
+              </m.button>
             </div>
           </div>
 
@@ -340,13 +352,21 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
                 setErrorMsg(null);
                 setMode("create");
               }}
-              className={`min-h-[44px] cursor-pointer rounded-lg text-xs font-black tracking-wider uppercase transition ${
+              className={`relative min-h-[44px] cursor-pointer rounded-lg text-xs font-black tracking-wider uppercase transition-colors ${
                 mode === "create"
-                  ? "bg-amber-500/25 text-amber-200 ring-1 ring-amber-500/60"
+                  ? "text-amber-200"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <span className="inline-flex items-center gap-1.5">
+              {mode === "create" && (
+                <m.span
+                  layoutId="mahalle-kupa-mode-pill"
+                  transition={TAO_SPRING_SNAPPY}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-lg bg-amber-500/25 ring-1 ring-amber-500/60"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
                 <PlusCircle className="h-4 w-4" />
                 Yeni Kupa Kur
               </span>
@@ -358,13 +378,21 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
                 setErrorMsg(null);
                 setMode("join");
               }}
-              className={`min-h-[44px] cursor-pointer rounded-lg text-xs font-black tracking-wider uppercase transition ${
+              className={`relative min-h-[44px] cursor-pointer rounded-lg text-xs font-black tracking-wider uppercase transition-colors ${
                 mode === "join"
-                  ? "bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-500/60"
+                  ? "text-cyan-200"
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              <span className="inline-flex items-center gap-1.5">
+              {mode === "join" && (
+                <m.span
+                  layoutId="mahalle-kupa-mode-pill"
+                  transition={TAO_SPRING_SNAPPY}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-lg bg-cyan-500/25 ring-1 ring-cyan-500/60"
+                />
+              )}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
                 <Users className="h-4 w-4" />
                 Kodla Katıl
               </span>
@@ -434,13 +462,14 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
                 </div>
               </div>
 
-              <button
+              <m.button
                 type="submit"
+                {...tactileTap}
                 disabled={busy}
-                className="min-h-[48px] w-full cursor-pointer rounded-xl border border-amber-400/70 bg-gradient-to-r from-amber-600 to-orange-600 px-4 text-sm font-black tracking-wider text-white uppercase shadow-lg transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+                className="tao-btn-primary min-h-[48px] w-full rounded-xl px-4 text-sm font-black tracking-wider uppercase"
               >
                 {busy ? "Kupa Açılıyor..." : "Davet Kodu Oluştur & Başlat"}
-              </button>
+              </m.button>
             </form>
           ) : (
             <form onSubmit={handleJoin} className="space-y-3">
@@ -474,13 +503,14 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
                 </label>
               </div>
 
-              <button
+              <m.button
                 type="submit"
+                {...tactileTap}
                 disabled={busy}
-                className="min-h-[48px] w-full cursor-pointer rounded-xl border border-cyan-400/70 bg-gradient-to-r from-cyan-600 to-blue-600 px-4 text-sm font-black tracking-wider text-white uppercase shadow-lg transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+                className="tao-btn-primary min-h-[48px] w-full rounded-xl px-4 text-sm font-black tracking-wider uppercase"
               >
                 {busy ? "Masaya Giriliyor..." : "Davet Koduyla Kupaya Katıl"}
-              </button>
+              </m.button>
             </form>
           )}
         </div>
@@ -668,7 +698,8 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
           </div>
         </div>
       )}
-        </>
+        </m.div>
+        </AnimatePresence>
       )}
     </section>
   );

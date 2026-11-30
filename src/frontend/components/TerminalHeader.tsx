@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { m } from "framer-motion";
 import {
   Activity,
   BadgePlus,
@@ -13,6 +14,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hapticShort } from "../utils/haptics";
+import { TAO_SPRING_SNAPPY, tactileTapSubtle } from "../utils/motion";
 import { pwaNotifications } from "../utils/pwaNotifications";
 import { ROOM_ORDER, ROOM_THEMES } from "../utils/roomThemes";
 import { NavTab } from "./BottomNav";
@@ -168,10 +170,10 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               aria-pressed={ttsOn}
               aria-label={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
               title={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
-              className={`flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border transition active:scale-95 ${
+              className={`tao-btn-ghost min-h-[44px] min-w-[40px] rounded-xl ${
                 ttsOn
                   ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-500"
+                  : "text-zinc-500"
               }`}
             >
               {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
@@ -184,12 +186,13 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               }}
               aria-label="AI Ses Stüdyosu ve Ayarlar"
               title="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
-              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border border-sky-500/45 bg-sky-500/12 text-sky-200 transition active:scale-95"
+              className="tao-btn-ghost min-h-[44px] min-w-[40px] rounded-xl border-sky-500/45 bg-sky-500/12 text-sky-200"
             >
               <Sliders className="h-4 w-4 text-sky-300" />
             </button>
-            <button
+            <m.button
               type="button"
+              {...tactileTapSubtle}
               onClick={() => {
                 hapticShort();
                 onTriggerPulse();
@@ -197,21 +200,22 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               disabled={triggerBusy}
               aria-label="Kışkırt"
               title="Canlı emir defteri dengesiyle bir trader'ı tahtaya sür"
-              className="flex min-h-[44px] min-w-[40px] cursor-pointer items-center justify-center rounded-xl border border-red-500/50 bg-red-600/20 text-red-200 transition active:scale-95 disabled:opacity-50"
+              className="tao-btn-danger min-h-[44px] min-w-[40px] rounded-xl"
             >
-              <Zap className="h-4 w-4 text-red-400" />
-            </button>
-            <button
+              <Zap className="h-4 w-4 text-red-300" />
+            </m.button>
+            <m.button
               type="button"
+              {...tactileTapSubtle}
               onClick={() => {
                 hapticShort();
                 onOpenLoanModal();
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-2.5 text-xs font-black text-amber-200 transition active:scale-95"
+              className="tao-btn-primary min-h-[44px] gap-1 rounded-xl px-2.5 text-xs font-black"
             >
-              <BadgePlus className="h-4 w-4 text-amber-400" />
+              <BadgePlus className="h-4 w-4 text-amber-300" />
               <span>Borç</span>
-            </button>
+            </m.button>
           </div>
         </div>
 
@@ -258,7 +262,7 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
 
         {/* Desktop Controls Bar: Single-Row Architectural Navigation + Quick Audio + Studio */}
         <div className="hidden lg:flex lg:shrink-0 lg:items-center lg:gap-1.5">
-          {/* Desktop Section Switcher (Room-colored architectural tabs + 1–5 hotkey badges) */}
+          {/* Desktop Section Switcher (Room-colored architectural tabs + sliding layoutId pill + 1–5 hotkey badges) */}
           <div className="flex items-center gap-0.5 rounded-xl border border-zinc-800/90 bg-zinc-950/90 p-0.5">
             {ROOM_ORDER.map((id, idx) => {
               const roomTheme = ROOM_THEMES[id];
@@ -273,14 +277,22 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                     onSelectTab(id);
                   }}
                   aria-current={isActive ? "page" : undefined}
-                  className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition 2xl:px-2.5 2xl:text-xs ${
+                  className={`relative inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition-colors 2xl:px-2.5 2xl:text-xs ${
                     isActive
-                      ? roomTheme.navActiveDesktopClass
-                      : "border border-transparent text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
+                      ? "text-white"
+                      : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
                   }`}
                 >
-                  <span>{roomTheme.shortLabel}</span>
-                  <kbd className="hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 2xl:inline-block">
+                  {isActive && (
+                    <m.span
+                      layoutId="terminal-room-active-pill"
+                      transition={TAO_SPRING_SNAPPY}
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-0 rounded-lg ${roomTheme.navActiveDesktopClass}`}
+                    />
+                  )}
+                  <span className="relative z-10">{roomTheme.shortLabel}</span>
+                  <kbd className="relative z-10 hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 2xl:inline-block">
                     {idx + 1}
                   </kbd>
                 </button>
@@ -288,32 +300,34 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
             })}
           </div>
 
-          {/* Desktop Action Buttons */}
-          <button
+          {/* Desktop Action Buttons (3-Tier Game Button Language) */}
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               onTriggerPulse();
             }}
             disabled={triggerBusy}
             title="Canlı emir defteri dengesiyle bir trader'ı işleme sok"
-            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-red-500/50 bg-red-600/20 px-2.5 text-xs font-bold whitespace-nowrap text-red-200 transition hover:bg-red-600/35 disabled:opacity-50"
+            className="tao-btn-danger min-h-[38px] gap-1 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap"
           >
-            <Zap className="h-3.5 w-3.5 text-red-400" />
+            <Zap className="h-3.5 w-3.5 text-red-300" />
             <span>Kışkırt</span>
-          </button>
+          </m.button>
 
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               onOpenLoanModal();
             }}
-            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-amber-500/50 bg-amber-500/15 px-2.5 text-xs font-bold whitespace-nowrap text-amber-200 transition hover:bg-amber-500/25"
+            className="tao-btn-primary min-h-[38px] gap-1 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap"
           >
-            <BadgePlus className="h-3.5 w-3.5 text-amber-400" />
+            <BadgePlus className="h-3.5 w-3.5 text-amber-300" />
             <span>Borç Ver</span>
-          </button>
+          </m.button>
 
           {/* Desktop Sensory Quick Switches + Unified AI Voice Studio / Quality Drawer */}
           <div className="flex items-center gap-1">
@@ -322,10 +336,10 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               onClick={onToggleTts}
               aria-pressed={ttsOn}
               title={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
-              className={`flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-xl border px-2 text-[11px] font-bold transition active:scale-95 ${
+              className={`tao-btn-ghost min-h-[38px] min-w-[38px] rounded-xl px-2 text-[11px] font-bold ${
                 ttsOn
                   ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-500"
+                  : "text-zinc-500"
               }`}
             >
               {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
@@ -336,42 +350,44 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               onClick={onToggleSfx}
               aria-pressed={sfxOn}
               title={sfxOn ? "Ses Efektlerini Kapat" : "Ses Efektlerini Aç"}
-              className={`flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-xl border px-2 text-[11px] font-bold transition active:scale-95 ${
+              className={`tao-btn-ghost min-h-[38px] min-w-[38px] rounded-xl px-2 text-[11px] font-bold ${
                 sfxOn
                   ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-300"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-500"
+                  : "text-zinc-500"
               }`}
             >
               {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
 
             {canInstallPwa && (
-              <button
+              <m.button
                 type="button"
+                {...tactileTapSubtle}
                 onClick={() => {
                   hapticShort();
                   void pwaNotifications.promptInstall();
                 }}
                 title="TEFECİ Terminalini Ana Ekrana Kur (PWA)"
-                className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/55 bg-amber-500/20 px-2 text-[11px] font-black text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                className="tao-btn-primary min-h-[38px] gap-1 rounded-xl px-2 text-[11px] font-black"
               >
                 <Download className="h-3.5 w-3.5 text-amber-300" />
                 <span>Kur</span>
-              </button>
+              </m.button>
             )}
 
-            <button
+            <m.button
               type="button"
+              {...tactileTapSubtle}
               onClick={() => {
                 hapticShort();
                 onOpenSettings();
               }}
               title="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
-              className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-500/45 bg-sky-500/12 px-2 text-[11px] font-bold whitespace-nowrap text-sky-200 transition hover:bg-sky-500/20 active:scale-95"
+              className="tao-btn-ghost min-h-[38px] gap-1 rounded-xl border-sky-500/45 bg-sky-500/12 px-2 text-[11px] font-bold whitespace-nowrap text-sky-200 hover:bg-sky-500/20"
             >
               <Sliders className="h-3.5 w-3.5 text-sky-300" />
               <span>Stüdyo</span>
-            </button>
+            </m.button>
           </div>
         </div>
       </div>

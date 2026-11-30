@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import { Flame, Radio, Skull, Vibrate, Volume2, VolumeX, Waves } from "lucide-react";
 import {
   formatCompactUsd,
   LiveLiquidationItem,
 } from "../utils/liquidation";
+import {
+  barScaleTransition,
+  listItemEnter,
+  listItemTransition,
+  MAX_STAGGER_ITEMS,
+  tactileTapSubtle,
+} from "../utils/motion";
 
 interface LiquidationShowProps {
   items: LiveLiquidationItem[];
@@ -93,37 +101,39 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
             </div>
           </div>
 
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={onToggleShake}
             title={shakeOn ? "Ekran sarsıntısını kapat" : "Ekran sarsıntısını aç"}
             aria-pressed={shakeOn}
-            className={`flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition active:scale-95 ${
+            className={`tao-btn-ghost min-h-[44px] min-w-[44px] rounded-xl ${
               shakeOn
                 ? "border-amber-500/45 bg-amber-500/15 text-amber-300"
-                : "border-zinc-800 bg-zinc-900 text-zinc-500"
+                : "text-zinc-500"
             }`}
           >
             <Waves className="h-4 w-4" />
-          </button>
+          </m.button>
 
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={onToggleSfx}
             title={sfxOn ? "Sesi kapat" : "Sesi aç"}
             aria-pressed={sfxOn}
-            className={`flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border transition active:scale-95 ${
+            className={`tao-btn-ghost min-h-[44px] min-w-[44px] rounded-xl ${
               sfxOn
                 ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
-                : "border-zinc-800 bg-zinc-900 text-zinc-500"
+                : "text-zinc-500"
             }`}
           >
             {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-          </button>
+          </m.button>
         </div>
       </div>
 
-      {/* TODO-012: Live Long vs Short Burn Dominance Meter from real !forceOrder@arr items */}
+      {/* TODO-012: Live Long vs Short Burn Dominance Meter from real !forceOrder@arr items (GPU scaleX) */}
       {items.length > 0 && (() => {
         const longUsd = items
           .filter((i) => i.liquidatedSide === "LONG")
@@ -145,14 +155,13 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
                 ({formatCompactUsd(shortUsd)}) %{shortPct} SHORT YANAN
               </span>
             </div>
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-zinc-900">
-              <div
-                className="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-300"
-                style={{ width: `${longPct}%` }}
-              />
-              <div
-                className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
-                style={{ width: `${shortPct}%` }}
+            <div className="relative h-2 w-full overflow-hidden rounded-full bg-gradient-to-r from-emerald-500 to-teal-400">
+              <m.div
+                initial={false}
+                animate={{ scaleX: longPct / 100 }}
+                transition={barScaleTransition}
+                style={{ originX: 0 }}
+                className="h-full w-full bg-gradient-to-r from-red-600 to-rose-400"
               />
             </div>
           </div>
@@ -170,7 +179,8 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            {items.slice(0, 18).map((ev) => {
+            <AnimatePresence initial={false}>
+            {items.slice(0, 18).map((ev, idx) => {
               const isWhale = ev.tier === "whale";
               const isImpact = ev.tier === "impact";
               const isMajor =
@@ -179,9 +189,13 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
                 ev.symbol === "SOLUSDT";
 
               return (
-                <div
+                <m.div
                   key={ev.id}
-                  className={`flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-2 font-mono text-xs transition ${
+                  initial={idx < MAX_STAGGER_ITEMS ? listItemEnter.initial : false}
+                  animate={listItemEnter.animate}
+                  exit={listItemEnter.exit}
+                  transition={listItemTransition(idx)}
+                  className={`flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-2 font-mono text-xs transition-colors ${
                     isWhale
                       ? "border-red-500 bg-red-600/25 text-white shadow-[0_0_20px_rgba(239,68,68,0.45)]"
                       : isImpact
@@ -230,9 +244,10 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
                       second: "2-digit",
                     })}
                   </span>
-                </div>
+                </m.div>
               );
             })}
+            </AnimatePresence>
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import {
   BadgePlus,
   Banknote,
@@ -30,6 +31,12 @@ import {
 } from "../utils/avatars";
 import { voiceBus } from "../utils/voiceBus";
 import { hapticMedium, hapticShort } from "../utils/haptics";
+import {
+  listItemEnter,
+  listItemTransition,
+  tactileTap,
+  tactileTapSubtle,
+} from "../utils/motion";
 import { ReplaySymbol } from "../utils/candleReplay";
 
 interface TraderDossierSheetProps {
@@ -234,13 +241,12 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:justify-start">
-              <button
+              <m.button
                 type="button"
+                {...tactileTap}
                 onClick={handleVoiceToggle}
-                className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border px-3.5 font-mono text-[11px] font-black uppercase transition active:scale-95 ${
-                  isSpeaking
-                    ? "border-amber-300 bg-amber-500/25 text-amber-100"
-                    : "border-amber-500/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                className={`min-h-[40px] gap-2 rounded-xl px-3.5 font-mono text-[11px] font-black uppercase ${
+                  isSpeaking ? "tao-btn-danger" : "tao-btn-primary"
                 }`}
               >
                 {isSpeaking ? (
@@ -255,7 +261,7 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
                     AI Sesini Dinle
                   </>
                 )}
-              </button>
+              </m.button>
               <span className="font-mono text-[10px] text-zinc-400">
                 Son Sinyal: <strong className="text-zinc-200">{trader.last_signal || "Beklemede"}</strong>
               </span>
@@ -348,41 +354,47 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
             </div>
           ) : (
             <div className="space-y-1.5">
-              {openPositions.map((pos) => {
-                const mark = livePrices[pos.symbol] || pos.entry_price;
-                const delta =
-                  pos.side === "LONG"
-                    ? (mark - pos.entry_price) * pos.qty
-                    : (pos.entry_price - mark) * pos.qty;
-                const dec = pos.symbol === "SOLUSDT" ? 3 : 2;
-                return (
-                  <div
-                    key={pos.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/60 px-3 py-2 font-mono text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      {pos.side === "LONG" ? (
-                        <TrendingUp className="h-4 w-4 text-emerald-400" />
-                      ) : (
-                        <TrendingDown className="h-4 w-4 text-rose-400" />
-                      )}
-                      <span className="font-black text-white">
-                        {pos.symbol.replace("USDT", "")} {pos.side} {pos.leverage}x
-                      </span>
-                      <span className="text-[10px] text-zinc-400">
-                        Giriş ${pos.entry_price.toFixed(dec)} · Liq ${pos.liquidation_price.toFixed(dec)}
-                      </span>
-                    </div>
-                    <span
-                      className={`font-black tabular-nums ${
-                        delta >= 0 ? "text-emerald-400" : "text-rose-400"
-                      }`}
+              <AnimatePresence initial={false}>
+                {openPositions.map((pos, idx) => {
+                  const mark = livePrices[pos.symbol] || pos.entry_price;
+                  const delta =
+                    pos.side === "LONG"
+                      ? (mark - pos.entry_price) * pos.qty
+                      : (pos.entry_price - mark) * pos.qty;
+                  const dec = pos.symbol === "SOLUSDT" ? 3 : 2;
+                  return (
+                    <m.div
+                      key={pos.id}
+                      initial={listItemEnter.initial}
+                      animate={listItemEnter.animate}
+                      exit={listItemEnter.exit}
+                      transition={listItemTransition(idx)}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/60 px-3 py-2 font-mono text-xs"
                     >
-                      {delta >= 0 ? "+" : ""}${delta.toFixed(2)}
-                    </span>
-                  </div>
-                );
-              })}
+                      <div className="flex items-center gap-2">
+                        {pos.side === "LONG" ? (
+                          <TrendingUp className="h-4 w-4 text-emerald-400" />
+                        ) : (
+                          <TrendingDown className="h-4 w-4 text-rose-400" />
+                        )}
+                        <span className="font-black text-white">
+                          {pos.symbol.replace("USDT", "")} {pos.side} {pos.leverage}x
+                        </span>
+                        <span className="text-[10px] text-zinc-400">
+                          Giriş ${pos.entry_price.toFixed(dec)} · Liq ${pos.liquidation_price.toFixed(dec)}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-black tabular-nums ${
+                          delta >= 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {delta >= 0 ? "+" : ""}${delta.toFixed(2)}
+                      </span>
+                    </m.div>
+                  );
+                })}
+              </AnimatePresence>
             </div>
           )}
         </div>
@@ -422,17 +434,18 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
                         {pos.pnl >= 0 ? "+" : ""}${pos.pnl.toFixed(1)}
                       </span>
                       {onInspectTrade && (
-                        <button
+                        <m.button
                           type="button"
+                          {...tactileTapSubtle}
                           onClick={() => {
                             hapticShort();
                             onClose();
                             onInspectTrade(sym, Math.floor(pos.opened_at_ms / 1000));
                           }}
-                          className="cursor-pointer rounded border border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 hover:bg-sky-500/20"
+                          className="tao-btn-ghost rounded border-sky-500/40 bg-sky-500/10 px-1.5 py-0.5 text-[9px] font-bold text-sky-300 hover:bg-sky-500/20"
                         >
                           Grafik
-                        </button>
+                        </m.button>
                       )}
                     </div>
                   </div>
@@ -444,49 +457,53 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
 
         {/* 1-Click Patron Action Dock */}
         <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3 sm:grid-cols-4">
-          <button
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               onClose();
               onOpenLoanFor(trader.id);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/15 px-3 text-xs font-black text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+            className="tao-btn-primary min-h-[44px] gap-1.5 rounded-xl px-3 text-xs font-black"
           >
-            <BadgePlus className="h-4 w-4" /> Borç Ver
-          </button>
-          <button
+            <BadgePlus className="h-4 w-4 text-amber-300" /> Borç Ver
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticMedium();
               onSendEnforcerTo(trader.id, trader.nickname);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-fuchsia-500/45 bg-fuchsia-500/15 px-3 text-xs font-black text-fuchsia-200 transition hover:bg-fuchsia-500/25 active:scale-95"
+            className="tao-btn-danger min-h-[44px] gap-1.5 rounded-xl px-3 text-xs font-black"
           >
-            <ShieldAlert className="h-4 w-4" /> Çırak Sal
-          </button>
-          <button
+            <ShieldAlert className="h-4 w-4 text-rose-200" /> Çırak Sal
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             onClick={() => {
               hapticShort();
               onTriggerTradeFor(trader.id, trader.nickname);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-500/45 bg-red-500/15 px-3 text-xs font-black text-red-200 transition hover:bg-red-500/25 active:scale-95"
+            className="tao-btn-danger min-h-[44px] gap-1.5 rounded-xl px-3 text-xs font-black"
           >
-            <Zap className="h-4 w-4" /> Kışkırt
-          </button>
-          <button
+            <Zap className="h-4 w-4 text-red-300" /> Kışkırt
+          </m.button>
+          <m.button
             type="button"
+            {...tactileTapSubtle}
             disabled={!canCollect}
             onClick={() => {
               if (!primaryDebt || !canCollect) return;
               hapticMedium();
               onCollectFromTrader(trader, primaryDebt);
             }}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-3 text-xs font-black text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+            className="tao-btn-ghost min-h-[44px] gap-1.5 rounded-xl border-emerald-500/45 bg-emerald-500/15 px-3 text-xs font-black text-emerald-200 hover:bg-emerald-500/25"
           >
-            <Banknote className="h-4 w-4" /> Tahsil Et
-          </button>
+            <Banknote className="h-4 w-4 text-emerald-300" /> Tahsil Et
+          </m.button>
         </div>
       </div>
     </BottomSheet>
