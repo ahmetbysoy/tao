@@ -225,6 +225,7 @@ import {
   playClick,
   playEnforcerKnock,
   playLiquidationSiren,
+  playRoomTransition,
   playTradeOpen,
   playWhaleAlertSiren,
   setSfxEnabled,
@@ -290,6 +291,8 @@ export default function App() {
     const dir = computeRoomDirection(prevTabRef.current, tab);
     prevTabRef.current = tab;
     const reduced = isPrefersReducedMotion();
+    playRoomTransition(dir);
+    ambientAudio.setRoom(tab);
 
     runRoomViewTransition({
       direction: dir,
@@ -313,6 +316,11 @@ export default function App() {
     });
     cinematicDirector.emit({ kind: "tab_change", label: tab });
   }, []);
+
+  // TODO-VIS-015: Keep 5-room adaptive procedural ambient soundscape synced to active room
+  useEffect(() => {
+    ambientAudio.setRoom(activeTab);
+  }, [activeTab]);
 
   // FAZ 1 + FAZ 7: Master Shared Visualization State (Symbol, Timeframe, Shared Candles & Cross-Panel Event Sync)
   const [activeSymbol, setActiveSymbol] = useState<ReplaySymbol>("BTCUSDT");

@@ -32,7 +32,7 @@ import { TraderExpression } from "../utils/avatars";
 import { cinematicDirector, QualityTier } from "../utils/cinematicDirector";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { fetchViaMarketProxy } from "../utils/marketProxy";
-import { playClick } from "../utils/sfx";
+import { playClick, playTapeClick } from "../utils/sfx";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { ChartLegend } from "./ChartPrimitives";
 import { CharacterAvatar } from "./CharacterAvatar";
@@ -743,7 +743,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
   const jumpEvent = (dir: -1 | 1) => {
     if (forensicEventIndices.length === 0) return;
     hapticShort();
-    playClick();
+    playTapeClick("step");
     setPlaying(false);
     setDismissedEvidenceKey(null);
     if (dir === 1) {
@@ -1608,7 +1608,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                 data-testid="replay-play-btn"
                 onClick={() => {
                   hapticShort();
-                  playClick();
+                  playTapeClick("press");
                   setPlaying((p) => !p);
                 }}
                 className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-sky-500/60 bg-sky-500/20 px-2.5 font-mono text-xs font-bold text-sky-200 transition hover:bg-sky-500/30 sm:min-h-[36px] sm:px-3"
@@ -1622,7 +1622,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                 type="button"
                 onClick={() => {
                   hapticShort();
-                  playClick();
+                  playTapeClick("step");
                   setPlaying(false);
                   setCursor((c) => Math.max(0, c - 1));
                 }}
@@ -1635,7 +1635,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                 type="button"
                 onClick={() => {
                   hapticShort();
-                  playClick();
+                  playTapeClick("step");
                   setPlaying(false);
                   setCursor((c) => Math.min(candles.length - 1, c + 1));
                 }}
@@ -1669,7 +1669,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                 type="button"
                 onClick={() => {
                   hapticShort();
-                  playClick();
+                  playTapeClick("press");
                   setPlaying(false);
                   setPosition(null);
                   setShockRing(null);
@@ -1689,7 +1689,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                     type="button"
                     onClick={() => {
                       hapticShort();
-                      playClick();
+                      playTapeClick("step");
                       setSpeed(sp);
                     }}
                     className={`min-h-[30px] cursor-pointer rounded border px-1.5 font-mono text-[10px] font-bold sm:min-h-[32px] ${

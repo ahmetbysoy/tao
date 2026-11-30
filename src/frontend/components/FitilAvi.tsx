@@ -33,7 +33,8 @@ import {
   TILT_COOLDOWN_MS,
 } from "../utils/fitilScoring";
 import { hapticMedium, hapticShort } from "../utils/haptics";
-import { playCashRegister, playClick, playWarningAlarm } from "../utils/sfx";
+import { ambientAudio } from "../utils/ambientAudio";
+import { playCashRegister, playClick, playFuseSizzle, playWarningAlarm } from "../utils/sfx";
 import { speakStreetEvent } from "../utils/tts";
 import { recordPatronAction } from "../utils/patronCareer";
 import { TraderRow } from "../utils/supabase";
@@ -234,6 +235,15 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
     }
   }, [activeRound, binanceConnected, nowMs, ticks]);
 
+  // TODO-VIS-015: Intensify ODA 03 arena tension & spark crackle during active 10s round
+  const isRoundLive = Boolean(activeRound);
+  useEffect(() => {
+    ambientAudio.setFitilActive(isRoundLive);
+    return () => {
+      ambientAudio.setFitilActive(false);
+    };
+  }, [isRoundLive]);
+
   const cooldownRemainingSec = Math.max(0, Math.ceil((cooldownUntilMs - nowMs) / 1000));
   const inCooldown = cooldownRemainingSec > 0;
 
@@ -244,7 +254,7 @@ export const FitilAvi: React.FC<FitilAviProps> = ({
     const lockedPrice = currentTick.price;
     const started = Date.now();
     hapticShort();
-    playClick();
+    playFuseSizzle("ignite");
     setLastResult(null);
     setLockFlashUntilMs(started + 250);
     setSparkPrices([lockedPrice]);

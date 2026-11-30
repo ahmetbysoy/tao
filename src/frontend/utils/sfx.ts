@@ -5,15 +5,52 @@
 
 let audioCtx: AudioContext | null = null;
 let sfxEnabled = true;
+let sfxNoiseBuffer: AudioBuffer | null = null;
+let visibilityBound = false;
+
+function mulberry32Sfx(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function getSfxNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (sfxNoiseBuffer && sfxNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return sfxNoiseBuffer;
+  }
+  const len = Math.max(2048, Math.floor(ctx.sampleRate * 0.25));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  const rng = mulberry32Sfx(20261115);
+  for (let i = 0; i < len; i++) {
+    ch[i] = rng() * 2 - 1;
+  }
+  sfxNoiseBuffer = buf;
+  return buf;
+}
 
 function getCtx(): AudioContext | null {
   if (!sfxEnabled || typeof window === "undefined") return null;
+  if (typeof document !== "undefined" && document.hidden) return null;
   if (!audioCtx) {
     const AudioCtor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtor) return null;
     audioCtx = new AudioCtor();
+    if (!visibilityBound && typeof document !== "undefined") {
+      visibilityBound = true;
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && audioCtx && audioCtx.state === "running") {
+          audioCtx.suspend().catch(() => {});
+        }
+      });
+    }
   }
   if (audioCtx.state === "suspended") {
     audioCtx.resume().catch(() => {});
@@ -241,6 +278,135 @@ export function playWaxSealStamp(): void {
     press.connect(pressGain).connect(ctx.destination);
     press.start(now + 0.035);
     press.stop(now + 0.25);
+  } catch {
+    // Gracefully ignore when AudioContext is blocked or unavailable
+  }
+}
+
+/**
+ * TODO-VIS-015: Spatial room transition swoosh + soft brass harmonic glide.
+ * Pitch contour reflects navigation direction (+1 forward, -1 backward).
+ */
+export function playRoomTransition(direction: 1 | -1 = 1): void {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Soft filtered air glide
+    const noise = ctx.createBufferSource();
+    noise.buffer = getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.setValueAtTime(1.8, now);
+    bp.frequency.setValueAtTime(direction > 0 ? 520 : 1280, now);
+    bp.frequency.exponentialRampToValueAtTime(direction > 0 ? 1320 : 480, now + 0.14);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.exponentialRampToValueAtTime(0.045, now + 0.04);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    noise.connect(bp).connect(nGain).connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.17);
+
+    // 2. Subtle directional tone cue
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(direction > 0 ? 240 : 390, now);
+    osc.frequency.exponentialRampToValueAtTime(direction > 0 ? 410 : 215, now + 0.13);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.042, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  } catch {
+    // Gracefully ignore when AudioContext is blocked or unavailable
+  }
+}
+
+/**
+ * TODO-VIS-015: Procedural fuse spark sizzle for ODA 03 Fitil Avı ignition & burn ticks.
+ */
+export function playFuseSizzle(intensity: "ignite" | "burn" = "ignite"): void {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = intensity === "ignite" ? 0.21 : 0.11;
+
+    // 1. High-passed electric spark noise burst
+    const src = ctx.createBufferSource();
+    src.buffer = getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.setValueAtTime(2.4, now);
+    bp.frequency.setValueAtTime(intensity === "ignite" ? 3100 : 3600, now);
+    bp.frequency.exponentialRampToValueAtTime(5200, now + dur);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(intensity === "ignite" ? 0.14 : 0.065, now + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(bp).connect(g).connect(ctx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.01);
+
+    // 2. Ignition crack transient (only on ignite)
+    if (intensity === "ignite") {
+      const pop = ctx.createOscillator();
+      const popGain = ctx.createGain();
+      pop.type = "sawtooth";
+      pop.frequency.setValueAtTime(1680, now);
+      pop.frequency.exponentialRampToValueAtTime(320, now + 0.055);
+      popGain.gain.setValueAtTime(0.065, now);
+      popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+      pop.connect(popGain).connect(ctx.destination);
+      pop.start(now);
+      pop.stop(now + 0.065);
+    }
+  } catch {
+    // Gracefully ignore when AudioContext is blocked or unavailable
+  }
+}
+
+/**
+ * TODO-VIS-015: Analog cassette deck mechanical key clack for ODA 05 Candle Replay transport.
+ */
+export function playTapeClick(variant: "press" | "step" = "press"): void {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const isPress = variant === "press";
+
+    // 1. Crisp switch transient impulse
+    const src = ctx.createBufferSource();
+    src.buffer = getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(isPress ? 1850 : 2350, now);
+    bp.Q.setValueAtTime(3.2, now);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(isPress ? 0.095 : 0.055, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + (isPress ? 0.024 : 0.016));
+    src.connect(bp).connect(ng).connect(ctx.destination);
+    src.start(now);
+    src.stop(now + 0.03);
+
+    // 2. Mechanical plastic/metal cassette latch detent
+    const latch = ctx.createOscillator();
+    const lg = ctx.createGain();
+    latch.type = "triangle";
+    latch.frequency.setValueAtTime(isPress ? 340 : 460, now + 0.004);
+    latch.frequency.exponentialRampToValueAtTime(isPress ? 140 : 210, now + (isPress ? 0.048 : 0.03));
+    lg.gain.setValueAtTime(isPress ? 0.08 : 0.048, now + 0.004);
+    lg.gain.exponentialRampToValueAtTime(0.0001, now + (isPress ? 0.054 : 0.034));
+    latch.connect(lg).connect(ctx.destination);
+    latch.start(now + 0.004);
+    latch.stop(now + 0.06);
   } catch {
     // Gracefully ignore when AudioContext is blocked or unavailable
   }

@@ -16,7 +16,12 @@ import {
   VolumeX,
   Waves,
 } from "lucide-react";
-import { ambientAudio } from "../utils/ambientAudio";
+import {
+  AMBIENT_ROOM_ORDER,
+  ambientAudio,
+  ROOM_AMBIENT_PROFILES,
+} from "../utils/ambientAudio";
+import type { NavTab } from "./BottomNav";
 import {
   NotificationPrefs,
   pwaNotifications,
@@ -87,6 +92,14 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   const [volume, setVolumeState] = useState<number>(() => getVoiceVolume());
   const [ambientOn, setAmbientOn] = useState<boolean>(() => ambientAudio.isEnabled());
   const [ambientVol, setAmbientVol] = useState<number>(() => ambientAudio.getVolume());
+  const [ambientRoom, setAmbientRoom] = useState<NavTab>(() => ambientAudio.getRoom());
+  const [ambientDucked, setAmbientDucked] = useState<boolean>(() => ambientAudio.isDucked());
+  const [ambientHidden, setAmbientHidden] = useState<boolean>(() =>
+    ambientAudio.isSuspendedByHidden()
+  );
+  const [acousticBars, setAcousticBars] = useState<[number, number, number, number, number]>([
+    0.1, 0.1, 0.1, 0.1, 0.1,
+  ]);
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() =>
     pwaNotifications.getPrefs()
   );
@@ -133,6 +146,9 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
     const u3 = ambientAudio.subscribe(() => {
       setAmbientOn(ambientAudio.isEnabled());
       setAmbientVol(ambientAudio.getVolume());
+      setAmbientRoom(ambientAudio.getRoom());
+      setAmbientDucked(ambientAudio.isDucked());
+      setAmbientHidden(ambientAudio.isSuspendedByHidden());
     });
     const u4 = pwaNotifications.subscribe(() => {
       setNotifPrefs(pwaNotifications.getPrefs());
@@ -167,6 +183,26 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [open]);
+
+  // TODO-VIS-015: Live 5-bar mini acoustic level readout ONLY while Studio is open & ambient active
+  useEffect(() => {
+    if (!open || !ambientOn || ambientHidden) {
+      setAcousticBars([0.1, 0.1, 0.1, 0.1, 0.1]);
+      return;
+    }
+    let rafId = 0;
+    let lastSample = 0;
+    const sample = (now: number) => {
+      if (now - lastSample >= 55) {
+        lastSample = now;
+        setAcousticBars(ambientAudio.getAcousticLevels(Date.now()));
+      }
+      rafId = requestAnimationFrame(sample);
+    };
+    setAcousticBars(ambientAudio.getAcousticLevels(Date.now()));
+    rafId = requestAnimationFrame(sample);
+    return () => cancelAnimationFrame(rafId);
+  }, [open, ambientOn, ambientHidden, ambientRoom, ambientDucked, ambientVol]);
 
   // Wave 4 (#4): Live Tier-1 Edge TTS Provider Status Probe when drawer opens
   useEffect(() => {
@@ -408,54 +444,143 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
             className="h-7 w-full accent-amber-500"
           />
 
-          {/* Wave 5B: Procedural Rainy Istanbul & Kahvehane Tea-Glass Ambient Soundscape */}
-          <div className="rounded-xl border border-cyan-500/25 bg-black/55 p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CloudRain className="h-4 w-4 text-cyan-300" />
-                <div>
-                  <div className="font-display text-[11px] font-black text-cyan-100 uppercase">
-                    Kahvehane &amp; Yağmur Ambiyansı
+          {/* Wave 5B + TODO-VIS-015: 5-Room Adaptive Procedural Ambient Soundscape & -8dB Voice Ducking */}
+          {(() => {
+            const activeProfile = ROOM_AMBIENT_PROFILES[ambientRoom] ?? ROOM_AMBIENT_PROFILES.market;
+            return (
+              <div
+                data-testid="ambient-studio-panel"
+                className="rounded-xl border border-cyan-500/25 bg-black/55 p-2.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <CloudRain className="h-4 w-4 shrink-0 text-cyan-300" />
+                    <div className="min-w-0">
+                      <div className="truncate font-display text-[11px] font-black text-cyan-100 uppercase">
+                        Kahvehane &amp; Yağmur Ambiyansı · 5-Odalı
+                      </div>
+                      <div
+                        data-testid="ambient-room-profile"
+                        data-room={ambientRoom}
+                        className="truncate font-mono text-[9px] text-zinc-300"
+                      >
+                        <span
+                          className="font-bold"
+                          style={{ color: activeProfile.accentHex }}
+                        >
+                          {activeProfile.roomCode} · {activeProfile.labelTr}
+                        </span>
+                      </div>
+                      <div className="truncate font-mono text-[9px] text-zinc-500">
+                        {activeProfile.descriptionTr} (0 KB Web Audio)
+                      </div>
+                    </div>
                   </div>
-                  <div className="font-mono text-[9px] text-zinc-400">
-                    İstanbul gece yağmuru + çay bardağı tınısı (0 KB Web Audio)
+                  <div className="flex shrink-0 items-center gap-2">
+                    {/* Live 5-Bar Mini Acoustic Level Indicator */}
+                    <div
+                      data-testid="ambient-level-meter"
+                      data-active={ambientOn && !ambientHidden ? "true" : "false"}
+                      aria-label="5 bant canlı akustik seviye göstergesi"
+                      className="flex h-7 items-end gap-[3px] rounded-md border border-zinc-800/90 bg-zinc-950/90 px-1.5 py-1"
+                    >
+                      {acousticBars.map((lvl, idx) => (
+                        <span
+                          key={idx}
+                          data-testid="ambient-level-bar"
+                          data-level={lvl.toFixed(2)}
+                          style={{
+                            transform: `scaleY(${lvl})`,
+                            transformOrigin: "bottom",
+                            backgroundColor: ambientOn
+                              ? ambientDucked
+                                ? "#f59e0b"
+                                : activeProfile.accentHex
+                              : "#3f3f46",
+                          }}
+                          className="block h-full w-1 rounded-full transition-transform duration-75 will-change-transform"
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="ambient-toggle-btn"
+                      aria-pressed={ambientOn}
+                      onClick={() => {
+                        hapticShort();
+                        ambientAudio.setEnabled(!ambientOn);
+                      }}
+                      className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 font-mono text-[10px] font-black uppercase transition active:scale-95 ${
+                        ambientOn
+                          ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-100"
+                          : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {ambientOn ? "AÇIK" : "KAPALI"}
+                    </button>
                   </div>
                 </div>
+
+                {/* 5-Room Active Profile Strip + Automatic -8dB Speech Ducking Status */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div
+                    data-testid="ambient-room-strip"
+                    className="flex flex-wrap items-center gap-1 font-mono text-[9px]"
+                  >
+                    {AMBIENT_ROOM_ORDER.map((rId) => {
+                      const prof = ROOM_AMBIENT_PROFILES[rId];
+                      const isCurrent = rId === ambientRoom;
+                      return (
+                        <span
+                          key={rId}
+                          data-room-pill={rId}
+                          data-active={isCurrent ? "true" : "false"}
+                          className={`rounded border px-1.5 py-0.5 font-bold ${
+                            isCurrent
+                              ? "border-cyan-400/60 bg-cyan-500/15 text-cyan-100"
+                              : "border-zinc-800/80 bg-zinc-950/70 text-zinc-500"
+                          }`}
+                        >
+                          {prof.roomCode}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <span
+                    data-testid="ambient-ducking-badge"
+                    data-ducked={ambientDucked ? "true" : "false"}
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+                      ambientOn && ambientDucked
+                        ? "border-amber-400/70 bg-amber-500/20 text-amber-200"
+                        : "border-zinc-800 bg-zinc-950/80 text-zinc-400"
+                    }`}
+                  >
+                    {ambientOn && ambientDucked
+                      ? "−8dB DUCKING AKTİF"
+                      : "OTO −8dB KONUŞMA DUCKING"}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={5}
+                    max={100}
+                    value={Math.round(ambientVol * 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      ambientAudio.setVolume(v);
+                    }}
+                    aria-label="Ambiyans ses düzeyi"
+                    className="h-5 w-full accent-cyan-400"
+                  />
+                  <span className="w-9 text-right font-mono text-[10px] font-bold text-cyan-300">
+                    %{Math.round(ambientVol * 100)}
+                  </span>
+                </div>
               </div>
-              <button
-                type="button"
-                aria-pressed={ambientOn}
-                onClick={() => {
-                  hapticShort();
-                  ambientAudio.setEnabled(!ambientOn);
-                }}
-                className={`min-h-[34px] cursor-pointer rounded-lg border px-2.5 font-mono text-[10px] font-black uppercase transition active:scale-95 ${
-                  ambientOn
-                    ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-100"
-                    : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {ambientOn ? "AÇIK" : "KAPALI"}
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="range"
-                min={5}
-                max={100}
-                value={Math.round(ambientVol * 100)}
-                onChange={(e) => {
-                  const v = Number(e.target.value) / 100;
-                  ambientAudio.setVolume(v);
-                }}
-                aria-label="Ambiyans ses düzeyi"
-                className="h-5 w-full accent-cyan-400"
-              />
-              <span className="w-9 text-right font-mono text-[10px] font-bold text-cyan-300">
-                %{Math.round(ambientVol * 100)}
-              </span>
-            </div>
-          </div>
+            );
+          })()}
 
           <div>
             <div className="mb-1.5 font-mono text-[10px] font-bold text-zinc-400 uppercase">
