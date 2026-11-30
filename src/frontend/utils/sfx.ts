@@ -411,3 +411,38 @@ export function playTapeClick(variant: "press" | "step" = "press"): void {
     // Gracefully ignore when AudioContext is blocked or unavailable
   }
 }
+
+/**
+ * TODO-VIS-008: Heavy industrial breaker snap for LivePnL mechanical Kill-Switch trigger.
+ */
+export function playKillSwitchSnap(): void {
+  try {
+    const ctx = getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const clunk = ctx.createOscillator();
+    const cg = ctx.createGain();
+    clunk.type = "sine";
+    clunk.frequency.setValueAtTime(145, now);
+    clunk.frequency.exponentialRampToValueAtTime(42, now + 0.095);
+    cg.gain.setValueAtTime(0.22, now);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    clunk.connect(cg).connect(ctx.destination);
+    clunk.start(now);
+    clunk.stop(now + 0.12);
+
+    const snap = ctx.createOscillator();
+    const sg = ctx.createGain();
+    snap.type = "triangle";
+    snap.frequency.setValueAtTime(760, now);
+    snap.frequency.exponentialRampToValueAtTime(190, now + 0.055);
+    sg.gain.setValueAtTime(0.1, now);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+    snap.connect(sg).connect(ctx.destination);
+    snap.start(now);
+    snap.stop(now + 0.065);
+  } catch {
+    // Gracefully ignore when AudioContext is blocked or unavailable
+  }
+}

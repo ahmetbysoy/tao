@@ -16,7 +16,7 @@ import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
 import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
 import { KpiBar } from "./components/KpiBar";
 import type { UrgentDebt } from "./components/DarkPatternAlerts";
-import { LivePnL, OpenPosition } from "./components/LivePnL";
+import type { OpenPosition } from "./components/LivePnL";
 import { NotificationFeed } from "./components/NotificationFeed";
 import type { LedgerEntry } from "./components/DebtLedger";
 import { SkeletonVariant, TerminalSkeleton } from "./components/TerminalSkeleton";
@@ -138,6 +138,9 @@ const DarkPatternAlerts = React.lazy(() =>
 const WhaleCinematicBanner = React.lazy(() =>
   import("./components/WhaleCinematicBanner").then((mod) => ({ default: mod.WhaleCinematicBanner }))
 );
+const LivePnL = React.lazy(() =>
+  import("./components/LivePnL").then((mod) => ({ default: mod.LivePnL }))
+);
 const WantedLedgerCards = React.lazy(() =>
   import("./components/WantedLedgerCards").then((mod) => ({ default: mod.WantedLedgerCards }))
 );
@@ -246,6 +249,7 @@ import {
   SHAKE_COOLDOWN_MS,
 } from "./utils/liquidation";
 import { binanceStreamHub } from "./utils/binanceStreamHub";
+import { TickHistoryRing } from "./utils/tickHistoryRing";
 import {
   isSfxEnabled,
   playCashRegister,
@@ -428,6 +432,10 @@ export default function App() {
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [roomReactions, setRoomReactions] = useState<RoomReactionEvent[]>([]);
   const roomCtrlRef = useRef<ReturnType<typeof connectKahvehaneRoom> | null>(null);
+  const tickHistoryRef = useRef<TickHistoryRing | null>(null);
+  if (!tickHistoryRef.current) {
+    tickHistoryRef.current = new TickHistoryRing();
+  }
   const clientIdRef = useRef<string>(
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? `k-${crypto.randomUUID().slice(0, 12)}`
@@ -593,6 +601,7 @@ export default function App() {
 
     const unsubBook = binanceStreamHub.subscribeBookTicker((tick) => {
       const { symbol: sym, mid, tsMs: now } = tick;
+      tickHistoryRef.current?.push(sym, mid);
       setTicks((prev) => ({
         ...prev,
         [sym]: {
@@ -753,6 +762,7 @@ export default function App() {
       closed = true;
       unsubStatus();
       unsubBook();
+      tickHistoryRef.current?.dispose();
       if (marketRetryTimer) window.clearTimeout(marketRetryTimer);
       if (microShakeTimerRef.current) window.clearTimeout(microShakeTimerRef.current);
       if (whalePanicTimerRef.current) window.clearTimeout(whalePanicTimerRef.current);
@@ -1631,28 +1641,33 @@ export default function App() {
   );
 
   const livePnlSection = (
-    <LivePnL
-      positions={openPositions}
-      livePrices={livePrices}
-      binanceConnected={binanceConnected}
-      onForceClose={(pos) => {
-        playClick();
-        setSlotFlashKey((k) => k + 1);
-        recordPatronAction("force_close", 1);
-        pushCommand(
-          "FORCE_CLOSE",
-          pos.traderId,
-          `${pos.nickname} ${pos.symbol} pozisyonu Tefeci emriyle kapatılıyor!`,
-          { position_id: pos.positionId }
-        );
-        addToast(
-          "Zorla Kapatma",
-          `${pos.nickname} · ${pos.symbol} canlı piyasa fiyatından kapatılıyor.`,
-          "gold"
-        );
-      }}
-      onTriggerPulse={() => handleTriggerPulse()}
-    />
+    <Suspense
+      fallback={<LazyPanelFallback variant="market" label="Canlı pozisyon kartları yükleniyor..." />}
+    >
+      <LivePnL
+        positions={openPositions}
+        livePrices={livePrices}
+        binanceConnected={binanceConnected}
+        priceHistory={tickHistoryRef.current}
+        onForceClose={(pos) => {
+          playClick();
+          setSlotFlashKey((k) => k + 1);
+          recordPatronAction("force_close", 1);
+          pushCommand(
+            "FORCE_CLOSE",
+            pos.traderId,
+            `${pos.nickname} ${pos.symbol} pozisyonu Tefeci emriyle kapatılıyor!`,
+            { position_id: pos.positionId }
+          );
+          addToast(
+            "Zorla Kapatma",
+            `${pos.nickname} · ${pos.symbol} canlı piyasa fiyatından kapatılıyor.`,
+            "gold"
+          );
+        }}
+        onTriggerPulse={() => handleTriggerPulse()}
+      />
+    </Suspense>
   );
 
   const debtNetworkGraphSection = (

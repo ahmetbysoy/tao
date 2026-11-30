@@ -348,8 +348,9 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-008` — `LivePnL` Taktiksel Pozisyon Kartları, Mekanik Kill-Switch Kapak Şalteri & Mini Sparkline Nabzı
+#### `TODO-VIS-008` — `LivePnL` Taktiksel Pozisyon Kartları, Mekanik Kill-Switch Kapak Şalteri & Mini Sparkline Nabzı ✅ TAMAMLANDI
 - **Öncelik:** `P1`
+- **Durum:** Tamamlandı (`src/frontend/utils/tickHistoryRing.ts`, `src/frontend/components/LivePnL.tsx`, `src/frontend/utils/sfx.ts`, `src/frontend/App.tsx`, `tests/test_visual_overhaul_sprint2_vis008.py`). Mevcut tek `binanceStreamHub.subscribeBookTicker` akışından beslenen `Float64Array(20)` sembol bazlı (`BTCUSDT`/`ETHUSDT`/`SOLUSDT`) dairesel tampon (`TickHistoryRing`, `<= 5 Hz` / `220ms` hız sınırlı, `React.memo` izole SVG `<PositionSparkline>` + kesikli giriş referans çizgisi + dürüst boş durum), sarı-siyah çizgili kayar emniyet kapaklı 900ms mekanik Kill-Switch (`hapticMedium`, `playKillSwitchSnap`, GPU `scaleX` dolum, `pointercancel`/`pointerleave`/`blur`/`document.hidden` + mobil sürükleme iptali) ve GPU `transform: scaleX()` likidasyon barı (`width` animasyonu sıfır, olay bazlı kritik vurgu, `0` `animate-pulse`, `0` sahte veri) uygulandı; `LivePnL` `React.lazy` bölünerek ana `index-*.js` gzip **`70.75 kB → 69.78 kB`** (`<= 72.00 kB`) düzeyine indi (`123/123` pytest).
 - **İlgili oda:** ODA 01 — Yeraltı Borsa Masası
 - **Mevcut durum:** Canlı `d_oda01_market_mid.png` ekran görüntüsünde `LivePnL` pozisyon kartları düz siyah dikdörtgenler, ince düz barlar ve sıradan kırmızı `BASILI TUT` butonundan oluşmaktadır; `LivePnL.tsx` içinde ham `requestAnimationFrame` vardır.
 - **Tespit edilen eksiklik:** Pozisyonların likidasyona ne kadar yakın olduğu, fiyatın son saniyelerde ne yöne ivmelendiği ve "Zorla Kapat" patron müdahalesinin dramatik ağırlığı görsel olarak hissedilmiyor.
