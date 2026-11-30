@@ -29,8 +29,30 @@ import {
   type RoomDirection,
 } from "./utils/roomTransition";
 import { fireConfetti } from "./utils/confetti";
-import { ambientAudio } from "./utils/ambientAudio";
 import { pwaNotifications } from "./utils/pwaNotifications";
+
+type AmbientAudioInstance = typeof import("./utils/ambientAudio")["ambientAudio"];
+let ambientAudioPromise: Promise<AmbientAudioInstance> | null = null;
+let loadedAmbientAudio: AmbientAudioInstance | null = null;
+
+function isAmbientAudioStoredOn(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem("tao_ambient_audio_on_v1") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function loadAmbientAudio(): Promise<AmbientAudioInstance> {
+  if (!ambientAudioPromise) {
+    ambientAudioPromise = import("./utils/ambientAudio").then((m) => {
+      loadedAmbientAudio = m.ambientAudio;
+      return m.ambientAudio;
+    });
+  }
+  return ambientAudioPromise;
+}
 import { cinematicDirector } from "./utils/cinematicDirector";
 import {
   loadPatronCareer,
@@ -292,7 +314,11 @@ export default function App() {
     prevTabRef.current = tab;
     const reduced = isPrefersReducedMotion();
     playRoomTransition(dir);
-    ambientAudio.setRoom(tab);
+    if (loadedAmbientAudio) {
+      loadedAmbientAudio.setRoom(tab);
+    } else if (isAmbientAudioStoredOn()) {
+      void loadAmbientAudio().then((ambientAudio) => ambientAudio.setRoom(tab));
+    }
 
     runRoomViewTransition({
       direction: dir,
@@ -317,9 +343,20 @@ export default function App() {
     cinematicDirector.emit({ kind: "tab_change", label: tab });
   }, []);
 
+  // TODO-VIS-015: Preload lazy ambient chunk only when user previously enabled ambient sound
+  useEffect(() => {
+    if (isAmbientAudioStoredOn()) {
+      void loadAmbientAudio().then((ambientAudio) => ambientAudio.setRoom(activeTab));
+    }
+  }, []);
+
   // TODO-VIS-015: Keep 5-room adaptive procedural ambient soundscape synced to active room
   useEffect(() => {
-    ambientAudio.setRoom(activeTab);
+    if (loadedAmbientAudio) {
+      loadedAmbientAudio.setRoom(activeTab);
+    } else if (isAmbientAudioStoredOn()) {
+      void loadAmbientAudio().then((ambientAudio) => ambientAudio.setRoom(activeTab));
+    }
   }, [activeTab]);
 
   // FAZ 1 + FAZ 7: Master Shared Visualization State (Symbol, Timeframe, Shared Candles & Cross-Panel Event Sync)
@@ -1029,7 +1066,11 @@ export default function App() {
   const handleEnterNeighborhood = async () => {
     unlockSfx();
     unlockAudio();
-    ambientAudio.resumeIfEnabled();
+    if (loadedAmbientAudio) {
+      loadedAmbientAudio.resumeIfEnabled();
+    } else if (isAmbientAudioStoredOn()) {
+      void loadAmbientAudio().then((ambientAudio) => ambientAudio.resumeIfEnabled());
+    }
     hapticMedium();
     playCashRegister();
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
@@ -2779,6 +2820,7 @@ export default function App() {
           <AudioVisualSettingsSheet
             open={settingsSheetOpen}
             onClose={() => setSettingsSheetOpen(false)}
+            activeRoom={activeTab}
             sfxOn={sfxOn}
             ttsOn={ttsOn}
             hapticsOn={hapticsOn}

@@ -63,6 +63,9 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: npm run build
 
+      - name: Enforce Main Entry JS Gzip Budget (<= 72.00 kB)
+        run: node scripts/check_bundle_budget.mjs
+
       - name: Verify Live Supabase Health
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

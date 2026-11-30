@@ -94,7 +94,9 @@ def test_vis015_structure_foley_deduplication_and_zero_assets():
     assert "document.hidden" in sfx, "sfx.ts should guard/suspend on document.hidden"
 
     # 3. App, FitilAvi, CandleReplay, AudioVisualSettingsSheet wiring
-    assert "ambientAudio.setRoom(" in app
+    assert 'import("./utils/ambientAudio")' in app, "App.tsx must lazy-split ambientAudio out of entry chunk"
+    assert 'from "./utils/ambientAudio"' not in app, "App.tsx must not statically import ambientAudio eagerly"
+    assert "setRoom(" in app
     assert "playRoomTransition(" in app
     assert "ambientAudio.resumeIfEnabled()" in app
     hero_idx = app.index("<HeroGate")
@@ -119,6 +121,62 @@ def test_vis015_structure_foley_deduplication_and_zero_assets():
     # 4. Zero new npm dependencies
     pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     assert len(pkg.get("dependencies", {})) <= 9, f"Unexpected npm deps: {pkg.get('dependencies')}"
+
+
+def test_vis015_ci_bundle_budget_gate_enforced():
+    workflow = (ROOT / ".github" / "workflows" / "ruthless-deploy.yml").read_text(encoding="utf-8")
+    budget_script = ROOT / "scripts" / "check_bundle_budget.mjs"
+    assert budget_script.is_file(), "scripts/check_bundle_budget.mjs must exist"
+    assert "node scripts/check_bundle_budget.mjs" in workflow, (
+        "CI workflow must enforce main JS gzip budget via scripts/check_bundle_budget.mjs"
+    )
+    build_idx = workflow.index("npm run build")
+    gate_idx = workflow.index("node scripts/check_bundle_budget.mjs")
+    assert gate_idx > build_idx, "Bundle budget gate must run right after npm run build"
+
+    # Prove budget gate genuinely FAILS on >72 kB gzip and PASSES on <=72 kB gzip
+    with tempfile.TemporaryDirectory(prefix="vis015_budget_") as tmpdir:
+        tmp = Path(tmpdir)
+        ok_dir = tmp / "ok"
+        ok_dir.mkdir()
+        (ok_dir / "index-TEST01.js").write_bytes(b"console.log('ok');\n" * 100)
+        res_ok = subprocess.run(
+            ["node", str(budget_script), str(ok_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_ok.returncode == 0, f"Budget script should pass small chunk: {res_ok.stdout} {res_ok.stderr}"
+        assert "[BUDGET] PASS" in res_ok.stdout
+
+        # Incompressible pseudo-random bytes via deterministic LCG -> >72,000 B even after gzip
+        over_dir = tmp / "over"
+        over_dir.mkdir()
+        state = 0x12345678
+        buf = bytearray(90_000)
+        for i in range(len(buf)):
+            state = (1664525 * state + 1013904223) & 0xFFFFFFFF
+            buf[i] = (state >> 24) & 0xFF
+        (over_dir / "index-OVER99.js").write_bytes(bytes(buf))
+        res_fail = subprocess.run(
+            ["node", str(budget_script), str(over_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_fail.returncode != 0, "Budget script MUST exit non-zero when index-*.js gzip > 72.00 kB"
+        assert "[BUDGET] FAIL" in res_fail.stderr
+
+    # If local dist/assets already exists, also verify the real built entry chunk passes <= 72.00 kB
+    dist_assets = ROOT / "dist" / "assets"
+    if dist_assets.is_dir() and list(dist_assets.glob("index-*.js")):
+        res_real = subprocess.run(
+            ["node", str(budget_script), str(dist_assets)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_real.returncode == 0, f"Real dist/assets/index-*.js exceeded 72 kB gzip:\n{res_real.stdout}\n{res_real.stderr}"
 
 
 def test_vis015_ambient_profiles_ducking_and_foley_in_node():

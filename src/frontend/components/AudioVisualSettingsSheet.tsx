@@ -52,6 +52,7 @@ import { hapticShort } from "../utils/haptics";
 interface AudioVisualSettingsSheetProps {
   open: boolean;
   onClose: () => void;
+  activeRoom?: NavTab;
   sfxOn: boolean;
   ttsOn: boolean;
   hapticsOn: boolean;
@@ -76,6 +77,7 @@ const CAST_ORDER: TraderVoiceId[] = ["selo", "mehmet", "nuri", "kemal", "sevil",
 export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> = ({
   open,
   onClose,
+  activeRoom,
   sfxOn,
   ttsOn,
   hapticsOn,
@@ -92,7 +94,7 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   const [volume, setVolumeState] = useState<number>(() => getVoiceVolume());
   const [ambientOn, setAmbientOn] = useState<boolean>(() => ambientAudio.isEnabled());
   const [ambientVol, setAmbientVol] = useState<number>(() => ambientAudio.getVolume());
-  const [ambientRoom, setAmbientRoom] = useState<NavTab>(() => ambientAudio.getRoom());
+  const [ambientRoom, setAmbientRoom] = useState<NavTab>(() => activeRoom ?? ambientAudio.getRoom());
   const [ambientDucked, setAmbientDucked] = useState<boolean>(() => ambientAudio.isDucked());
   const [ambientHidden, setAmbientHidden] = useState<boolean>(() =>
     ambientAudio.isSuspendedByHidden()
@@ -163,6 +165,14 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
       u4();
     };
   }, []);
+
+  // Keep lazy-loaded ambientAudio synced to current room when Studio drawer opens
+  useEffect(() => {
+    if (activeRoom) {
+      ambientAudio.setRoom(activeRoom);
+      setAmbientRoom(activeRoom);
+    }
+  }, [activeRoom]);
 
   // TODO-016: Lightweight live FPS meter running ONLY while the Studio Drawer is open
   useEffect(() => {
