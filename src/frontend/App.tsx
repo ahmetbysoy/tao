@@ -1438,6 +1438,31 @@ export default function App() {
     [playerSeat]
   );
 
+  const handleFocusPlayerSeatCanvas = useCallback(
+    (label?: string) => {
+      cinematicDirector.emit({
+        kind: "focus_seat",
+        traderId: "player",
+        label: label ?? playerSeat.nickname,
+      });
+      if (typeof document === "undefined") return;
+      const stage = document.querySelector<HTMLElement>(
+        '[data-testid="isometric-kahvehane-stage"]'
+      );
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      if (rect.top < 64 || rect.bottom > window.innerHeight) {
+        const reduced =
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        stage.scrollIntoView({
+          behavior: reduced ? "auto" : "smooth",
+          block: "center",
+        });
+      }
+    },
+    [playerSeat.nickname]
+  );
+
   const handleSitAtTable = useCallback(
     (nickname: string) => {
       const cleanNick = nickname.trim().slice(0, 18) || "Misafir Reis";
@@ -2552,6 +2577,7 @@ export default function App() {
                 onOpenTrade={handleOpenPlayerTrade}
                 onClosePosition={handleClosePlayerPosition}
                 onResetBalance={handleResetPlayerSeat}
+                onFocusCanvas={handleFocusPlayerSeatCanvas}
               />
               <KahvehaneSocialDeck
                 nickname={playerSeat.nickname}

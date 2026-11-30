@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import {
+  Activity,
   BadgePlus,
   Banknote,
   Crosshair,
@@ -8,6 +9,7 @@ import {
   Flame,
   Gauge,
   Play,
+  RotateCcw,
   ShieldAlert,
   Skull,
   Square,
@@ -19,6 +21,7 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { AnimatedNumber } from "./AnimatedNumber";
+import { GameTooltipInfo } from "./GameTooltip";
 import { DebtRow, PositionRow, TraderRow } from "../utils/supabase";
 import {
   previewCharacterVoice,
@@ -26,14 +29,23 @@ import {
   TraderVoiceId,
 } from "../utils/tts";
 import {
+  getTraderAvatarSrc,
   isTraderInFearVisualState,
   resolveTraderExpression,
+  TraderExpression,
 } from "../utils/avatars";
+import { findStaticAiClip } from "../utils/voiceManifest";
+import {
+  computeTraderDnaMetrics,
+  DOSSIER_EXPRESSION_GALLERY,
+  DossierExpressionOption,
+} from "../utils/traderDnaMetrics";
 import { voiceBus } from "../utils/voiceBus";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import {
   listItemEnter,
   listItemTransition,
+  TAO_EASE_OUT,
   tactileTap,
   tactileTapSubtle,
 } from "../utils/motion";
@@ -121,12 +133,52 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
   onInspectTrade,
 }) => {
   const [speakingId, setSpeakingId] = useState<TraderVoiceId | null>(null);
+  const [previewExpression, setPreviewExpression] =
+    useState<DossierExpressionOption["expression"] | null>(null);
+  const voiceGlowRef = useRef<HTMLDivElement | null>(null);
+  const voiceWaveRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    return voiceBus.subscribe((st) =>
+    setPreviewExpression(null);
+  }, [open, trader?.id]);
+
+  useEffect(() => {
+    const unsubState = voiceBus.subscribe((st) =>
       setSpeakingId(st.speaking ? st.speaker : null)
     );
-  }, []);
+    const unsubAmp = voiceBus.subscribeAmplitude((amp, speaker) => {
+      const active = Boolean(trader && speaker === trader.id && amp > 0.02);
+      if (voiceGlowRef.current) {
+        voiceGlowRef.current.style.boxShadow = active
+          ? `0 0 ${Math.round(18 + amp * 26)}px rgba(245, 158, 11, ${(0.22 + amp * 0.34).toFixed(2)}), inset 0 0 ${Math.round(12 + amp * 14)}px rgba(251, 191, 36, ${(0.08 + amp * 0.14).toFixed(2)})`
+          : "";
+      }
+      if (voiceWaveRef.current) {
+        voiceWaveRef.current.style.opacity = active ? "1" : "0";
+        const bars = voiceWaveRef.current.children;
+        const weights = [0.55, 0.9, 1.15, 0.85, 0.5];
+        for (let i = 0; i < bars.length; i++) {
+          const el = bars[i] as HTMLElement;
+          const scale = Math.min(1, 0.22 + amp * (weights[i] ?? 0.7));
+          el.style.transform = `scaleY(${scale.toFixed(2)})`;
+        }
+      }
+    });
+    return () => {
+      unsubState();
+      unsubAmp();
+    };
+  }, [trader]);
+
+  const dnaMetrics = useMemo(() => {
+    if (!trader) return [];
+    return computeTraderDnaMetrics({
+      trader,
+      positions,
+      debts,
+      openPnl,
+    });
+  }, [trader, positions, debts, openPnl]);
 
   const traderDebts = useMemo(() => {
     if (!trader) return [];
@@ -176,7 +228,17 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
   const dna = TRADER_DNA[trader.id] ?? TRADER_DNA.selo;
   const isSpeaking = speakingId === trader.id;
   const isFearVisual = isTraderInFearVisualState(trader);
-  const expression = resolveTraderExpression({ trader, openPnl });
+  const liveExpression: TraderExpression = resolveTraderExpression({
+    trader,
+    openPnl,
+  });
+  const activeExpression: TraderExpression = previewExpression ?? liveExpression;
+  const selectedGalleryOption = previewExpression
+    ? DOSSIER_EXPRESSION_GALLERY.find((g) => g.expression === previewExpression) ?? null
+    : null;
+  const activePreviewClip = selectedGalleryOption
+    ? findStaticAiClip(trader.id, selectedGalleryOption.voiceEvent, 0)
+    : null;
   const totalTrades = trader.win_count + trader.loss_count;
   const winRate =
     totalTrades > 0 ? Math.round((trader.win_count / totalTrades) * 100) : 0;
@@ -189,8 +251,17 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
     if (isSpeaking) {
       stopSpeaking();
     } else {
-      previewCharacterVoice(trader.id);
+      previewCharacterVoice(
+        trader.id,
+        selectedGalleryOption ? selectedGalleryOption.voiceEvent : "intro"
+      );
     }
+  };
+
+  const handleSelectExpression = (option: DossierExpressionOption) => {
+    hapticShort();
+    setPreviewExpression(option.expression);
+    previewCharacterVoice(trader.id, option.voiceEvent);
   };
 
   return (
@@ -204,67 +275,170 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
       onClose={onClose}
     >
       <div className="space-y-4">
-        {/* Hero Portrait + Voice Audition + Status */}
-        <div className="flex flex-col items-center gap-4 rounded-2xl border border-zinc-800/90 bg-gradient-to-br from-[#140e0a] via-zinc-950 to-black p-4 sm:flex-row sm:items-start">
-          <div className="relative shrink-0">
-            <CharacterAvatar
-              traderId={trader.id}
-              alt={trader.nickname}
-              expression={expression}
-              fear={isFearVisual}
-              sizeClass="h-28 w-28 sm:h-32 sm:w-32"
-              roundedClass="rounded-2xl"
-              showExpressionBadge
-              className="shadow-[0_0_28px_rgba(245,158,11,0.22)]"
-            />
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
-              <span
-                className={`rounded border px-2 py-0.5 font-mono text-[10px] font-black uppercase ${dna.badgeClass}`}
-              >
-                {trader.archetype}
-              </span>
-              <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-200 uppercase">
-                RUH HALİ: {trader.mood}
-              </span>
-              {trader.fear_trades_remaining > 0 && (
-                <span className="rounded border border-yellow-400/70 bg-yellow-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-yellow-200 uppercase">
-                  KORKU MODU ({trader.fear_trades_remaining} İŞLEM 1/2x)
-                </span>
-              )}
+        {/* Hero Portrait + Subtle Live Speech-Wave Glow + Interactive Expression Gallery */}
+        <div
+          ref={voiceGlowRef}
+          data-testid="dossier-voice-glow"
+          data-speaking={isSpeaking ? "true" : "false"}
+          data-active-expression={activeExpression}
+          className={`relative rounded-2xl border bg-gradient-to-br from-[#140e0a] via-zinc-950 to-black p-4 transition-colors duration-200 ${
+            isSpeaking
+              ? "border-amber-400/80 ring-1 ring-amber-400/35"
+              : "border-zinc-800/90"
+          }`}
+        >
+          <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+            <div className="flex shrink-0 flex-col items-center gap-2">
+              <div className="relative">
+                <CharacterAvatar
+                  traderId={trader.id}
+                  alt={trader.nickname}
+                  expression={activeExpression}
+                  fear={
+                    previewExpression !== null
+                      ? previewExpression === "fear"
+                      : isFearVisual
+                  }
+                  sizeClass="h-28 w-28 sm:h-32 sm:w-32"
+                  roundedClass="rounded-2xl"
+                  showExpressionBadge
+                  className="shadow-[0_0_28px_rgba(245,158,11,0.22)]"
+                />
+                {/* Subtle speech-wave equalizer ribbon on the hero frame */}
+                <div
+                  ref={voiceWaveRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-1.5 left-1/2 flex h-3 -translate-x-1/2 items-end gap-0.5 rounded-full border border-amber-400/60 bg-black/90 px-2 py-0.5 opacity-0 transition-opacity duration-150"
+                >
+                  <span className="h-full w-0.5 origin-bottom rounded-full bg-amber-300" />
+                  <span className="h-full w-0.5 origin-bottom rounded-full bg-amber-400" />
+                  <span className="h-full w-1 origin-bottom rounded-full bg-yellow-300" />
+                  <span className="h-full w-0.5 origin-bottom rounded-full bg-amber-400" />
+                  <span className="h-full w-0.5 origin-bottom rounded-full bg-amber-300" />
+                </div>
+              </div>
             </div>
 
-            <p className="text-xs leading-relaxed text-amber-100/90 italic">
-              &ldquo;{dna.signatureLine}&rdquo;
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:justify-start">
-              <m.button
-                type="button"
-                {...tactileTap}
-                onClick={handleVoiceToggle}
-                className={`min-h-[40px] gap-2 rounded-xl px-3.5 font-mono text-[11px] font-black uppercase ${
-                  isSpeaking ? "tao-btn-danger" : "tao-btn-primary"
-                }`}
-              >
-                {isSpeaking ? (
-                  <>
-                    <Square className="h-3.5 w-3.5 fill-current" />
-                    Sesi Durdur (Lip-Sync Aktif)
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    <Volume2 className="h-3.5 w-3.5" />
-                    AI Sesini Dinle
-                  </>
+            <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+              <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
+                <span
+                  className={`rounded border px-2 py-0.5 font-mono text-[10px] font-black uppercase ${dna.badgeClass}`}
+                >
+                  {trader.archetype}
+                </span>
+                <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-bold text-zinc-200 uppercase">
+                  RUH HALİ: {trader.mood}
+                </span>
+                {trader.fear_trades_remaining > 0 && (
+                  <span className="rounded border border-yellow-400/70 bg-yellow-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-yellow-200 uppercase">
+                    KORKU MODU ({trader.fear_trades_remaining} İŞLEM 1/2x)
+                  </span>
                 )}
-              </m.button>
-              <span className="font-mono text-[10px] text-zinc-400">
-                Son Sinyal: <strong className="text-zinc-200">{trader.last_signal || "Beklemede"}</strong>
+              </div>
+
+              <p
+                data-testid="dossier-active-quote"
+                className="text-xs leading-relaxed text-amber-100/90 italic"
+              >
+                &ldquo;{activePreviewClip?.text ?? dna.signatureLine}&rdquo;
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:justify-start">
+                <m.button
+                  type="button"
+                  data-testid="dossier-voice-btn"
+                  {...tactileTap}
+                  onClick={handleVoiceToggle}
+                  className={`min-h-[40px] gap-2 rounded-xl px-3.5 font-mono text-[11px] font-black uppercase ${
+                    isSpeaking ? "tao-btn-danger" : "tao-btn-primary"
+                  }`}
+                >
+                  {isSpeaking ? (
+                    <>
+                      <Square className="h-3.5 w-3.5 fill-current" />
+                      Sesi Durdur (Lip-Sync Aktif)
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <Volume2 className="h-3.5 w-3.5" />
+                      AI Sesini Dinle
+                    </>
+                  )}
+                </m.button>
+                <span className="font-mono text-[10px] text-zinc-400">
+                  Son Sinyal:{" "}
+                  <strong className="text-zinc-200">
+                    {trader.last_signal || "Beklemede"}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* TODO-VIS-017: Interactive 5-Expression Gallery (Real WebP portraits + matching AI voice clips) */}
+          <div
+            data-testid="dossier-expression-gallery"
+            className="mt-3.5 border-t border-zinc-800/80 pt-3"
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+              <span className="inline-flex items-center gap-1.5 font-bold tracking-wider text-zinc-400 uppercase">
+                <Volume2 className="h-3 w-3 text-amber-400" />
+                İfade &amp; Replik Galerisi
+                <span className="text-zinc-500">
+                  ({previewExpression ? "Önizleme" : "Canlı Durum"})
+                </span>
               </span>
+              {previewExpression !== null && (
+                <button
+                  type="button"
+                  data-testid="dossier-expression-reset-btn"
+                  onClick={() => {
+                    hapticShort();
+                    setPreviewExpression(null);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900/90 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:border-amber-400/60"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  Canlıya Dön
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {DOSSIER_EXPRESSION_GALLERY.map((option) => {
+                const isSelected = activeExpression === option.expression;
+                const thumbSrc = getTraderAvatarSrc(
+                  trader.id,
+                  option.expression === "fear",
+                  option.expression
+                );
+                return (
+                  <m.button
+                    key={option.expression}
+                    type="button"
+                    data-testid={`dossier-expression-btn-${option.expression}`}
+                    aria-pressed={isSelected}
+                    {...tactileTapSubtle}
+                    onClick={() => handleSelectExpression(option)}
+                    className={`flex min-h-[44px] cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 text-center transition ${
+                      isSelected
+                        ? `${option.accentClass} ring-1 ring-amber-400/50`
+                        : "border-zinc-800/90 bg-zinc-950/80 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+                    }`}
+                  >
+                    <img
+                      src={thumbSrc}
+                      alt={`${trader.nickname} — ${option.labelTr}`}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-9 w-9 rounded-lg object-cover"
+                    />
+                    <span className="font-mono text-[9px] font-black tracking-wide uppercase">
+                      {option.labelTr}
+                    </span>
+                  </m.button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -317,6 +491,61 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
               <Gauge className="h-3 w-3 text-amber-400" />
               Maks {trader.max_leverage}x
             </div>
+          </div>
+        </div>
+
+        {/* TODO-VIS-017: Live Real-Data Character DNA Bars (GPU scaleX 320ms ease-out) */}
+        <div
+          data-testid="dossier-dna-bars"
+          className="rounded-xl border border-zinc-800/90 bg-black/55 p-3.5"
+        >
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-black tracking-wider text-amber-300 uppercase">
+              <Activity className="h-3.5 w-3.5 text-amber-400" />
+              Canlı Karakter DNA Ölçeği
+            </span>
+            <span className="font-mono text-[9px] text-zinc-500 uppercase">
+              %100 Canlı Veri · 0 Sabit Skor
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {dnaMetrics.map((metric) => (
+              <div
+                key={`${trader.id}-${metric.id}`}
+                data-testid={`dossier-dna-bar-${metric.id}`}
+                data-score={metric.score}
+                className="space-y-1.5 rounded-lg border border-zinc-800/80 bg-zinc-950/75 p-2.5"
+              >
+                <div className="flex items-center justify-between gap-1 font-mono text-[10px]">
+                  <span className="inline-flex items-center gap-1 font-bold text-zinc-200">
+                    {metric.label}
+                    <GameTooltipInfo
+                      accent="amber"
+                      align="start"
+                      label={`${metric.label} formülü`}
+                      content={metric.formulaTooltip}
+                    />
+                  </span>
+                  <span className={`font-black tabular-nums ${metric.textClass}`}>
+                    {metric.score}
+                    <span className="text-[9px] text-zinc-500">/100</span>
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-zinc-800">
+                  <m.div
+                    key={`${trader.id}-${metric.id}-fill-${open ? "open" : "closed"}`}
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: Math.max(0.02, metric.score / 100) }}
+                    transition={{ duration: 0.32, ease: TAO_EASE_OUT }}
+                    style={{ transformOrigin: "left center" }}
+                    className={`h-full w-full rounded-full bg-gradient-to-r ${metric.barClass}`}
+                  />
+                </div>
+                <div className="truncate font-mono text-[9px] text-zinc-400">
+                  {metric.evidence}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 

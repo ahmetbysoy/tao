@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import {
+  Crosshair,
   Flame,
   RotateCcw,
   Skull,
@@ -22,6 +23,7 @@ import {
   STARTING_SEAT_BALANCE,
 } from "../utils/playerSeat";
 import { TraderRow } from "../utils/supabase";
+import { cinematicDirector } from "../utils/cinematicDirector";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import {
   listItemEnter,
@@ -50,6 +52,7 @@ interface PlayerSeatDeskProps {
   }) => void;
   onClosePosition: (positionId: string) => void;
   onResetBalance: () => void;
+  onFocusCanvas?: (label?: string) => void;
 }
 
 const SYMBOLS: SeatSymbol[] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
@@ -71,12 +74,25 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
   onOpenTrade,
   onClosePosition,
   onResetBalance,
+  onFocusCanvas,
 }) => {
   const [nickDraft, setNickDraft] = useState(seat.nickname);
   const [symbol, setSymbol] = useState<SeatSymbol>("BTCUSDT");
   const [leverage, setLeverage] = useState<number>(10);
   const [marginUsdt, setMarginUsdt] = useState<number>(250);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  const triggerPlayerCanvasFocus = (label?: string) => {
+    if (onFocusCanvas) {
+      onFocusCanvas(label);
+    } else {
+      cinematicDirector.emit({
+        kind: "focus_seat",
+        traderId: "player",
+        label: label ?? seat.nickname,
+      });
+    }
+  };
 
   const totals = useMemo(
     () => computePlayerSeatTotals(seat, livePrices),
@@ -157,6 +173,25 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
               </span>
             </div>
             <GameTooltip
+              accent="cyan"
+              align="end"
+              content="2.5D Kahvehane kamerasını 6. Koltuğa (SEN) odakla ve altın hoş geldin halkasını yak"
+            >
+              <m.button
+                type="button"
+                data-testid="player-seat-focus-canvas-btn"
+                {...tactileTapSubtle}
+                onClick={() => {
+                  hapticShort();
+                  triggerPlayerCanvasFocus(seat.nickname);
+                }}
+                className="tao-btn-ghost min-h-[38px] gap-1 rounded-xl border-cyan-500/45 px-3 text-[11px] font-black text-cyan-200 uppercase hover:border-amber-400/70 hover:text-amber-200"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                Masada Gör
+              </m.button>
+            </GameTooltip>
+            <GameTooltip
               accent="amber"
               align="end"
               content={
@@ -198,10 +233,13 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
             />
             <m.button
               type="button"
+              data-testid="player-seat-sit-btn"
               {...tactileTap}
               onClick={() => {
                 hapticMedium();
-                onSitToggle(nickDraft.trim() || "Misafir Reis");
+                const cleanNick = nickDraft.trim() || "Misafir Reis";
+                onSitToggle(cleanNick);
+                triggerPlayerCanvasFocus(cleanNick);
               }}
               className="tao-btn-primary min-h-[40px] gap-1.5 rounded-xl px-4 font-display text-xs font-black tracking-wider uppercase"
             >
@@ -229,6 +267,13 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
                 onClick={() => {
                   hapticShort();
                   onChangeAvatar(opt.id);
+                  if (seat.seated) {
+                    cinematicDirector.emit({
+                      kind: "focus_seat",
+                      traderId: "player",
+                      label: seat.nickname,
+                    });
+                  }
                 }}
                 className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-2 py-1 text-left transition active:scale-95 ${
                   selected
