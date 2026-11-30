@@ -36,6 +36,8 @@ import { playClick, playTapeClick } from "../utils/sfx";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { ChartLegend } from "./ChartPrimitives";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { GameTooltip } from "./GameTooltip";
 import { ReplayEvidenceCard, ReplayEvidenceData } from "./ReplayEvidenceCard";
 import { speakAs, speakStreetEvent, TraderVoiceId } from "../utils/tts";
 
@@ -216,6 +218,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
   const [shockRing, setShockRing] = useState<ShockRingState | null>(null);
   const [quality, setQuality] = useState<QualityTier>(() => cinematicDirector.getQuality());
   const [measuredWidth, setMeasuredWidth] = useState<number>(960);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   // Virtual What-If Replay Position
   const [virtualBalance, setVirtualBalance] = useState<number>(REPLAY_START_BALANCE);
@@ -1623,32 +1626,36 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
               </button>
 
               {/* 1-Candle Step Back / Forward */}
-              <button
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  playTapeClick("step");
-                  setPlaying(false);
-                  setCursor((c) => Math.max(0, c - 1));
-                }}
-                title="1 Mum Geri"
-                className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white sm:min-h-[36px]"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" /> 1M
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  playTapeClick("step");
-                  setPlaying(false);
-                  setCursor((c) => Math.min(candles.length - 1, c + 1));
-                }}
-                title="1 Mum İleri"
-                className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white sm:min-h-[36px]"
-              >
-                1M <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              <GameTooltip accent="sky" content="1 Mum Geri Sar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    playTapeClick("step");
+                    setPlaying(false);
+                    setCursor((c) => Math.max(0, c - 1));
+                  }}
+                  aria-label="1 Mum Geri"
+                  className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white sm:min-h-[36px]"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" /> 1M
+                </button>
+              </GameTooltip>
+              <GameTooltip accent="sky" content="1 Mum İleri Sar">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    playTapeClick("step");
+                    setPlaying(false);
+                    setCursor((c) => Math.min(candles.length - 1, c + 1));
+                  }}
+                  aria-label="1 Mum İleri"
+                  className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white sm:min-h-[36px]"
+                >
+                  1M <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </GameTooltip>
 
               {/* Event-Level Forward / Backward Stepping */}
               <button
@@ -1670,21 +1677,34 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                 Olay <ChevronRight className="h-3 w-3" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  hapticShort();
-                  playTapeClick("press");
-                  setPlaying(false);
-                  setPosition(null);
-                  setShockRing(null);
-                  setCursor(Math.min(35, Math.max(0, candles.length - 1)));
-                }}
-                title="Sıfırla"
-                className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-zinc-400 hover:text-white sm:min-h-[36px]"
+              <GameTooltip
+                accent="amber"
+                content={
+                  position
+                    ? "Açık simülasyon pozisyonunu iptal edip başa sar"
+                    : "Replay simülasyonunu başa sar"
+                }
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
+                <button
+                  type="button"
+                  data-testid="replay-reset-btn"
+                  onClick={() => {
+                    hapticShort();
+                    playTapeClick("press");
+                    if (position) {
+                      setConfirmResetOpen(true);
+                    } else {
+                      setPlaying(false);
+                      setShockRing(null);
+                      setCursor(Math.min(35, Math.max(0, candles.length - 1)));
+                    }
+                  }}
+                  aria-label="Replay simülasyonunu sıfırla"
+                  className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-zinc-400 hover:text-white sm:min-h-[36px]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </GameTooltip>
 
               <div className="flex items-center gap-1">
                 <FastForward className="h-3.5 w-3.5 text-zinc-500" />
@@ -1976,6 +1996,34 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Replay Simülasyonunu Sıfırla"
+        subtitle="Açık pozisyon ve geçmiş kayıtları temizlenecek"
+        tone="amber"
+        confirmLabel="Sıfırla"
+        cancelLabel="Devam Et"
+        description={
+          <>
+            Açık{" "}
+            <strong className="text-amber-300">
+              {position ? `${position.leverage}x ${position.side}` : "simülasyon"}
+            </strong>{" "}
+            pozisyonun iptal edilecek ve kasa yeniden{" "}
+            <strong className="text-emerald-300">${REPLAY_START_BALANCE}</strong> başlangıç
+            bakiyesine sarılacak. Emin misin?
+          </>
+        }
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          setPlaying(false);
+          setPosition(null);
+          setShockRing(null);
+          setCursor(Math.min(35, Math.max(0, candles.length - 1)));
+        }}
+      />
     </section>
   );
 };

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { getTraderAvatarSrc } from "../utils/avatars";
 import { panelReveal, tactileTapSubtle } from "../utils/motion";
+import { SceneStateCard } from "./SceneStateCard";
 
 export interface LedgerEntry {
   positionId: string;
@@ -240,10 +241,12 @@ export const DebtLedger: React.FC<DebtLedgerProps> = ({
       {/* Table (Paginated to 20 rows per page for crisp vertical rhythm) */}
       <div className="overflow-x-auto">
         {filtered.length === 0 ? (
-          <div className="rounded-lg border border-zinc-900 bg-black/40 p-6 text-center text-xs text-zinc-500">
-            Seçili filtrelere uyan kapanmış pozisyon henüz yok. İşlemler kapandıkça İntikam Defteri
-            otomatik dolar.
-          </div>
+          <SceneStateCard
+            variant="empty"
+            compact
+            title="Filtreye Uyan Kayıt Bulunamadı"
+            description="Seçili filtrelere uyan kapanmış pozisyon henüz yok. İşlemler kapandıkça İntikam Defteri otomatik dolar."
+          />
         ) : (
           <table className="w-full text-left text-xs">
             <thead className="border-b border-zinc-800 font-mono text-[10px] text-zinc-400 uppercase">

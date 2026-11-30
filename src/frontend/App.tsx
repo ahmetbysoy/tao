@@ -9,7 +9,7 @@ import { AtmosphereBackdrop } from "./components/AtmosphereBackdrop";
 import { RoomHeaderBanner } from "./components/RoomHeaderBanner";
 import { RoomTransitionStage } from "./components/RoomTransitionStage";
 import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
-import { LiveQuotesTicker } from "./components/LiveQuotesTicker";
+import { GameTooltip } from "./components/GameTooltip";
 import { SimulationDisclaimerBanner } from "./components/SimulationDisclaimerBanner";
 import type { KahvehaneFxEvent } from "./components/IsometricKahvehaneCanvas";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
@@ -17,7 +17,6 @@ import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleRe
 import { KpiBar } from "./components/KpiBar";
 import type { UrgentDebt } from "./components/DarkPatternAlerts";
 import type { OpenPosition } from "./components/LivePnL";
-import { NotificationFeed } from "./components/NotificationFeed";
 import type { LedgerEntry } from "./components/DebtLedger";
 import { SkeletonVariant, TerminalSkeleton } from "./components/TerminalSkeleton";
 import {
@@ -97,6 +96,12 @@ const LiquidationRadarVisualizer = React.lazy(() =>
 );
 const LiveEquityChart = React.lazy(() =>
   import("./components/LiveEquityChart").then((mod) => ({ default: mod.LiveEquityChart }))
+);
+const NotificationFeed = React.lazy(() =>
+  import("./components/NotificationFeed").then((mod) => ({ default: mod.NotificationFeed }))
+);
+const LiveQuotesTicker = React.lazy(() =>
+  import("./components/LiveQuotesTicker").then((mod) => ({ default: mod.LiveQuotesTicker }))
 );
 const LiquidationShow = React.lazy(() =>
   import("./components/LiquidationShow").then((mod) => ({ default: mod.LiquidationShow }))
@@ -2060,41 +2065,46 @@ export default function App() {
                         { id: "100", label: "Odak" },
                       ] as const
                     ).map((m) => (
-                      <button
+                      <GameTooltip
                         key={m.id}
-                        type="button"
-                        onClick={() => {
-                          hapticShort();
-                          setChartSplitMode(m.id);
-                        }}
-                        title="Grafik / Yan Panel oranını yeniden boyutlandır"
-                        className={`min-h-[24px] cursor-pointer rounded px-1.5 font-bold transition ${
-                          chartSplitMode === m.id
-                            ? "bg-sky-500/20 text-sky-200"
-                            : "text-zinc-500 hover:text-zinc-300"
-                        }`}
+                        accent="sky"
+                        content={`Grafik / Yan Panel oranı: ${m.label}`}
                       >
-                        {m.label}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticShort();
+                            setChartSplitMode(m.id);
+                          }}
+                          className={`min-h-[24px] cursor-pointer rounded px-1.5 font-bold transition ${
+                            chartSplitMode === m.id
+                              ? "bg-sky-500/20 text-sky-200"
+                              : "text-zinc-500 hover:text-zinc-300"
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      </GameTooltip>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hapticShort();
-                      setTelemetryOpen((o) => !o);
-                    }}
-                    aria-expanded={telemetryOpen}
-                    title="Canlı Veri Envanteri"
-                    className={`inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-bold whitespace-nowrap transition ${
-                      telemetryOpen
-                        ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
-                        : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Radio className="h-3 w-3" />
-                    <span className="hidden sm:inline">Veri Envanteri</span>
-                  </button>
+                  <GameTooltip align="end" accent="sky" content="Canlı Veri Envanteri ve Kaynak Ayrımı">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticShort();
+                        setTelemetryOpen((o) => !o);
+                      }}
+                      aria-expanded={telemetryOpen}
+                      className={`inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-bold whitespace-nowrap transition ${
+                        telemetryOpen
+                          ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
+                          : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <Radio className="h-3 w-3" />
+                      <span className="hidden sm:inline">Veri Envanteri</span>
+                    </button>
+                  </GameTooltip>
                 </div>
               </div>
 
@@ -2364,7 +2374,9 @@ export default function App() {
                       </Suspense>
                     </div>
                     <div className="min-w-0 lg:col-span-4">
-                      <NotificationFeed events={events} />
+                      <Suspense fallback={<LazyPanelFallback variant="market" label="Olay akışı yükleniyor..." />}>
+                        <NotificationFeed events={events} />
+                      </Suspense>
                     </div>
                   </div>
                 </div>
@@ -2549,12 +2561,12 @@ export default function App() {
                 onJumpToLeague={() => navigateToRoom("debts")}
                 onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
               />
+              <LiveQuotesTicker
+                quotes={liveQuotes}
+                binanceConnected={binanceConnected}
+                ttsOn={ttsOn}
+              />
             </Suspense>
-            <LiveQuotesTicker
-              quotes={liveQuotes}
-              binanceConnected={binanceConnected}
-              ttsOn={ttsOn}
-            />
             <Suspense fallback={<LazyPanelFallback variant="traders" label="Yarış pisti & analitik yükleniyor..." />}>
               <TraderRacetrackGauge
                 traders={traders}

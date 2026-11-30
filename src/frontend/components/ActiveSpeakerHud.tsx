@@ -5,6 +5,7 @@ import { ActiveVoiceState, voiceBus } from "../utils/voiceBus";
 import { CHARACTER_VOICE_META } from "../utils/voiceManifest";
 import { stopSpeaking, TraderVoiceId } from "../utils/tts";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { GameTooltip } from "./GameTooltip";
 import { hapticShort } from "../utils/haptics";
 
 const BAR_WEIGHTS = [0.45, 0.78, 1.0, 0.9, 1.0, 0.72, 0.42];
@@ -152,49 +153,52 @@ export const ActiveSpeakerHud: React.FC<ActiveSpeakerHudProps> = ({
 
           <div className="flex shrink-0 items-center gap-1">
             {!minimized && onOpenDossier && speaker !== "tefeci" && (
+              <GameTooltip align="end" content={`${meta.name} istihbarat dosyasını aç`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticShort();
+                    onOpenDossier(speaker);
+                  }}
+                  aria-label={`${meta.name} dosyasını aç`}
+                  className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-500/15 px-2 font-mono text-[10px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Dosya</span>
+                </button>
+              </GameTooltip>
+            )}
+            <GameTooltip align="end" content={minimized ? "Genişlet" : "Küçült"}>
               <button
                 type="button"
                 onClick={() => {
                   hapticShort();
-                  onOpenDossier(speaker);
+                  setMinimized((mState) => !mState);
                 }}
-                title={`${meta.name} istihbarat dosyasını aç`}
-                aria-label={`${meta.name} dosyasını aç`}
-                className="flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-500/15 px-2 font-mono text-[10px] font-black text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+                aria-expanded={!minimized}
+                aria-label={minimized ? "Konuşma çubuğunu genişlet" : "Konuşma çubuğunu küçült"}
+                className="flex min-h-[36px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:text-zinc-100 active:scale-95"
               >
-                <FileText className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Dosya</span>
+                {minimized ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                hapticShort();
-                setMinimized((mState) => !mState);
-              }}
-              aria-expanded={!minimized}
-              aria-label={minimized ? "Konuşma çubuğunu genişlet" : "Konuşma çubuğunu küçült"}
-              title={minimized ? "Genişlet" : "Küçült"}
-              className="flex min-h-[36px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-400 transition hover:text-zinc-100 active:scale-95"
-            >
-              {minimized ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                hapticShort();
-                stopSpeaking();
-              }}
-              aria-label="Sesi sustur"
-              title="Sesi sustur"
-              className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 transition hover:border-red-500/50 hover:text-red-300 active:scale-95"
-            >
-              <VolumeX className="h-3.5 w-3.5" />
-            </button>
+            </GameTooltip>
+            <GameTooltip align="end" accent="rose" content="Sesi sustur">
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  stopSpeaking();
+                }}
+                aria-label="Sesi sustur"
+                className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 transition hover:border-red-500/50 hover:text-red-300 active:scale-95"
+              >
+                <VolumeX className="h-3.5 w-3.5" />
+              </button>
+            </GameTooltip>
           </div>
         </m.aside>
       )}

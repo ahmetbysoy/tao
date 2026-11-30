@@ -36,6 +36,8 @@ import {
 } from "../utils/mahalleKupasi";
 import { playCashRegister, playClick } from "../utils/sfx";
 import { isSupabaseConfigured } from "../utils/supabase";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { SceneStateCard } from "./SceneStateCard";
 
 interface MahalleKupasiProps {
   activeSession: ActiveCupSession | null;
@@ -67,6 +69,7 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
   // TODO-VIS-007: Compact single-row golden invite strip by default so 10s Fitil Arena sits
   // above the fold; auto-expands immediately when entering via a ?cup=XXXX invite link.
   const [drawerOpen, setDrawerOpen] = useState<boolean>(() => Boolean(initialInviteCode));
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
 
   const myClientId = useMemo(() => getOrCreateClientId(), []);
 
@@ -205,9 +208,12 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
 
   if (!isSupabaseConfigured()) {
     return (
-      <section className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-4 text-xs text-zinc-400">
-        Mahalle Kupası için Supabase bağlantısı gerekir.
-      </section>
+      <SceneStateCard
+        variant="offline"
+        compact
+        title="Mahalle Kupası Çevrimdışı"
+        description="Mahalle Kupası odasına katılmak için Supabase bağlantısı gerekir."
+      />
     );
   }
 
@@ -314,8 +320,12 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
               {activeSession && (
                 <m.button
                   type="button"
+                  data-testid="cup-leave-btn"
                   {...tactileTapSubtle}
-                  onClick={handleLeave}
+                  onClick={() => {
+                    hapticShort();
+                    setConfirmLeaveOpen(true);
+                  }}
                   className="tao-btn-ghost min-h-[40px] gap-1.5 rounded-xl px-3 text-xs font-bold"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -701,6 +711,27 @@ export const MahalleKupasi: React.FC<MahalleKupasiProps> = ({
         </m.div>
         </AnimatePresence>
       )}
+
+      <ConfirmDialog
+        open={confirmLeaveOpen}
+        title="Mahalle Kupasından Ayrıl"
+        subtitle={activeSession ? `Aktif masa kodu: ${activeSession.code}` : undefined}
+        tone="danger"
+        confirmLabel="Kupadan Ayrıl"
+        cancelLabel="Kupada Kal"
+        description={
+          <>
+            <strong className="text-amber-300">{cupMeta?.title || "Mahalle Kupası"}</strong>{" "}
+            masasından ayrılmak üzeresin. İstediğin zaman davet koduyla{" "}
+            {activeSession ? `(${activeSession.code}) ` : ""}tekrar katılabilirsin.
+          </>
+        }
+        onCancel={() => setConfirmLeaveOpen(false)}
+        onConfirm={() => {
+          setConfirmLeaveOpen(false);
+          handleLeave();
+        }}
+      />
     </section>
   );
 };

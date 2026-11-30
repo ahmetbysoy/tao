@@ -14,6 +14,8 @@ import {
 } from "../utils/motion";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { AnimatedNumber } from "./AnimatedNumber";
+import { GameTooltip } from "./GameTooltip";
+import { SceneStateCard } from "./SceneStateCard";
 import { TraderVoiceId } from "../utils/tts";
 
 interface WantedLedgerCardsProps {
@@ -82,19 +84,12 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
 
   if (posters.length === 0) {
     return (
-      <section className="flex flex-col items-center rounded-2xl border border-amber-500/30 bg-zinc-950/90 p-5 text-center">
-        <img
-          src="/ui/empty-tea-glass.webp"
-          alt="Boş Arananlar Panosu"
-          className="h-14 w-14 rounded-xl border border-amber-500/30 object-cover"
-        />
-        <h3 className="mt-2 font-display text-sm font-black tracking-wider text-amber-300 uppercase">
-          ARANIYOR PANOSU BOŞ
-        </h3>
-        <p className="mt-1 text-xs text-zinc-400">
-          Şu an aktif veya gecikmiş borç senedi yok. Yeni senet keserek mahallede avı başlatabilirsin.
-        </p>
-      </section>
+      <SceneStateCard
+        variant="empty"
+        title="ARANIYOR PANOSU BOŞ"
+        description="Şu an aktif veya gecikmiş borç senedi yok. Yeni senet keserek mahallede avı başlatabilirsin."
+        className="rounded-2xl border-solid border-amber-500/30 bg-zinc-950/90"
+      />
     );
   }
 
@@ -178,31 +173,38 @@ export const WantedLedgerCards: React.FC<WantedLedgerCardsProps> = ({
               {/* Mugshot + Bounty Block */}
               <div className="flex items-start gap-3">
                 <div className="relative">
-                  <button
-                    type="button"
+                  <GameTooltip
+                    accent="rose"
+                    align="start"
                     disabled={!onOpenDossier}
-                    onClick={() => {
-                      if (!onOpenDossier) return;
-                      hapticShort();
-                      onOpenDossier(debt.trader_id);
-                    }}
-                    title={onOpenDossier ? `${nickname} istihbarat dosyasını aç` : undefined}
-                    className="group relative block cursor-pointer rounded-lg disabled:cursor-default"
+                    content={onOpenDossier ? `${nickname} istihbarat dosyasını aç` : null}
                   >
-                    <CharacterAvatar
-                      traderId={debt.trader_id}
-                      alt={nickname}
-                      fear={isFear || isOverdue}
-                      expression={isFear || isOverdue ? "fear" : "idle"}
-                      sizeClass="h-20 w-20"
-                      roundedClass="rounded-lg"
-                    />
-                    {onOpenDossier && (
-                      <span className="absolute top-1 right-1 inline-flex items-center rounded bg-black/80 px-1 py-0.5 font-mono text-[8px] font-bold text-amber-200 opacity-85 transition group-hover:opacity-100">
-                        <FileText className="h-2.5 w-2.5" />
-                      </span>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      disabled={!onOpenDossier}
+                      onClick={() => {
+                        if (!onOpenDossier) return;
+                        hapticShort();
+                        onOpenDossier(debt.trader_id);
+                      }}
+                      aria-label={onOpenDossier ? `${nickname} istihbarat dosyasını aç` : nickname}
+                      className="group relative block cursor-pointer rounded-lg disabled:cursor-default"
+                    >
+                      <CharacterAvatar
+                        traderId={debt.trader_id}
+                        alt={nickname}
+                        fear={isFear || isOverdue}
+                        expression={isFear || isOverdue ? "fear" : "idle"}
+                        sizeClass="h-20 w-20"
+                        roundedClass="rounded-lg"
+                      />
+                      {onOpenDossier && (
+                        <span className="absolute top-1 right-1 inline-flex items-center rounded bg-black/80 px-1 py-0.5 font-mono text-[8px] font-bold text-amber-200 opacity-85 transition group-hover:opacity-100">
+                          <FileText className="h-2.5 w-2.5" />
+                        </span>
+                      )}
+                    </button>
+                  </GameTooltip>
                   {(isOverdue || isFear) && (
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-lg bg-red-600/90 py-0.5 text-center font-mono text-[8px] font-black tracking-wider text-white uppercase">
                       {isFear ? "KORKU MODU" : "TEMERRÜT"}

@@ -12,6 +12,7 @@ import {
   MAX_STAGGER_ITEMS,
   tactileTapSubtle,
 } from "../utils/motion";
+import { GameTooltip } from "./GameTooltip";
 
 interface LiquidationShowProps {
   items: LiveLiquidationItem[];
@@ -132,35 +133,47 @@ export const LiquidationShow: React.FC<LiquidationShowProps> = ({
             </div>
           </div>
 
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={onToggleShake}
-            title={shakeOn ? "Ekran sarsıntısını kapat" : "Ekran sarsıntısını aç"}
-            aria-pressed={shakeOn}
-            className={`tao-btn-ghost min-h-[44px] min-w-[44px] rounded-xl ${
-              shakeOn
-                ? "border-amber-500/45 bg-amber-500/15 text-amber-300"
-                : "text-zinc-500"
-            }`}
+          <GameTooltip
+            align="end"
+            accent="amber"
+            content={shakeOn ? "Ekran sarsıntısını kapat" : "Ekran sarsıntısını aç"}
           >
-            <Waves className="h-4 w-4" />
-          </m.button>
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              onClick={onToggleShake}
+              aria-label={shakeOn ? "Ekran sarsıntısını kapat" : "Ekran sarsıntısını aç"}
+              aria-pressed={shakeOn}
+              className={`tao-btn-ghost min-h-[44px] min-w-[44px] rounded-xl ${
+                shakeOn
+                  ? "border-amber-500/45 bg-amber-500/15 text-amber-300"
+                  : "text-zinc-500"
+              }`}
+            >
+              <Waves className="h-4 w-4" />
+            </m.button>
+          </GameTooltip>
 
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={onToggleSfx}
-            title={sfxOn ? "Sesi kapat" : "Sesi aç"}
-            aria-pressed={sfxOn}
-            className={`tao-btn-ghost min-h-[44px] min-w-[44px] rounded-xl ${
-              sfxOn
-                ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
-                : "text-zinc-500"
-            }`}
+          <GameTooltip
+            align="end"
+            accent="emerald"
+            content={sfxOn ? "Sesi kapat" : "Sesi aç"}
           >
-            {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-          </m.button>
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              onClick={onToggleSfx}
+              aria-label={sfxOn ? "Sesi kapat" : "Sesi aç"}
+              aria-pressed={sfxOn}
+              className={`tao-btn-ghost min-h-[44px] min-w-[44px] rounded-xl ${
+                sfxOn
+                  ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300"
+                  : "text-zinc-500"
+              }`}
+            >
+              {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </m.button>
+          </GameTooltip>
         </div>
       </div>
 

@@ -19,6 +19,7 @@ import { pwaNotifications } from "../utils/pwaNotifications";
 import { ROOM_ORDER, ROOM_THEMES } from "../utils/roomThemes";
 import { NavTab } from "./BottomNav";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { GameTooltip } from "./GameTooltip";
 
 export interface PriceTick {
   price: number;
@@ -164,46 +165,63 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
 
           {/* Mobile Compact Single-Row Actions (>=44px touch height, saves 52px vertical row) */}
           <div className="flex shrink-0 items-center gap-1 lg:hidden">
-            <button
-              type="button"
-              onClick={onToggleTts}
-              aria-pressed={ttsOn}
-              aria-label={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
-              title={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
-              className={`tao-btn-ghost min-h-[44px] min-w-[40px] rounded-xl ${
-                ttsOn
-                  ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                  : "text-zinc-500"
-              }`}
+            <GameTooltip
+              side="bottom"
+              align="end"
+              content={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
             >
-              {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                hapticShort();
-                onOpenSettings();
-              }}
-              aria-label="AI Ses Stüdyosu ve Ayarlar"
-              title="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
-              className="tao-btn-ghost min-h-[44px] min-w-[40px] rounded-xl border-sky-500/45 bg-sky-500/12 text-sky-200"
+              <button
+                type="button"
+                onClick={onToggleTts}
+                aria-pressed={ttsOn}
+                aria-label={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
+                className={`tao-btn-ghost min-h-[44px] min-w-[40px] rounded-xl ${
+                  ttsOn
+                    ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                    : "text-zinc-500"
+                }`}
+              >
+                {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+              </button>
+            </GameTooltip>
+            <GameTooltip
+              side="bottom"
+              align="end"
+              accent="sky"
+              content="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
             >
-              <Sliders className="h-4 w-4 text-sky-300" />
-            </button>
-            <m.button
-              type="button"
-              {...tactileTapSubtle}
-              onClick={() => {
-                hapticShort();
-                onTriggerPulse();
-              }}
-              disabled={triggerBusy}
-              aria-label="Kışkırt"
-              title="Canlı emir defteri dengesiyle bir trader'ı tahtaya sür"
-              className="tao-btn-danger min-h-[44px] min-w-[40px] rounded-xl"
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  onOpenSettings();
+                }}
+                aria-label="AI Ses Stüdyosu ve Ayarlar"
+                className="tao-btn-ghost min-h-[44px] min-w-[40px] rounded-xl border-sky-500/45 bg-sky-500/12 text-sky-200"
+              >
+                <Sliders className="h-4 w-4 text-sky-300" />
+              </button>
+            </GameTooltip>
+            <GameTooltip
+              side="bottom"
+              align="end"
+              accent="rose"
+              content="Canlı emir defteri dengesiyle bir trader'ı tahtaya sür"
             >
-              <Zap className="h-4 w-4 text-red-300" />
-            </m.button>
+              <m.button
+                type="button"
+                {...tactileTapSubtle}
+                onClick={() => {
+                  hapticShort();
+                  onTriggerPulse();
+                }}
+                disabled={triggerBusy}
+                aria-label="Kışkırt"
+                className="tao-btn-danger min-h-[44px] min-w-[40px] rounded-xl"
+              >
+                <Zap className="h-4 w-4 text-red-300" />
+              </m.button>
+            </GameTooltip>
             <m.button
               type="button"
               {...tactileTapSubtle}
@@ -268,53 +286,64 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
               const roomTheme = ROOM_THEMES[id];
               const isActive = activeTab === id;
               return (
-                <button
+                <GameTooltip
                   key={id}
-                  type="button"
-                  title={`${roomTheme.title} (Kısayol: ${idx + 1})`}
-                  onClick={() => {
-                    hapticShort();
-                    onSelectTab(id);
-                  }}
-                  aria-current={isActive ? "page" : undefined}
-                  className={`relative inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition-colors 2xl:px-2.5 2xl:text-xs ${
-                    isActive
-                      ? "text-white"
-                      : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
-                  }`}
+                  side="bottom"
+                  content={roomTheme.title}
+                  shortcut={String(idx + 1)}
                 >
-                  {isActive && (
-                    <m.span
-                      layoutId="terminal-room-active-pill"
-                      transition={TAO_SPRING_SNAPPY}
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute inset-0 rounded-lg ${roomTheme.navActiveDesktopClass}`}
-                    />
-                  )}
-                  <span className="relative z-10">{roomTheme.shortLabel}</span>
-                  <kbd className="relative z-10 hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 2xl:inline-block">
-                    {idx + 1}
-                  </kbd>
-                </button>
+                  <button
+                    type="button"
+                    aria-label={`${roomTheme.title} (Kısayol: ${idx + 1})`}
+                    onClick={() => {
+                      hapticShort();
+                      onSelectTab(id);
+                    }}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`relative inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-bold whitespace-nowrap transition-colors 2xl:px-2.5 2xl:text-xs ${
+                      isActive
+                        ? "text-white"
+                        : "text-zinc-400 hover:bg-zinc-900/70 hover:text-white"
+                    }`}
+                  >
+                    {isActive && (
+                      <m.span
+                        layoutId="terminal-room-active-pill"
+                        transition={TAO_SPRING_SNAPPY}
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-0 rounded-lg ${roomTheme.navActiveDesktopClass}`}
+                      />
+                    )}
+                    <span className="relative z-10">{roomTheme.shortLabel}</span>
+                    <kbd className="relative z-10 hidden rounded border border-current/25 bg-black/30 px-1 py-0.2 font-mono text-[9px] opacity-65 2xl:inline-block">
+                      {idx + 1}
+                    </kbd>
+                  </button>
+                </GameTooltip>
               );
             })}
           </div>
 
           {/* Desktop Action Buttons (3-Tier Game Button Language) */}
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={() => {
-              hapticShort();
-              onTriggerPulse();
-            }}
-            disabled={triggerBusy}
-            title="Canlı emir defteri dengesiyle bir trader'ı işleme sok"
-            className="tao-btn-danger min-h-[38px] gap-1 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap"
+          <GameTooltip
+            side="bottom"
+            accent="rose"
+            content="Canlı emir defteri dengesiyle bir trader'ı işleme sok"
           >
-            <Zap className="h-3.5 w-3.5 text-red-300" />
-            <span>Kışkırt</span>
-          </m.button>
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              onClick={() => {
+                hapticShort();
+                onTriggerPulse();
+              }}
+              disabled={triggerBusy}
+              className="tao-btn-danger min-h-[38px] gap-1 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap"
+            >
+              <Zap className="h-3.5 w-3.5 text-red-300" />
+              <span>Kışkırt</span>
+            </m.button>
+          </GameTooltip>
 
           <m.button
             type="button"
@@ -331,63 +360,87 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
 
           {/* Desktop Sensory Quick Switches + Unified AI Voice Studio / Quality Drawer */}
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onToggleTts}
-              aria-pressed={ttsOn}
-              title={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
-              className={`tao-btn-ghost min-h-[38px] min-w-[38px] rounded-xl px-2 text-[11px] font-bold ${
-                ttsOn
-                  ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
-                  : "text-zinc-500"
-              }`}
+            <GameTooltip
+              side="bottom"
+              align="end"
+              content={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
             >
-              {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-            </button>
+              <button
+                type="button"
+                onClick={onToggleTts}
+                aria-pressed={ttsOn}
+                aria-label={ttsOn ? "AI Seslendirmeyi Kapat" : "AI Seslendirmeyi Aç"}
+                className={`tao-btn-ghost min-h-[38px] min-w-[38px] rounded-xl px-2 text-[11px] font-bold ${
+                  ttsOn
+                    ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                    : "text-zinc-500"
+                }`}
+              >
+                {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+              </button>
+            </GameTooltip>
 
-            <button
-              type="button"
-              onClick={onToggleSfx}
-              aria-pressed={sfxOn}
-              title={sfxOn ? "Ses Efektlerini Kapat" : "Ses Efektlerini Aç"}
-              className={`tao-btn-ghost min-h-[38px] min-w-[38px] rounded-xl px-2 text-[11px] font-bold ${
-                sfxOn
-                  ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-300"
-                  : "text-zinc-500"
-              }`}
+            <GameTooltip
+              side="bottom"
+              align="end"
+              accent="emerald"
+              content={sfxOn ? "Ses Efektlerini Kapat" : "Ses Efektlerini Aç"}
             >
-              {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-            </button>
+              <button
+                type="button"
+                onClick={onToggleSfx}
+                aria-pressed={sfxOn}
+                aria-label={sfxOn ? "Ses Efektlerini Kapat" : "Ses Efektlerini Aç"}
+                className={`tao-btn-ghost min-h-[38px] min-w-[38px] rounded-xl px-2 text-[11px] font-bold ${
+                  sfxOn
+                    ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-300"
+                    : "text-zinc-500"
+                }`}
+              >
+                {sfxOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
+            </GameTooltip>
 
             {canInstallPwa && (
+              <GameTooltip
+                side="bottom"
+                align="end"
+                content="TEFECİ Terminalini Ana Ekrana Kur (PWA)"
+              >
+                <m.button
+                  type="button"
+                  {...tactileTapSubtle}
+                  onClick={() => {
+                    hapticShort();
+                    void pwaNotifications.promptInstall();
+                  }}
+                  className="tao-btn-primary min-h-[38px] gap-1 rounded-xl px-2 text-[11px] font-black"
+                >
+                  <Download className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Kur</span>
+                </m.button>
+              </GameTooltip>
+            )}
+
+            <GameTooltip
+              side="bottom"
+              align="end"
+              accent="sky"
+              content="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
+            >
               <m.button
                 type="button"
                 {...tactileTapSubtle}
                 onClick={() => {
                   hapticShort();
-                  void pwaNotifications.promptInstall();
+                  onOpenSettings();
                 }}
-                title="TEFECİ Terminalini Ana Ekrana Kur (PWA)"
-                className="tao-btn-primary min-h-[38px] gap-1 rounded-xl px-2 text-[11px] font-black"
+                className="tao-btn-ghost min-h-[38px] gap-1 rounded-xl border-sky-500/45 bg-sky-500/12 px-2 text-[11px] font-bold whitespace-nowrap text-sky-200 hover:bg-sky-500/20"
               >
-                <Download className="h-3.5 w-3.5 text-amber-300" />
-                <span>Kur</span>
+                <Sliders className="h-3.5 w-3.5 text-sky-300" />
+                <span>Stüdyo</span>
               </m.button>
-            )}
-
-            <m.button
-              type="button"
-              {...tactileTapSubtle}
-              onClick={() => {
-                hapticShort();
-                onOpenSettings();
-              }}
-              title="AI Ses Stüdyosu, Kalite & Duyusal Ayarlar"
-              className="tao-btn-ghost min-h-[38px] gap-1 rounded-xl border-sky-500/45 bg-sky-500/12 px-2 text-[11px] font-bold whitespace-nowrap text-sky-200 hover:bg-sky-500/20"
-            >
-              <Sliders className="h-3.5 w-3.5 text-sky-300" />
-              <span>Stüdyo</span>
-            </m.button>
+            </GameTooltip>
           </div>
         </div>
       </div>

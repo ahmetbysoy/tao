@@ -12,6 +12,7 @@ import { hapticShort } from "../utils/haptics";
 import { LiveMarketQuote, SPEAKER_ACCENT } from "../utils/liveQuotes";
 import { speakAs } from "../utils/tts";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { GameTooltip } from "./GameTooltip";
 import { SimulationDisclaimerBanner } from "./SimulationDisclaimerBanner";
 
 interface LiveQuotesTickerProps {
@@ -150,18 +151,26 @@ export const LiveQuotesTicker: React.FC<LiveQuotesTickerProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticShort();
-                    speakAs(latest.speakerId, latest.text);
-                  }}
-                  title={ttsOn ? "Repliği sesli oku" : "Sesli okuma (TTS kapalıysa tarayıcı ayarını açın)"}
-                  className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 text-[11px] font-bold text-amber-200 transition hover:bg-amber-900/50 active:scale-95"
+                <GameTooltip
+                  align="end"
+                  content={
+                    ttsOn
+                      ? "Repliği sesli oku"
+                      : "Sesli okuma (TTS kapalıysa üst çubuktan açabilirsin)"
+                  }
                 >
-                  <Volume2 className="h-4 w-4" />
-                  Dinle
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      speakAs(latest.speakerId, latest.text);
+                    }}
+                    className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-950/40 px-3 text-[11px] font-bold text-amber-200 transition hover:bg-amber-900/50 active:scale-95"
+                  >
+                    <Volume2 className="h-4 w-4" />
+                    Dinle
+                  </button>
+                </GameTooltip>
               </m.div>
             );
           })()}

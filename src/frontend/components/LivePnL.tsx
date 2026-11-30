@@ -19,6 +19,8 @@ import {
   tactileTap,
 } from "../utils/motion";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { GameTooltip } from "./GameTooltip";
+import { SceneStateCard } from "./SceneStateCard";
 import { TraderExpression } from "../utils/avatars";
 import { TICK_RING_CAPACITY, TickHistoryRing } from "../utils/tickHistoryRing";
 
@@ -306,45 +308,51 @@ const HoldToForceCloseButton: React.FC<{ onConfirm: () => void }> = ({ onConfirm
   const hatchSlidePct = holding ? Math.min(104, 78 + progress * 0.26) : 0;
 
   return (
-    <button
-      type="button"
-      data-testid="kill-switch-btn"
-      data-holding={holding ? "true" : "false"}
-      data-progress={Math.round(progress)}
-      onPointerDown={startHold}
-      onPointerMove={handlePointerMove}
-      onPointerUp={stopHold}
-      onPointerLeave={stopHold}
-      onPointerCancel={stopHold}
-      onContextMenu={(e) => e.preventDefault()}
-      title="Mekanik Kill-Switch: Zorla kapatmak için 900ms basılı tut"
-      className="relative inline-flex min-h-[46px] min-w-[142px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-red-500/75 bg-zinc-950 px-3 text-[11px] font-black tracking-wider uppercase shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+    <GameTooltip
+      accent="rose"
+      align="end"
+      content="Mekanik Kill-Switch: Zorla kapatmak için 900ms basılı tut"
     >
-      {/* Armed chamber crimson charge bar (GPU scaleX) */}
-      <span
-        aria-hidden="true"
-        data-testid="kill-switch-fill"
-        className="pointer-events-none absolute inset-0 origin-left bg-gradient-to-r from-red-700 via-red-600 to-rose-500"
-        style={{ transform: `scaleX(${progress / 100})` }}
-      />
-      <span className="relative z-10 inline-flex items-center gap-1.5 font-mono text-[11px] font-black text-rose-100">
-        <XCircle className="h-3.5 w-3.5 shrink-0" />
-        {holding ? `KAPAT ${Math.round(progress)}%` : "ZORLA KAPAT"}
-      </span>
-
-      {/* Mechanical yellow-black hazard-striped sliding safety cover */}
-      <span
-        data-testid="kill-switch-cover"
-        data-cover-open={holding ? "true" : "false"}
-        className="hazard-tape-banner pointer-events-none absolute inset-0 z-20 flex items-center justify-center border border-amber-400/60 px-2 shadow-md transition-transform duration-150 ease-out"
-        style={{ transform: `translate3d(${hatchSlidePct}%, 0, 0)` }}
+      <button
+        type="button"
+        data-testid="kill-switch-btn"
+        data-holding={holding ? "true" : "false"}
+        data-progress={Math.round(progress)}
+        onPointerDown={startHold}
+        onPointerMove={handlePointerMove}
+        onPointerUp={stopHold}
+        onPointerLeave={stopHold}
+        onPointerCancel={stopHold}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label="Mekanik Kill-Switch: Zorla kapatmak için 900ms basılı tut"
+        className="relative inline-flex min-h-[46px] min-w-[142px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-red-500/75 bg-zinc-950 px-3 text-[11px] font-black tracking-wider uppercase shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
       >
-        <span className="hazard-tape-capsule inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-black tracking-wider uppercase">
-          <ShieldAlert className="h-3 w-3 shrink-0 text-amber-400" />
-          BASILI TUT
+        {/* Armed chamber crimson charge bar (GPU scaleX) */}
+        <span
+          aria-hidden="true"
+          data-testid="kill-switch-fill"
+          className="pointer-events-none absolute inset-0 origin-left bg-gradient-to-r from-red-700 via-red-600 to-rose-500"
+          style={{ transform: `scaleX(${progress / 100})` }}
+        />
+        <span className="relative z-10 inline-flex items-center gap-1.5 font-mono text-[11px] font-black text-rose-100">
+          <XCircle className="h-3.5 w-3.5 shrink-0" />
+          {holding ? `KAPAT ${Math.round(progress)}%` : "ZORLA KAPAT"}
         </span>
-      </span>
-    </button>
+
+        {/* Mechanical yellow-black hazard-striped sliding safety cover */}
+        <span
+          data-testid="kill-switch-cover"
+          data-cover-open={holding ? "true" : "false"}
+          className="hazard-tape-banner pointer-events-none absolute inset-0 z-20 flex items-center justify-center border border-amber-400/60 px-2 shadow-md transition-transform duration-150 ease-out"
+          style={{ transform: `translate3d(${hatchSlidePct}%, 0, 0)` }}
+        >
+          <span className="hazard-tape-capsule inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-black tracking-wider uppercase">
+            <ShieldAlert className="h-3 w-3 shrink-0 text-amber-400" />
+            BASILI TUT
+          </span>
+        </span>
+      </button>
+    </GameTooltip>
   );
 };
 
@@ -623,36 +631,29 @@ export const LivePnL: React.FC<LivePnLProps> = ({
       )}
 
       {positions.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-dashed border-zinc-800 bg-zinc-950/75 p-5">
-          <div className="flex items-center gap-3.5">
-            <img
-              src="/ui/empty-tea-glass.webp"
-              alt="Boş Masa"
-              className="h-14 w-14 shrink-0 rounded-xl border border-amber-500/25 object-cover shadow-md"
-            />
-            <div className="space-y-1">
-              <div className="font-display text-sm font-bold text-zinc-200">
-                Masa sessiz — 5 mahalle trader&apos;ı canlı Binance tahtasını süzüyor...
-              </div>
-              <p className="text-xs text-zinc-400">
-                Algoritmalar gerçek emir defteri dengesi, funding sapması veya likidasyon fitili
-                bekliyor.
-              </p>
-            </div>
-          </div>
-          <m.button
-            type="button"
-            {...tactileTap}
-            onClick={() => {
-              hapticShort();
-              onTriggerPulse();
-            }}
-            className="tao-btn-danger min-h-[44px] gap-2 rounded-xl px-4 text-xs font-black tracking-wider uppercase"
-          >
-            <Zap className="h-4 w-4 text-red-300" />
-            Anında İşlem Kışkırt
-          </m.button>
-        </div>
+        <SceneStateCard
+          variant={binanceConnected ? "empty" : "offline"}
+          title={
+            binanceConnected
+              ? "Masa sessiz — 5 mahalle trader'ı canlı Binance tahtasını süzüyor..."
+              : "Binance bağlantısı bekleniyor — canlı pozisyon akışı beklemede"
+          }
+          description="Algoritmalar gerçek emir defteri dengesi, funding sapması veya likidasyon fitili bekliyor."
+          action={
+            <m.button
+              type="button"
+              {...tactileTap}
+              onClick={() => {
+                hapticShort();
+                onTriggerPulse();
+              }}
+              className="tao-btn-danger min-h-[44px] gap-2 rounded-xl px-4 text-xs font-black tracking-wider uppercase"
+            >
+              <Zap className="h-4 w-4 text-red-300" />
+              Anında İşlem Kışkırt
+            </m.button>
+          }
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           <AnimatePresence initial={false}>

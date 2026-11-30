@@ -41,6 +41,7 @@ import {
   computeVWAP,
 } from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
+import { GameTooltip } from "./GameTooltip";
 import { hapticShort } from "../utils/haptics";
 
 interface LiveCandlestickBoardProps {
@@ -783,31 +784,38 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
             </>
           )}
 
-          <button
-            type="button"
-            disabled={loadingOlder || candles.length === 0 || candles.length >= 560}
-            onClick={() => {
-              hapticShort();
-              loadOlderCandles();
-            }}
-            title="Daha eski gerçek borsa mumlarını yükle"
-            className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[10px] font-bold text-zinc-300 transition hover:bg-zinc-900 hover:text-white disabled:opacity-40 sm:min-h-[34px] sm:px-2.5"
+          <GameTooltip
+            align="end"
+            accent="sky"
+            content="Daha eski gerçek borsa mumlarını yükle"
           >
-            {loadingOlder ? "Yükleniyor..." : `+140 (${candles.length})`}
-          </button>
+            <button
+              type="button"
+              disabled={loadingOlder || candles.length === 0 || candles.length >= 560}
+              onClick={() => {
+                hapticShort();
+                loadOlderCandles();
+              }}
+              className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[10px] font-bold text-zinc-300 transition hover:bg-zinc-900 hover:text-white disabled:opacity-40 sm:min-h-[34px] sm:px-2.5"
+            >
+              {loadingOlder ? "Yükleniyor..." : `+140 (${candles.length})`}
+            </button>
+          </GameTooltip>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              hapticShort();
-              reloadSeries(symbol, interval);
-            }}
-            aria-label="Grafiği yenile"
-            className="inline-flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-300 transition hover:bg-zinc-900 disabled:opacity-50 sm:min-h-[34px] sm:min-w-[34px]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          </button>
+          <GameTooltip align="end" accent="sky" content="Grafiği yeniden yükle">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                hapticShort();
+                reloadSeries(symbol, interval);
+              }}
+              aria-label="Grafiği yenile"
+              className="inline-flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-300 transition hover:bg-zinc-900 disabled:opacity-50 sm:min-h-[34px] sm:min-w-[34px]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </GameTooltip>
         </div>
       </div>
 

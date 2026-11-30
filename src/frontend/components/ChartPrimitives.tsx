@@ -1,5 +1,5 @@
 import React from "react";
-import { Loader2 } from "lucide-react";
+import { SceneStateCard } from "./SceneStateCard";
 
 export interface ChartTooltipRow {
   label: string;
@@ -88,7 +88,7 @@ export const ChartLegend: React.FC<{
 );
 
 /**
- * FAZ A4 + FAZ 6: Branded Loading, Empty & Disconnected State Panel using bespoke artwork.
+ * FAZ A4 + FAZ 6 + TODO-VIS-016: Branded Loading, Empty & Disconnected State Panel powered by SceneStateCard.
  */
 export const ChartStatePanel: React.FC<{
   variant: "loading" | "empty" | "disconnected";
@@ -97,30 +97,11 @@ export const ChartStatePanel: React.FC<{
   heightClass?: string;
   action?: React.ReactNode;
 }> = ({ variant, title, description, heightClass = "min-h-[120px]", action }) => (
-  <div
-    className={`flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-5 text-center font-mono ${heightClass} ${
-      variant === "disconnected"
-        ? "border-amber-500/45 bg-amber-950/20 text-amber-200"
-        : "border-zinc-800 bg-zinc-950/75 text-zinc-400"
-    }`}
-  >
-    {variant === "loading" && <Loader2 className="h-5 w-5 animate-spin text-sky-400" />}
-    {variant === "disconnected" && (
-      <img
-        src="/ui/offline-lantern.webp"
-        alt="Bağlantı Koptu"
-        className="h-14 w-14 rounded-xl border border-amber-500/35 object-cover shadow-md"
-      />
-    )}
-    {variant === "empty" && (
-      <img
-        src="/ui/empty-tea-glass.webp"
-        alt="Veri Bekleniyor"
-        className="h-14 w-14 rounded-xl border border-zinc-700/60 object-cover opacity-90 shadow-md"
-      />
-    )}
-    <div className="text-[11px] font-bold">{title}</div>
-    {description && <p className="max-w-md text-[10px] text-zinc-400">{description}</p>}
-    {action && <div className="mt-1">{action}</div>}
-  </div>
+  <SceneStateCard
+    variant={variant === "disconnected" ? "offline" : variant}
+    title={title}
+    description={description}
+    action={action}
+    className={heightClass}
+  />
 );

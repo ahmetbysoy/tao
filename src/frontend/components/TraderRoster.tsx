@@ -22,6 +22,7 @@ import {
   resolveTraderExpression,
 } from "../utils/avatars";
 import { CharacterAvatar } from "./CharacterAvatar";
+import { GameTooltip } from "./GameTooltip";
 
 interface TraderRosterProps {
   traders: TraderRow[];
@@ -283,18 +284,20 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
                 {moodCfg.label}
               </span>
               {onOpenDossier && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticShort();
-                    onOpenDossier(t.id);
-                  }}
-                  title={`${t.nickname} tam istihbarat dosyasını aç`}
-                  className="inline-flex min-h-[26px] cursor-pointer items-center gap-1 rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
-                >
-                  <FileText className="h-2.5 w-2.5" />
-                  Dosya
-                </button>
+                <GameTooltip align="end" content={`${t.nickname} tam istihbarat dosyasını aç`}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticShort();
+                      onOpenDossier(t.id);
+                    }}
+                    aria-label={`${t.nickname} tam istihbarat dosyasını aç`}
+                    className="inline-flex min-h-[26px] cursor-pointer items-center gap-1 rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
+                  >
+                    <FileText className="h-2.5 w-2.5" />
+                    Dosya
+                  </button>
+                </GameTooltip>
               )}
             </div>
           </div>
@@ -393,56 +396,60 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-zinc-900 pt-2.5 sm:grid-cols-4 xl:grid-cols-2">
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={() => {
-              hapticShort();
-              onOpenLoanFor(t.id);
-            }}
-            className="tao-btn-primary min-h-[44px] gap-1 rounded-lg px-2 text-[11px] font-bold"
-            title="Bu trader'a yeni borç ver"
-          >
-            <BadgePlus className="h-3.5 w-3.5 text-amber-300" /> Borç
-          </m.button>
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={() => {
-              hapticMedium();
-              onSendEnforcerTo(t.id, t.nickname);
-            }}
-            className="tao-btn-danger min-h-[44px] gap-1 rounded-lg px-2 text-[11px] font-bold"
-            title="Çırağı gönder (Korku modu)"
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-rose-200" /> Çırak
-          </m.button>
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={() => {
-              hapticShort();
-              onTriggerTradeFor(t.id, t.nickname);
-            }}
-            className="tao-btn-danger min-h-[44px] gap-1 rounded-lg px-2 text-[11px] font-bold"
-            title="Canlı emir defteri dengesiyle pozisyon açtır"
-          >
-            <Zap className="h-3.5 w-3.5 text-red-300" /> Kışkırt
-          </m.button>
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            disabled={!canCollect}
-            onClick={() => {
-              if (!activeDebtObj || !canCollect) return;
-              hapticMedium();
-              onCollectFromTrader(t, activeDebtObj);
-            }}
-            className="tao-btn-ghost min-h-[44px] gap-1 rounded-lg border-emerald-500/40 bg-emerald-500/12 px-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/22"
-            title="Kasadan tahsilat yap"
-          >
-            <Banknote className="h-3.5 w-3.5 text-emerald-300" /> Tahsil
-          </m.button>
+          <GameTooltip className="w-full" align="start" content="Bu trader'a yeni borç ver">
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              onClick={() => {
+                hapticShort();
+                onOpenLoanFor(t.id);
+              }}
+              className="tao-btn-primary min-h-[44px] w-full gap-1 rounded-lg px-2 text-[11px] font-bold"
+            >
+              <BadgePlus className="h-3.5 w-3.5 text-amber-300" /> Borç
+            </m.button>
+          </GameTooltip>
+          <GameTooltip className="w-full" accent="rose" align="end" content="Çırağı gönder (Korku modu)">
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              onClick={() => {
+                hapticMedium();
+                onSendEnforcerTo(t.id, t.nickname);
+              }}
+              className="tao-btn-danger min-h-[44px] w-full gap-1 rounded-lg px-2 text-[11px] font-bold"
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-rose-200" /> Çırak
+            </m.button>
+          </GameTooltip>
+          <GameTooltip className="w-full" accent="rose" align="start" content="Canlı emir defteri dengesiyle pozisyon açtır">
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              onClick={() => {
+                hapticShort();
+                onTriggerTradeFor(t.id, t.nickname);
+              }}
+              className="tao-btn-danger min-h-[44px] w-full gap-1 rounded-lg px-2 text-[11px] font-bold"
+            >
+              <Zap className="h-3.5 w-3.5 text-red-300" /> Kışkırt
+            </m.button>
+          </GameTooltip>
+          <GameTooltip className="w-full" accent="emerald" align="end" content="Kasadan tahsilat yap">
+            <m.button
+              type="button"
+              {...tactileTapSubtle}
+              disabled={!canCollect}
+              onClick={() => {
+                if (!activeDebtObj || !canCollect) return;
+                hapticMedium();
+                onCollectFromTrader(t, activeDebtObj);
+              }}
+              className="tao-btn-ghost min-h-[44px] w-full gap-1 rounded-lg border-emerald-500/40 bg-emerald-500/12 px-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/22"
+            >
+              <Banknote className="h-3.5 w-3.5 text-emerald-300" /> Tahsil
+            </m.button>
+          </GameTooltip>
         </div>
       </div>
     </m.div>

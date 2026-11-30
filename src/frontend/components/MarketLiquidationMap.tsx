@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { Flame, Layers, Target } from "lucide-react";
+import { Flame, Target } from "lucide-react";
 import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { ReplaySymbol } from "../utils/candleReplay";
 import { bucketMarketLiquidations } from "../utils/quantAnalytics";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { ChartLegend, ChartStatePanel, UnifiedChartTooltip } from "./ChartPrimitives";
+import { SceneStateCard } from "./SceneStateCard";
 import { hapticShort } from "../utils/haptics";
 
 interface MarketLiquidationMapProps {
@@ -254,15 +255,12 @@ const MarketLiquidationMapInner: React.FC<MarketLiquidationMapProps> = ({
       <div className="mt-3 space-y-1.5">
         {scope === "symbol" ? (
           buckets.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-zinc-800 bg-zinc-950/60 px-4 py-7 text-center text-xs text-zinc-500">
-              <Layers className="mb-1.5 h-4 w-4 text-zinc-600" />
-              <span>
-                {symbol} için bu pencerede henüz gerçek $10K+ Binance likidasyon kümesi oluşmadı.
-              </span>
-              <span className="mt-1 text-[10px] text-zinc-600">
-                Sahte ısı haritası üretilmez; &ldquo;Tüm Piyasa&rdquo; görünümüne geçebilirsiniz.
-              </span>
-            </div>
+            <SceneStateCard
+              variant={binanceConnected ? "empty" : "offline"}
+              compact
+              title={`${symbol} için gerçek $10K+ likidasyon kümesi henüz oluşmadı`}
+              description='Sahte ısı haritası üretilmez; "Tüm Piyasa" görünümüne geçebilirsiniz.'
+            />
           ) : (
             buckets.map((b) => {
               const isAboveMark = markPrice > 0 && b.priceLevel >= markPrice;
@@ -331,9 +329,15 @@ const MarketLiquidationMapInner: React.FC<MarketLiquidationMapProps> = ({
             })
           )
         ) : topAllSymbols.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-zinc-800 bg-zinc-950/60 p-6 text-center text-xs text-zinc-500">
-            Canlı Binance Futures !forceOrder@arr likidasyon akışı bekleniyor...
-          </div>
+          <SceneStateCard
+            variant={binanceConnected ? "empty" : "offline"}
+            compact
+            title={
+              binanceConnected
+                ? "Canlı Binance Futures !forceOrder@arr likidasyon akışı bekleniyor..."
+                : "Binance likidasyon akışı çevrimdışı — yeniden bağlanılıyor"
+            }
+          />
         ) : (
           topAllSymbols.map((row) => {
             const total = row.longUsd + row.shortUsd;

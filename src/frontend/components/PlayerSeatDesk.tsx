@@ -31,6 +31,8 @@ import {
   tactileTapSubtle,
 } from "../utils/motion";
 import { AnimatedNumber } from "./AnimatedNumber";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { GameTooltip, GameTooltipInfo } from "./GameTooltip";
 
 interface PlayerSeatDeskProps {
   seat: PlayerSeatState;
@@ -74,6 +76,7 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
   const [symbol, setSymbol] = useState<SeatSymbol>("BTCUSDT");
   const [leverage, setLeverage] = useState<number>(10);
   const [marginUsdt, setMarginUsdt] = useState<number>(250);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const totals = useMemo(
     () => computePlayerSeatTotals(seat, livePrices),
@@ -116,6 +119,12 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
               <h3 className="font-display text-sm font-black tracking-wider text-cyan-200 uppercase">
                 6. Koltuk — Masaya Sen de Otur
               </h3>
+              <GameTooltipInfo
+                accent="cyan"
+                align="start"
+                label="6. Koltuk simülasyon bilgisi"
+                content="Gerçek Binance Futures mark fiyatıyla 5 AI botla izole kaldıraçlı sanal yarış; gerçek para riski içermez."
+              />
               <span className="rounded border border-cyan-500/35 bg-cyan-950/50 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200 uppercase">
                 {activeAvatarOption.label}
               </span>
@@ -147,20 +156,35 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
                 ${totals.openPnl.toFixed(1)})
               </span>
             </div>
-            {totals.totalEquity < 50 && seat.positions.length === 0 && (
+            <GameTooltip
+              accent="amber"
+              align="end"
+              content={
+                totals.totalEquity < 50 && seat.positions.length === 0
+                  ? `Kasa boşaldı — $${STARTING_SEAT_BALANCE} sanal bakiyeyi onayla ve yenile`
+                  : `6. Koltuk kasasını $${STARTING_SEAT_BALANCE} başlangıç bakiyesine sıfırla`
+              }
+            >
               <m.button
                 type="button"
+                data-testid="player-seat-reset-btn"
                 {...tactileTapSubtle}
                 onClick={() => {
                   hapticShort();
-                  onResetBalance();
+                  setConfirmResetOpen(true);
                 }}
-                className="tao-btn-primary min-h-[38px] gap-1 rounded-xl px-3 text-[11px] font-black uppercase"
+                className={`${
+                  totals.totalEquity < 50 && seat.positions.length === 0
+                    ? "tao-btn-primary"
+                    : "tao-btn-ghost border-zinc-700/90 text-zinc-300 hover:border-amber-400/60 hover:text-amber-200"
+                } min-h-[38px] gap-1 rounded-xl px-3 text-[11px] font-black uppercase`}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                ${STARTING_SEAT_BALANCE} Yenile
+                {totals.totalEquity < 50 && seat.positions.length === 0
+                  ? `$${STARTING_SEAT_BALANCE} Yenile`
+                  : "Sıfırla"}
               </m.button>
-            )}
+            </GameTooltip>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -410,6 +434,39 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
         </m.div>
       )}
       </AnimatePresence>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="6. Koltuk Bakiyesini Sıfırla"
+        subtitle="Geri alınamaz sanal kasa sıfırlaması"
+        tone="amber"
+        confirmLabel={`$${STARTING_SEAT_BALANCE} Sıfırla`}
+        cancelLabel="Vazgeç"
+        description={
+          seat.positions.length > 0 ? (
+            <>
+              Mevcut özkaynağın{" "}
+              <strong className="text-white">${totals.totalEquity.toFixed(1)}</strong> ve açık{" "}
+              <strong className="text-amber-300">{seat.positions.length} pozisyonun</strong>{" "}
+              kapatılarak 6. Koltuk kasan yeniden{" "}
+              <strong className="text-emerald-300">${STARTING_SEAT_BALANCE}</strong> başlangıç
+              bakiyesine sıfırlanacak. Emin misin?
+            </>
+          ) : (
+            <>
+              6. Koltuk kasan (mevcut{" "}
+              <strong className="text-white">${totals.totalEquity.toFixed(1)}</strong>) yeniden{" "}
+              <strong className="text-emerald-300">${STARTING_SEAT_BALANCE}</strong> sanal
+              başlangıç bakiyesine sıfırlanacak. Onaylıyor musun?
+            </>
+          )
+        }
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          onResetBalance();
+        }}
+      />
     </section>
   );
 };

@@ -498,19 +498,13 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 #### `TODO-VIS-016` — Birleşik `GameTooltip`, `ConfirmDialog` & `SceneStateCard` (Boş/Hata/Çevrimdışı) Sistemi
 - **Öncelik:** `P2`
 - **İlgili oda:** Global / Sistem Durumları & Erişilebilirlik
-- **Mevcut durum:** Statik tarama kanıtı: 18 bileşende tarayıcı varsayılan `title="..."` kullanılıyor (`role="tooltip"` = `0`), onay diyaloğu (`ConfirmDialog`) = `0`, standart boş/çevrimdışı/hata kartı (`EmptyState`) = `0` (`empty-tea-glass.webp`, `offline-lantern.webp`, `error-fuse.webp` farklı stillerde dağınık kullanılıyor).
-- **Tespit edilen eksiklik:** Tarayıcı sarı/gri varsayılan tooltip'leri neo-noir atmosferi kırıyor; bakiye sıfırlama gibi geri alınamaz aksiyonlarda tematik onay yok; boş durumlar tutarsız.
-- **Hedef:** Tüm sistem mikro-yüzeylerini (ipucu, onay, boş, çevrimdışı, hata) tek tutarlı AAA oyun görsel dilinde standartlaştırmak.
-- **Tasarım yaklaşımı:**
-  1. **`GameTooltip.tsx`:** Koyu cam + ince pirinç/oda-rengi kenarlık, `150ms` gecikmeli açılış, klavye `focus-visible` ve mobil dokunmatik bilgi simgesi desteği, `role="tooltip"` + `aria-describedby`.
-  2. **`ConfirmDialog.tsx`:** Mevcut `BottomSheet` tabanlı, geri alınamaz eylemler için (`PlayerSeatDesk` bakiye sıfırlama, `MahalleKupasi` kupadan çıkış vb.) ikonik uyarı ve çift butonlu onay.
-  3. **`SceneStateCard.tsx`:** 3 hazır tematik sahne varyantı (`empty` → `empty-tea-glass.webp`, `offline` → `offline-lantern.webp`, `error` → `error-fuse.webp`) + opsiyonel yeniden dene/aksiyon butonu.
-- **Animasyonlar:** Tooltip `120ms` opacity+scale (`0.96 → 1`); `SceneStateCard` hafif giriş (`200ms`).
-- **Teknik yaklaşım:** Yeni 3 küçük bileşen (`GameTooltip.tsx`, `ConfirmDialog.tsx`, `SceneStateCard.tsx`) oluştur; en görünür 10 bileşendeki `title=` ve boş durum kutularını bunlara bağla.
-- **Bağımlılıklar:** `TODO-VIS-014`.
-- **Performans etkisi:** İhmal edilebilir (`< 2.5 kB gz`).
-- **Kabul kriterleri:** En az 10 etkileşimli noktada `role="tooltip"` aktif; 6. Koltuk sıfırlama işlemi `ConfirmDialog` üzerinden onaylanır; `empty/offline/error` durumları kırık görselsiz tek görsel dille görünür.
-- **Test yöntemi:** Playwright klavye odak/tooltip + `ConfirmDialog` iptal/onay E2E testi.
+- **Durum:** ✅ **TAMAMLANDI** (`src/frontend/components/GameTooltip.tsx`, `src/frontend/components/ConfirmDialog.tsx`, `src/frontend/components/SceneStateCard.tsx`, `tests/test_visual_overhaul_sprint3_vis016.py`)
+- **Uygulanan Sistem:**
+  1. **`GameTooltip.tsx` (+ dokunmatik `GameTooltipInfo`):** Koyu cam + ince pirinç/oda-rengi kenarlık, `createPortal(..., document.body)` + viewport kenar sınırlandırması (`overflow-hidden` kartlarda sıfır kırpılma), `150ms` hover açılış gecikmesi, anında klavye `focus` açılışı, `Escape` / scroll kapatma, `120ms` GPU opacity+scale (`0.96 → 1`) animasyonu, `role="tooltip"` + `aria-describedby`. 11 bileşende 31 çağrı noktasına (`TerminalHeader`, `TraderRoster`, `ActiveSpeakerHud`, `CandleReplay`, `LiquidationShow`, `LiveCandlestickBoard`, `PlayerSeatDesk`, `LivePnL`, `LiveQuotesTicker`, `WantedLedgerCards`, `App`) bağlandı.
+  2. **`ConfirmDialog.tsx`:** Mevcut `BottomSheet` tabanlı (`role="dialog"`, `aria-modal="true"`), tematik uyarı rozeti (`danger` / `amber` / `cyan`), güvenli başlangıç odağı (`Vazgeç` butonu) ve 3 katmanlı oyun butonlarıyla 3 geri alınamaz/yüksek etkili akışa bağlandı: 6. Koltuk (`PlayerSeatDesk`) bakiye sıfırlama, `MahalleKupasi` kupadan ayrılma ve `CandleReplay` açık simülasyon pozisyonu sıfırlama.
+  3. **`SceneStateCard.tsx`:** `empty` (`/ui/empty-tea-glass.webp`), `offline` (`/ui/offline-lantern.webp`), `error` (`/ui/error-fuse.webp`) ve `loading` varyantları, `200ms` fade-in girişi, `compact` modu, opsiyonel aksiyon butonu ve `<LazyMotion>` dışında konumlanan `TerminalErrorBoundary` için `animated={false}` düz DOM yedeği. 7 bileşende (`TerminalErrorBoundary`, `ChartPrimitives`, `LivePnL`, `WantedLedgerCards`, `DebtLedger`, `MarketLiquidationMap`, `MahalleKupasi`) birleştirildi.
+- **Performans & Bundle Etkisi:** `NotificationFeed` ve `LiveQuotesTicker` bileşenlerinin lazy-split'e taşınmasıyla birlikte ana bundle `69.78 kB → 69.50 kB gz` (**`-275 B`** net kazanç, `72.00 kB` bütçesi içinde); `ConfirmDialog` ayrı `1.02 kB gz` lazy chunk'ta; yeni npm paketi `0`.
+- **Doğrulama:** `TAO_REQUIRE_RUNTIME_TESTS=1 pytest -v` (`129/129`, `0` skip — `test_visual_overhaul_sprint3_vis016.py` gerçek Chromium'da klavye odak `role="tooltip"` + `aria-describedby` + `Escape`, `150ms` hover gecikmesi, mobil `390×844` `GameTooltipInfo`, `PlayerSeatDesk` `ConfirmDialog` iptal/onay durum doğrulaması ve 4 `SceneStateCard` görselinin `naturalWidth > 0` yüklenmesini doğrular) + `npm run build` + `node scripts/check_bundle_budget.mjs` + `node scripts/visual_audit_smoke.mjs --out-dir qa-artifacts` (**PASS**).
 
 ---
 
