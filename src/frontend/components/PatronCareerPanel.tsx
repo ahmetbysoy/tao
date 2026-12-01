@@ -80,8 +80,16 @@ export const PatronCareerPanel: React.FC<PatronCareerPanelProps> = ({
 
   useEffect(() => {
     if (prevRankIdRef.current === rank.id) return;
+    const previousIndex = PATRON_RANKS.findIndex((r) => r.id === prevRankIdRef.current);
+    const nextIndex = PATRON_RANKS.findIndex((r) => r.id === rank.id);
     const previous = PATRON_RANKS.find((r) => r.id === prevRankIdRef.current) ?? null;
     prevRankIdRef.current = rank.id;
+    // VIS-019 bakım notu: yalnızca GERÇEK terfi kutlanır. Rütbe düşüşü (XP geri alınması)
+    // "RÜTBE TERFİ" rozetini asla tetiklemez.
+    if (nextIndex <= previousIndex) {
+      setPromotion(null);
+      return;
+    }
     setPromotion({
       fromId: previous?.id ?? "",
       fromTitle: previous?.title ?? "—",

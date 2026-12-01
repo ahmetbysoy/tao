@@ -182,6 +182,15 @@ def test_vis019_static_contracts_real_engine_reuse_and_reduced_motion():
     assert "career.xp" in panel_src
     assert "xp++" not in panel_src and "xp +=" not in panel_src
 
+    # 4b. Bakım düzeltmeleri (reviewer notları): varsayılan faiz uydurulmaz + sadece terfi kutlanır
+    assert "?? 0.08" not in graph_src and "?? 300)" not in graph_src, (
+        "DebtNetworkGraph must not fabricate default interest parameters"
+    )
+    assert "rateUsable" in graph_src
+    assert "nextIndex <= previousIndex" in panel_src, (
+        "Promotion badge must be suppressed on a real rank downgrade"
+    )
+
     # 5. Both surfaces stay lazy-split so the main entry bundle is untouched
     assert "PatronCareerPanel" in app_src and "DebtNetworkGraph" in app_src
     assert re.search(r"const DebtNetworkGraph = React\.lazy\(", app_src) is not None
@@ -346,6 +355,11 @@ const TRADERS: any[] = [
     initial_balance: 1000, realized_pnl: 320, mood: "focused", fear_trades_remaining: 0,
     max_leverage: 20, win_count: 8, loss_count: 2, liquidation_count: 0, last_signal: "FUNDING",
   }},
+  {{
+    id: "kemal", nickname: "Eksik Faiz Kemal", archetype: "Belirsiz", balance: 700,
+    initial_balance: 1000, realized_pnl: -300, mood: "focused", fear_trades_remaining: 0,
+    max_leverage: 30, win_count: 4, loss_count: 5, liquidation_count: 1, last_signal: "NONE",
+  }},
 ];
 
 const DEBTS: any[] = [
@@ -361,6 +375,19 @@ const DEBTS: any[] = [
     total_repaid: 100,
     enforcer_count: 2,
     created_at: new Date(NOW - 20 * 60_000).toISOString(),
+  }},
+  {{
+    id: "debt-kemal-broken",
+    trader_id: "kemal",
+    principal: 500,
+    initial_principal: 500,
+    interest_rate: null,
+    compounding_period_s: null,
+    due_date_ms: NOW + 20 * 60_000,
+    status: "aktif",
+    total_repaid: 0,
+    enforcer_count: 0,
+    created_at: new Date(NOW - 3 * 60_000).toISOString(),
   }},
   {{
     id: "debt-mehmet-1",
@@ -401,7 +428,7 @@ function Harness() {{
           <DebtNetworkGraph
             traders={{TRADERS}}
             debts={{DEBTS}}
-            openPnlByTrader={{{{ selo: -95, mehmet: 42, nuri: 18 }}}}
+            openPnlByTrader={{{{ selo: -95, mehmet: 42, nuri: 18, kemal: -20 }}}}
             tefeciProfit={{420}}
             shockwaveKey={{0}}
             onDoubleInterest={{() => {{}}}}
@@ -668,6 +695,51 @@ createRoot(document.getElementById("root")!).render(<Harness />);
                     page.wait_for_selector(
                         '[data-testid="patron-promotion-badge"]', state="detached", timeout=3_000
                     )
+
+                    # --- 5b. Gerçek rütbe DÜŞÜŞÜ "RÜTBE TERFİ" rozetini tetiklemez ---
+                    # (bu noktada XP 900 = Mahalle Ağası; 420'ye düşürülüyor)
+                    page.click('[data-testid="career-bump-420"]')
+                    page.wait_for_timeout(800)
+                    assert page.query_selector('[data-testid="patron-promotion-badge"]') is None, (
+                        "Rank downgrade must never render a promotion badge"
+                    )
+                    # ...ve gerçek terfi hâlâ çalışıyor: aynı XP tekrar yükseltilince rozet iner
+                    page.click('[data-testid="career-bump-900"]')
+                    page.wait_for_selector('[data-testid="patron-promotion-badge"]', timeout=5_000)
+                    page.wait_for_selector(
+                        '[data-testid="patron-promotion-badge"]', state="detached", timeout=5_000
+                    )
+
+                    # --- 5c. Eksik faiz parametreli senet: akış ve kart SAYI UYDURMAZ ---
+                    broken = page.evaluate(
+                        """() => {
+                            const edge = document.querySelector('[data-testid="debt-flow-edge-kemal"]');
+                            return {
+                                active: edge.getAttribute('data-flow-active'),
+                                tier: edge.getAttribute('data-flow-tier'),
+                                animateCount: edge.querySelectorAll('animate').length,
+                            };
+                        }"""
+                    )
+                    assert broken["active"] == "false", broken
+                    assert broken["tier"] == "idle", broken
+                    assert broken["animateCount"] == 0, broken
+
+                    page.click('[data-testid="debt-node-kemal"]')
+                    page.wait_for_timeout(200)
+                    broken_card = page.evaluate(
+                        """() => {
+                            const el = document.querySelector('[data-testid="debt-pressure-card"]');
+                            return {
+                                rateUsable: el.getAttribute('data-rate-usable'),
+                                tier: el.getAttribute('data-flow-tier'),
+                                text: el.innerText,
+                            };
+                        }"""
+                    )
+                    assert broken_card["rateUsable"] == "false", broken_card
+                    assert broken_card["tier"] == "idle", broken_card
+                    assert "uydurulmaz" in _flat(broken_card["text"]), broken_card["text"]
 
                     # --- 6. Sealed report-card preview uses the same real values as the export ---
                     assert page.query_selector('[data-testid="patron-report-preview"]') is None

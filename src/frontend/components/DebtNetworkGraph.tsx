@@ -110,12 +110,23 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
           ? Date.parse(primaryDebt.created_at) || Number(primaryDebt.due_date_ms) - 600_000
           : Number(primaryDebt.due_date_ms) - 600_000
         : now;
-      const endurance = primaryDebt
+      // VIS-019 bakım notu: faiz parametreleri eksik/null ise VARSAYILAN oran UYDURULMAZ.
+      // Akış ve baskı kartı bu durumda gizlenir (sıfır sahte veri), diğer bileşenlerin
+      // gerçek kolon varsayımları yalnızca bu görselleştirmeyi etkiler.
+      const rateUsable =
+        !!primaryDebt &&
+        primaryDebt.interest_rate !== null &&
+        primaryDebt.interest_rate !== undefined &&
+        Number.isFinite(Number(primaryDebt.interest_rate)) &&
+        primaryDebt.compounding_period_s !== null &&
+        primaryDebt.compounding_period_s !== undefined &&
+        Number(primaryDebt.compounding_period_s) > 0;
+      const endurance = primaryDebt && rateUsable
         ? computeDebtEndurance({
             principal: Number(primaryDebt.principal),
             totalRepaid: Number(primaryDebt.total_repaid ?? 0),
-            interestRate: Number(primaryDebt.interest_rate ?? 0.08),
-            compoundingPeriodS: Number(primaryDebt.compounding_period_s ?? 300),
+            interestRate: Number(primaryDebt.interest_rate),
+            compoundingPeriodS: Number(primaryDebt.compounding_period_s),
             createdAtMs,
             dueDateMs: Number(primaryDebt.due_date_ms),
             nowMs: now,
@@ -142,6 +153,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
         trader: tr,
         primaryDebt,
         endurance,
+        rateUsable,
         flow,
         totalOwed,
         totalRepaid,
@@ -535,6 +547,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
           data-overdue={selectedNode.flow.isOverdue ? "true" : "false"}
           data-flow-duration={String(selectedNode.flow.dashDurationSec)}
           data-flow-reduced-motion={reducedMotion ? "true" : "false"}
+          data-rate-usable={selectedNode.rateUsable ? "true" : "false"}
           className="mt-2.5 overflow-hidden rounded-xl border border-amber-500/25 bg-black/55 p-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -542,7 +555,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
               <Waves className="h-3 w-3 text-amber-400" />
               Bileşik Faiz Baskısı · {selectedNode.trader.nickname}
             </div>
-            {selectedNode.endurance && selectedNode.totalOwed > 0 ? (
+            {selectedNode.endurance && selectedNode.totalOwed > 0 && selectedNode.rateUsable ? (
               <span
                 className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-black uppercase ${getEnduranceBadgeStyle(
                   selectedNode.endurance.badge
@@ -626,7 +639,9 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
             </>
           ) : (
             <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
-              Bu düğümde aktif senet yok: faiz akışı ve baskı sıfır — sahte veri üretilmez.
+              {selectedNode.totalOwed > 0 && !selectedNode.rateUsable
+                ? "Faiz parametreleri (oran / bileşik periyot) eksik: akış ve baskı UYDURULMAZ, gizlenir."
+                : "Bu düğümde aktif senet yok: faiz akışı ve baskı sıfır — sahte veri üretilmez."}
             </p>
           )}
         </div>
