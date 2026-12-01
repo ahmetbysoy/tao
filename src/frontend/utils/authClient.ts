@@ -30,12 +30,20 @@ export interface AuthApi {
   signInWithGoogle(redirectTo: string): Promise<AuthResult>;
   sendMagicLink(email: string, redirectTo: string): Promise<AuthResult>;
   signOut(): Promise<AuthResult>;
-  /** Sağlayıcı durumu; bilinmiyorsa null (bilinmiyor ≠ kapalı). */
-  getSettings(): Promise<AuthSettings | null>;
+  /**
+   * Sağlayıcı durumu; okunamazsa null (bilinmiyor ≠ kapalı).
+   * `force: true` 5 dakikalık önbelleği atlar (panel her açılışta tazeler).
+   */
+  getSettings(options?: AuthSettingsOptions): Promise<AuthSettings | null>;
 }
 
 export const AUTH_NOT_CONFIGURED =
   "Supabase yapılandırılmadı — giriş şu an kullanılamıyor, misafir olarak devam edebilirsin.";
+
+export interface AuthSettingsOptions {
+  /** Önbelleği atla ve sağlayıcı durumunu sunucudan yeniden oku. */
+  force?: boolean;
+}
 
 const AUTH_SETTINGS_TTL_MS = 5 * 60_000;
 let settingsCache: { value: AuthSettings | null; atMs: number } | null = null;
@@ -144,10 +152,10 @@ export function createAuthApi(getClient: ClientGetter): AuthApi {
       }
     },
 
-    async getSettings() {
+    async getSettings(options?: AuthSettingsOptions) {
       const config = getSupabaseConfig();
       if (!config) return null;
-      if (settingsCache && Date.now() - settingsCache.atMs < AUTH_SETTINGS_TTL_MS) {
+      if (!options?.force && settingsCache && Date.now() - settingsCache.atMs < AUTH_SETTINGS_TTL_MS) {
         return settingsCache.value;
       }
       try {

@@ -5,6 +5,8 @@
  *   JS paketinde yer kaplamaz, ama oturum gerçekten okunur (misafir ≠ sahte hesap).
  * - Tek bir `onAuthStateChange` aboneliği kurulur, unmount'ta bırakılır. Polling/interval YOK.
  * - İstemci yüklenemezse `status = "ready"` + `identity = null` (misafir) olur; uygulama düşmez.
+ * - `refreshSettings()` sağlayıcı durumunu ÖNBELLEĞİ ATLAYARAK yeniden okur; giriş paneli her
+ *   açılışta bunu çağırır (Supabase'de Google sonradan açılırsa buton kendiliğinden açılır).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,6 +22,8 @@ export interface AuthSessionState {
   settings: AuthSettings | null;
   configured: boolean;
   signOut: () => Promise<AuthResult>;
+  /** Sağlayıcı durumunu önbelleği atlayarak tazele (panel açılışında çağrılır). */
+  refreshSettings: () => Promise<AuthSettings | null>;
 }
 
 export function useAuthSession(): AuthSessionState {
@@ -27,6 +31,7 @@ export function useAuthSession(): AuthSessionState {
   const [identity, setIdentity] = useState<AuthIdentity | null>(null);
   const [settings, setSettings] = useState<AuthSettings | null>(null);
   const apiRef = useRef<AuthApi | null>(null);
+  const settingsInflight = useRef<Map<AuthApi, Promise<AuthSettings | null>>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -67,11 +72,32 @@ export function useAuthSession(): AuthSessionState {
     return result;
   }, []);
 
+  const refreshSettings = useCallback(async (): Promise<AuthSettings | null> => {
+    const api = apiRef.current;
+    if (!api) return null;
+    // Aynı anda açılan birden fazla panel tek istek paylaşır (sağlayıcıya spam yok).
+    const pending = settingsInflight.current.get(api);
+    if (pending) return pending;
+    const job = api
+      .getSettings({ force: true })
+      .then((value) => {
+        setSettings(value);
+        return value;
+      })
+      .catch(() => null)
+      .finally(() => {
+        settingsInflight.current.delete(api);
+      });
+    settingsInflight.current.set(api, job);
+    return job;
+  }, []);
+
   return {
     status,
     identity,
     settings,
     configured: isSupabaseConfigured(),
     signOut,
+    refreshSettings,
   };
 }

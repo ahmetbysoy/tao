@@ -19,6 +19,11 @@ export interface HeroAccountStripProps {
   status: "loading" | "ready";
   /** Testler/önizleme için enjekte edilebilir Auth API (varsayılan: gerçek Supabase). */
   api?: AuthApi;
+  /**
+   * Panel her açıldığında sağlayıcı durumunu önbelleği atlayarak tazeler
+   * (`useAuthSession().refreshSettings`). Supabase'de Google sonradan açılırsa buton açılır.
+   */
+  onRefreshSettings?: () => void | Promise<unknown>;
   onSignOut?: () => void | Promise<void>;
   onGuestContinue?: () => void;
 }
@@ -29,6 +34,7 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
   configured,
   status,
   api,
+  onRefreshSettings,
   onSignOut,
   onGuestContinue,
 }) => {
@@ -47,6 +53,8 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
     setMode(nextMode);
     setAutoStart(auto);
     setOpen(true);
+    // Sağlayıcı durumu bayatlamasın: her açılışta önbelleği atlayarak yeniden oku.
+    void onRefreshSettings?.();
   };
 
   const handleSignOut = async () => {
@@ -60,7 +68,10 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
     }
   };
 
-  const googleReady = configured && settings?.googleEnabled !== false;
+  // Google yalnızca sunucu açıkça `true` dediğinde etkin: `false` ya da bilinmiyor (null) ⇒ kapalı.
+  const googleReady = configured && settings?.googleEnabled === true;
+  // E-posta, durum okunamadığında da açık: Magic Link sunucuda varsayılan açık, kapalıysa API
+  // gerçek hatayı döndürür ve panel bunu dürüstçe gösterir (sahte başarı yok).
   const emailReady = configured && settings?.emailEnabled !== false;
 
   return (
@@ -143,7 +154,18 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
           <button
             type="button"
             data-testid="hero-auth-google"
-            data-provider-state={googleReady ? "enabled" : configured ? "disabled" : "unconfigured"}
+            data-provider-state={
+              !configured ? "unconfigured" : googleReady ? "enabled" : settings === null ? "unknown" : "disabled"
+            }
+            title={
+              !configured
+                ? "Supabase anahtarları yok — giriş kapalı."
+                : googleReady
+                  ? "Google ile devam et"
+                  : settings === null
+                    ? "Google sağlayıcı durumu doğrulanamadı — buton kapalı. E-posta ile bağlanabilirsin."
+                    : "Google sağlayıcısı henüz etkin değil — e-posta ile bağlanabilirsin."
+            }
             disabled={!googleReady}
             onClick={() => openPanel("choose", "google")}
             className={`flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 font-display text-[11px] font-black tracking-wide uppercase transition ${

@@ -36,10 +36,13 @@
   `sanitizeAuthRedirect`, `isValidEmail`, `detectAuthCallback`, `parseAuthSettings`.
 - `src/frontend/utils/authMessages.ts` — Türkçe hata/başarı metinleri (yalnız tembel chunk'ta).
 - `src/frontend/utils/authClient.ts` — Supabase Auth sarmalayıcısı: `getSession`, `observe`,
-  `signInWithGoogle`, `sendMagicLink`, `signOut`, `getSettings`. Hiçbir çağrı throw etmez; her
-  yol `AuthResult` döner.
+  `signInWithGoogle`, `sendMagicLink`, `signOut`, `getSettings({ force })`. Hiçbir çağrı throw
+  etmez; her yol `AuthResult` döner. Sağlayıcı ayarı 5 dk önbelleklenir, `force: true` önbelleği
+  atlar.
 - `src/frontend/utils/useAuthSession.ts` — oturum hook'u; istemciyi **tembel** yükler
   (`import("./authClient")`), tek abonelik kurar, unmount'ta bırakır. Polling/interval yok.
+  `refreshSettings()` sağlayıcı durumunu `getSettings({ force: true })` ile tazeler; aynı anda
+  açılan paneller tek isteği paylaşır.
 - `src/frontend/components/AuthGate.tsx` — giriş paneli (Google + magic link + misafir devam).
 - `src/frontend/components/HeroAccountStrip.tsx` — HeroGate hesap şeridi (lazy chunk),
   oturum açıksa kimlik + `ÇIKIŞ`, değilse giriş butonları.
@@ -75,9 +78,9 @@
    commit'te **yok** (AUTH-002/003) — test bunu açıkça kontrol ediyor.
 
 **Doğrulama (yerel):** `npx tsc --noEmit` temiz; `TAO_REQUIRE_RUNTIME_TESTS=1 pytest -q` →
-**145 passed, 0 skip** (3 yeni AUTH-001 testi: statik sözleşmeler + deterministik Node +
-gerçek Chromium E2E); `npm run build` + `node scripts/check_bundle_budget.mjs` → **PASS**
-(`70,811 B` / `72,000 B`); `node scripts/visual_audit_smoke.mjs` → **PASS** (Hero masaüstü
+**147 passed, 0 skip** (5 AUTH-001 testi: statik sözleşmeler + 2 deterministik Node +
+2 gerçek Chromium E2E); `npm run build` + `node scripts/check_bundle_budget.mjs` → **PASS**
+(`70,928 B` / `72,000 B`); `node scripts/visual_audit_smoke.mjs` → **PASS** (Hero masaüstü
 `900px ≤ 900px`, ODA 01 mobil grafik `%100`, ODA 04 `1890px ≤ 2600px`, oda geçişleri ≤ 1740 ms).
 
 **Kanıt testi (mutasyon):** `AuthGate` içinde API hatasına rağmen başarı bildirimi basacak şekilde
@@ -93,13 +96,59 @@ Vercel `dpl_21BUtZh9JDcbwwX5FmxDiEisPV9P` → `READY` / `readySubstate: PROMOTED
 `onAuthStateChange`, `is_anonymous` kontrolü, `auth/v1/settings` probu) doğrulandı.
 
 **Canlı sağlayıcı durumu (bugün):** `/auth/v1/settings` → `external.email = true`,
-`external.google = **false**`. Yani şu anda üretimde **Google butonu dürüstçe devre dışı**,
+`external.google = false`. Yani şu anda üretimde **Google butonu dürüstçe devre dışı**,
 e-posta Magic Link çalışıyor. Aşağıdaki 3 adım tamamlanınca Google butonu kendiliğinden açılır
-(kod değişikliği gerekmez, prob her açılışta yeniden okunur).
+(kod değişikliği gerekmez): durum uygulama açılışında **ve giriş panelinin her açılışında**
+`getSettings({ force: true })` ile sunucudan yeniden okunur (5 dk'lık önbellek atlanır).
+
+### İnceleme düzeltmeleri (2. tur) — bağımsız kod incelemesi bulguları
+
+**Bulgu 1 — "bilinmiyor ⇒ açık" hatası.** `HeroAccountStrip` içinde Google butonu
+`settings?.googleEnabled !== false` ile açılıyordu; sağlayıcı probu başarısız olup `null`
+döndüğünde buton **açık** kalıyordu. Artık kural tek yönlü:
+
+```ts
+// şerit
+const googleReady = configured && settings?.googleEnabled === true;
+// panel
+const googleReady = isConfigured && googleEnabled === true;
+```
+
+`false` ya da `null` ⇒ buton kapalı, `data-provider-state` sırasıyla `disabled` / `unknown` ve
+açıklama metni ayrı: "Google sağlayıcı durumu doğrulanamadı — buton kapalı tutuldu" /
+"Google sağlayıcısı henüz etkin değil". **E-posta yolu bilinçli olarak açık kalır**: Magic Link
+sunucuda varsayılan açıktır; kapalıysa API gerçek hatayı döndürür ve panel onu gösterir. Yani
+probu düşen bir kullanıcı **çalışan bir giriş yolunu kaybetmez**, ama çalışmayan bir butonla da
+karşılaşmaz.
+
+**Bulgu 2 — durum her açılışta tazelenmiyordu.** Hook ayarı yalnız oturum yüklenirken bir kez
+okuyordu ve `authClient` 5 dk önbellekliyordu; "her açılışta yeniden okunur" ifadesi kodla
+uyuşmuyordu. Artık `HeroAccountStrip.openPanel()` → `onRefreshSettings()` →
+`useAuthSession().refreshSettings()` → `getSettings({ force: true })`. Panelde bekleyen Google
+butonu, durum tazelenir gelmez kendiliğinden açılır.
+
+**Regresyon testleri (toplam 5 AUTH-001 testi):**
+
+| Test | Ne kanıtlıyor |
+|---|---|
+| `test_auth001_unknown_provider_is_closed_and_panel_refreshes_settings` | `null` ⇒ şerit ve panelde Google kapalı (`unknown`), e-posta açık, panel açılmıyor; panel açılışı **tam bir** `{ force: true }` isteği yapıyor; sunucu `true` deyince buton açılıyor; `false` deyince mesaj "etkin değil" oluyor |
+| `test_auth001_settings_cache_force_bypass` | TTL içinde ağa gidilmiyor, `force` önbelleği atlıyor, force sonucu önbelleğe yazılıyor, ağ hatasında `null` ve force ile toparlanma |
+
+**Mutasyon kanıtı (üç ayrı kırma denemesi, hepsi kırmızıya düştü):** (1) `=== true` → `!== false`
+geri alındığında Chromium testi `is_disabled()` adımında düştü; (2) `onRefreshSettings?.()`
+çağrısı silindiğinde `refresh_calls() == [{"kind":"open"}]` düştü; (3) `authClient` içinde
+`!options?.force` kaldırıldığında Node testi `forced.googleEnabled is True` adımında düştü.
+
+**Visual QA gate notu:** İlk koşu ekran görüntüsü betiğiyle **paralel** çalıştığı için
+`FPS/desktop/market` medyanı `19.6 < 20` (SwiftShader, 2 çekirdek) ile kırmızıya düştü. Eşik
+değiştirilmedi; gate tek başına yeniden koşturuldu → **PASS** (`market=24.5`, `traders=35.5`,
+`fitil=59.3`, `debts=58.5`, `replay=60.1`; Hero masaüstü `900/900`, ODA 01 mobil grafik `%100`).
+Sandbox'ta paralel iş yükü FPS kapısını yanıltıyor — QA gate tek başına koşturulmalı.
 
 **Ekran görüntüleri (gerçek Chromium, `qa-artifacts/`):** `auth001_entry_strip.png`,
 `auth001_panel_email.png`, `auth001_panel_sent.png`, `auth001_provider_off.png`,
-`auth001_panel_provider_note.png`, `auth001_signed_in.png`, `auth001_panel_mobile.png`
+`auth001_panel_provider_note.png`, `auth001_provider_unknown.png`, `auth001_panel_unknown.png`,
+`auth001_signed_in.png`, `auth001_panel_mobile.png`
 (mobil `390×844`: `scrollWidth = clientWidth = 390`, yatay taşma yok).
 
 ---

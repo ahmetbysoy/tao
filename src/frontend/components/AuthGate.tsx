@@ -83,8 +83,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const autoStartedRef = useRef(false);
 
   const isConfigured = configured ?? api.configured;
+  // "Bilinmiyor" (settings === null) KAPALI sayılır: Google yalnızca sunucu `true` derken açılır.
+  // Böylece sağlayıcı durumu okunamadığında kullanıcıya çalışmayan bir buton sunulmaz.
   const googleEnabled = settings?.googleEnabled ?? null;
+  const googleReady = isConfigured && googleEnabled === true;
   const emailEnabled = settings?.emailEnabled ?? null;
+  // E-posta yolu, sağlayıcı durumu okunamadığında bile açık kalır: Magic Link sunucuda
+  // varsayılan olarak açıktır ve kapalıysa API gerçek hatayı döndürür (sahte başarı yok).
+  const emailReady = isConfigured && emailEnabled !== false;
 
   const redirectTo = useMemo(() => {
     const origin =
@@ -114,7 +120,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   }, [mode]);
 
   const handleGoogle = async () => {
-    if (busy || !isConfigured || googleEnabled === false) return;
+    if (busy || !googleReady) return;
     hapticShort();
     setError(null);
     setNotice(null);
@@ -131,16 +137,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   // Tek tık: panel açılır açılmaz Google akışı başlar (aynı kod yolu, ikinci kopya yok).
   useEffect(() => {
     if (autoStart !== "google" || autoStartedRef.current) return;
-    if (!isConfigured || googleEnabled === false) return;
+    if (!googleReady) return;
     autoStartedRef.current = true;
     void handleGoogle();
     // handleGoogle her render'da yeniden üretilir; kasıtlı olarak yalnız ilk açılışta çalışır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, isConfigured, googleEnabled]);
+  }, [autoStart, googleReady]);
 
   const handleMagicLink = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (busy || cooldownLeft > 0 || !isConfigured || emailEnabled === false) return;
+    if (busy || cooldownLeft > 0 || !emailReady) return;
     const value = email.trim().toLowerCase();
     if (!isValidEmail(value)) {
       setError("Geçerli bir e-posta adresi gir (örn. reis@mahalle.com).");
@@ -165,6 +171,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     ? "Supabase anahtarları bu ortamda yok — giriş kapalı, misafir girişi açık."
     : googleEnabled === false
     ? "Google sağlayıcısı Supabase projesinde henüz etkin değil. E-posta ile bağlanabilirsin."
+    : googleEnabled === null
+    ? "Google sağlayıcı durumu doğrulanamadı — buton kapalı tutuldu. E-posta ile bağlanabilirsin."
     : emailEnabled === false
     ? "E-posta sağlayıcısı kapalı görünüyor — Google ile devam et."
     : null;
@@ -223,12 +231,18 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           type="button"
           data-testid="auth-google-btn"
           data-provider-state={
-            !isConfigured ? "unconfigured" : googleEnabled === false ? "disabled" : "enabled"
+            !isConfigured
+              ? "unconfigured"
+              : googleReady
+                ? "enabled"
+                : googleEnabled === null
+                  ? "unknown"
+                  : "disabled"
           }
-          disabled={!isConfigured || googleEnabled === false || busy !== null}
+          disabled={!googleReady || busy !== null}
           onClick={handleGoogle}
           className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border px-3 font-display text-sm font-black tracking-wide uppercase transition ${
-            !isConfigured || googleEnabled === false
+            !googleReady
               ? "cursor-not-allowed border-zinc-800 bg-zinc-900/70 text-zinc-500"
               : "cursor-pointer border-white/25 bg-white text-zinc-900 hover:brightness-95 active:scale-[0.99]"
           }`}
@@ -256,9 +270,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               setMode("email");
               setError(null);
             }}
-            disabled={!isConfigured || emailEnabled === false}
+            disabled={!emailReady}
             className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-3 font-mono text-[11px] font-black tracking-wide uppercase transition ${
-              !isConfigured || emailEnabled === false
+              !emailReady
                 ? "cursor-not-allowed border-zinc-800 bg-zinc-900/70 text-zinc-500"
                 : "cursor-pointer border-amber-500/55 bg-amber-500/12 text-amber-200 hover:bg-amber-500/20"
             }`}

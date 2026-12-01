@@ -1634,6 +1634,7 @@ export default function App() {
           authSettings={authSession.settings}
           authConfigured={authSession.configured}
           authStatus={authSession.status}
+          onRefreshAuthSettings={authSession.refreshSettings}
           onSignOut={handleSignOutAccount}
         />
         <ActiveSpeakerHud />

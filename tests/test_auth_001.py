@@ -156,6 +156,25 @@ def test_auth001_static_contracts():
     assert 'data-account-state={accountName ? "signed-in" : "guest"}' in header_src
     assert 'data-testid="hero-signout-btn"' in strip_src
 
+    # 1.8 İnceleme düzeltmeleri: "bilinmiyor ⇒ kapalı" + panel açılışında tazeleme
+    assert "googleReady = configured && settings?.googleEnabled === true" in strip_src, (
+        "Şerit: Google yalnızca sunucu açıkça true dediğinde etkin olmalı"
+    )
+    assert "googleEnabled !== false" not in strip_src, "Bilinmeyen sağlayıcı açık sayılmamalı"
+    assert "googleReady = isConfigured && googleEnabled === true" in gate_src, (
+        "Panel: Google yalnızca true iken etkin olmalı"
+    )
+    assert "!googleReady" in gate_src and "disabled={!googleReady || busy !== null}" in gate_src
+    open_panel_idx = strip_src.index("const openPanel")
+    assert "onRefreshSettings?.()" in strip_src, "Panel açılışı sağlayıcı durumunu tazelemeli"
+    assert strip_src.index("onRefreshSettings?.()") > open_panel_idx
+    assert "refreshSettings" in hook_src and "getSettings({ force: true })" in hook_src, (
+        "Hook önbelleği atlayarak tazelemeli"
+    )
+    assert "options?: AuthSettingsOptions" in client_src and "!options?.force" in client_src
+    assert "onRefreshAuthSettings={authSession.refreshSettings}" in app_src
+    assert "onRefreshSettings={onRefreshAuthSettings}" in hero_src
+
     # 1.7 Kapsam bekçisi: AUTH-002 (profiles/RLS) bu commit'te yok
     assert "create table if not exists public.profiles" not in schema_src.lower()
     for src in (app_src, hook_src, client_src, session_src, gate_src, strip_src):
@@ -696,6 +715,289 @@ createRoot(document.getElementById("root")!).render(<Harness />);
 
                     assert not page_errors, f"Sayfa hatası: {page_errors}"
                     assert not [e for e in console_errors if "favicon" not in e.lower()], console_errors
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+# ---------------------------------------------------------------------------
+# 4. Regresyon: "bilinmiyor ⇒ kapalı" + panel açılışında sağlayıcı tazeleme
+#    (inceleme bulgusu #1 ve #2)
+# ---------------------------------------------------------------------------
+def test_auth001_settings_cache_force_bypass():
+    """Sağlayıcı ayarı önbelleği `force` ile atlanabilmeli; atlanınca taze değer dönmeli."""
+    esbuild_bin = str(require_esbuild_and_playwright(ROOT))
+
+    script_ts = f"""
+import {{ createAuthApi }} from {json.dumps(str(UTILS / "authClient.ts"))};
+
+let fetchCalls = 0;
+let payload: any = {{ external: {{ email: true, google: false }}, disable_signup: false }};
+(globalThis as any).fetch = async () => {{
+  fetchCalls += 1;
+  return {{ ok: true, json: async () => payload }};
+}};
+
+const api = createAuthApi(() => null);
+
+const first = await api.getSettings();
+const cached = await api.getSettings();
+const callsAfterCached = fetchCalls;
+
+payload = {{ external: {{ email: true, google: true }}, disable_signup: false }};
+const forced = await api.getSettings({{ force: true }});
+const callsAfterForce = fetchCalls;
+const cachedAfterForce = await api.getSettings();
+
+// Ağ hatası: bilinmeyen durum null döner ve force ile tekrar denenebilir.
+(globalThis as any).fetch = async () => {{ throw new Error("offline"); }};
+const offline = await api.getSettings({{ force: true }});
+let recovered: any = null;
+(globalThis as any).fetch = async () => {{ fetchCalls += 1; return {{ ok: true, json: async () => payload }}; }};
+recovered = await api.getSettings({{ force: true }});
+
+console.log(JSON.stringify({{
+  first,
+  cached,
+  callsAfterCached,
+  forced,
+  callsAfterForce,
+  cachedAfterForce,
+  offline,
+  recovered,
+}}));
+"""
+    with tempfile.TemporaryDirectory(prefix="auth001_cache_") as tmp:
+        tmp_path = Path(tmp)
+        entry = tmp_path / "cache.ts"
+        out_js = tmp_path / "cache.mjs"
+        entry.write_text(script_ts, encoding="utf-8")
+        subprocess.run(
+            [
+                esbuild_bin,
+                str(entry),
+                "--bundle",
+                "--format=esm",
+                "--platform=node",
+                "--define:import.meta.env="
+                + json.dumps({"VITE_SUPABASE_URL": "https://tefeci.test.supabase.co",
+                              "VITE_SUPABASE_ANON_KEY": "anon-test-key"}),
+                f"--outfile={out_js}",
+            ],
+            check=True,
+            cwd=str(ROOT),
+            env={**os.environ, "NODE_PATH": str(ROOT / "node_modules")},
+            capture_output=True,
+            text=True,
+        )
+        proc = subprocess.run(
+            ["node", str(out_js)], check=True, cwd=str(ROOT), capture_output=True, text=True
+        )
+        data = json.loads(proc.stdout.strip().splitlines()[-1])
+
+    assert data["first"] == {"emailEnabled": True, "googleEnabled": False, "signupDisabled": False}
+    assert data["callsAfterCached"] == 1, "TTL içinde ikinci çağrı ağa gitmemeli"
+    assert data["cached"] == data["first"]
+    assert data["forced"]["googleEnabled"] is True, "force önbelleği atlamalı"
+    assert data["callsAfterForce"] == 2, data["callsAfterForce"]
+    assert data["cachedAfterForce"]["googleEnabled"] is True, "force sonucu önbelleğe yazılmalı"
+    assert data["offline"] is None, "Ağ hatası bilinmeyen durum döner"
+    assert data["recovered"]["googleEnabled"] is True, "force ile toparlanmalı"
+
+
+def test_auth001_unknown_provider_is_closed_and_panel_refreshes_settings():
+    """
+    İnceleme bulgusu #1: `settings === null` (bilinmiyor) Google'ı AÇIK bırakmamalı.
+    İnceleme bulgusu #2: panel her açılışta sağlayıcı durumunu `force` ile tazelemeli.
+    """
+    esbuild_bin = str(require_esbuild_and_playwright(ROOT))
+    from playwright.sync_api import sync_playwright
+
+    harness_tsx = f"""
+import React, {{ useState }} from "react";
+import {{ createRoot }} from "react-dom/client";
+import {{ HeroAccountStrip }} from {json.dumps(str(COMPONENTS / "HeroAccountStrip.tsx"))};
+
+const refreshCalls: any[] = [];
+const settingsCalls: any[] = [];
+const authCalls: any[] = [];
+(window as any).__refreshCalls = refreshCalls;
+(window as any).__settingsCalls = settingsCalls;
+(window as any).__authCalls = authCalls;
+(window as any).__mode = {{ settings: null }};
+
+const mockApi: any = {{
+  configured: true,
+  getSession: async () => null,
+  observe: () => () => {{}},
+  signInWithGoogle: async () => {{ authCalls.push({{ kind: "google" }}); return {{ ok: true }}; }},
+  sendMagicLink: async () => {{ authCalls.push({{ kind: "email" }}); return {{ ok: true }}; }},
+  signOut: async () => {{ authCalls.push({{ kind: "signout" }}); return {{ ok: true }}; }},
+  getSettings: async (opts?: any) => {{
+    settingsCalls.push({{ force: opts?.force === true }});
+    return (window as any).__mode.settings ?? null;
+  }},
+}};
+
+function Harness() {{
+  const [cfg, setCfg] = useState<any>({{ identity: null, settings: null, configured: true }});
+  (window as any).__setCfg = (patch: any) => setCfg((prev: any) => ({{ ...prev, ...patch }}));
+  return (
+    <div style={{{{ padding: 16, maxWidth: 720, margin: "0 auto" }}}}>
+      <HeroAccountStrip
+        identity={{cfg.identity}}
+        settings={{cfg.settings}}
+        configured={{cfg.configured}}
+        status="ready"
+        api={{mockApi}}
+        onRefreshSettings={{async () => {{
+          refreshCalls.push({{ kind: "open" }});
+          const next = await mockApi.getSettings({{ force: true }});
+          if ((window as any).__mode.applyRefresh !== false) {{
+            setCfg((prev: any) => ({{ ...prev, settings: next }}));
+          }}
+        }}}}
+        onSignOut={{() => {{}}}}
+        onGuestContinue={{() => {{}}}}
+      />
+    </div>
+  );
+}}
+createRoot(document.getElementById("root")!).render(<Harness />);
+"""
+
+    with tempfile.TemporaryDirectory(prefix="auth001_review_") as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "harness.tsx").write_text(harness_tsx, encoding="utf-8")
+        (tmp_path / "index.html").write_text(
+            '<!doctype html><html lang="tr"><head><meta charset="utf-8" />'
+            '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+            '<link rel="icon" href="data:," /></head>'
+            '<body style="margin:0;background:#09090b"><div id="root"></div>'
+            '<script type="module" src="/bundle.js"></script></body></html>',
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [
+                esbuild_bin,
+                str(tmp_path / "harness.tsx"),
+                "--bundle",
+                "--format=esm",
+                "--platform=browser",
+                "--jsx=automatic",
+                "--define:import.meta.env={}",
+                f"--outfile={tmp_path / 'bundle.js'}",
+            ],
+            check=True,
+            cwd=str(ROOT),
+            env={**os.environ, "NODE_PATH": str(ROOT / "node_modules")},
+            capture_output=True,
+            text=True,
+        )
+
+        class QuietServer(socketserver.TCPServer):
+            allow_reuse_address = True
+
+            def handle_error(self, request, client_address):  # pragma: no cover
+                pass
+
+        server = QuietServer(
+            ("127.0.0.1", 0),
+            functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp_path)),
+        )
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                try:
+                    page = browser.new_page(viewport={"width": 1280, "height": 900})
+                    page.goto(f"http://127.0.0.1:{port}/index.html", wait_until="networkidle")
+                    page.wait_for_selector('[data-testid="hero-account"]', timeout=10_000)
+
+                    def state(sel: str, attr: str) -> str:
+                        return page.evaluate(
+                            "(args) => document.querySelector(args[0]).dataset[args[1]]",
+                            [sel, attr],
+                        )
+
+                    def refresh_calls() -> list:
+                        return page.evaluate("() => window.__refreshCalls")
+
+                    def settings_calls() -> list:
+                        return page.evaluate("() => window.__settingsCalls")
+
+                    # --- 1. Durum bilinmiyor (null) ⇒ Google KAPALI, dürüst açıklama ---
+                    google = page.locator('[data-testid="hero-auth-google"]')
+                    assert google.is_disabled(), "Bilinmeyen sağlayıcı durumunda buton açık kalmamalı"
+                    assert state('[data-testid="hero-auth-google"]', "providerState") == "unknown"
+                    assert "doğrulanamadı" in google.get_attribute("title"), google.get_attribute("title")
+                    assert page.locator('[data-testid="hero-auth-email"]').is_enabled(), (
+                        "Sağlayıcı probu başarısız olsa da e-posta yolu açık kalmalı"
+                    )
+                    page.wait_for_timeout(120)
+                    assert page.locator('[data-testid="auth-gate"]').count() == 0, (
+                        "Kapalı Google butonu panel açmamalı"
+                    )
+
+                    # --- 2. Panel açılışı sağlayıcı durumunu FORCE ile tazeler ---
+                    assert refresh_calls() == [], "Panel kapalıyken tazeleme çağrısı olmamalı"
+                    page.click('[data-testid="hero-auth-email"]')
+                    page.wait_for_selector('[data-testid="auth-gate"]', timeout=5_000)
+                    page.wait_for_timeout(200)
+                    assert refresh_calls() == [{"kind": "open"}], refresh_calls()
+                    assert settings_calls() == [{"force": True}], (
+                        f"Panel açılışında önbellek atlanmalı: {settings_calls()}"
+                    )
+                    note = page.locator('[data-testid="auth-provider-note"]').inner_text()
+                    assert "doğrulanamadı" in note, note
+                    panel_google = page.locator('[data-testid="auth-google-btn"]')
+                    assert panel_google.is_disabled()
+                    assert state('[data-testid="auth-google-btn"]', "providerState") == "unknown"
+                    assert page.locator('[data-testid="auth-guest-btn"]').is_visible(), "Misafir yolu açık"
+
+                    # --- 3. Google sunucuda AÇIK bildirilince panel butonu kendiliğinden açılır ---
+                    page.evaluate(
+                        "() => { window.__mode.settings = "
+                        '{ emailEnabled: true, googleEnabled: true, signupDisabled: false }; }'
+                    )
+                    page.click('[data-testid="auth-close"]')
+                    page.wait_for_timeout(120)
+                    page.click('[data-testid="hero-auth-email"]')
+                    page.wait_for_selector('[data-testid="auth-gate"]', timeout=5_000)
+                    page.wait_for_timeout(250)
+                    assert len(refresh_calls()) == 2, refresh_calls()
+                    assert settings_calls() == [{"force": True}, {"force": True}], settings_calls()
+                    assert page.locator('[data-testid="auth-google-btn"]').is_enabled(), (
+                        "Tazelenen durum panele yansımalı"
+                    )
+                    assert state('[data-testid="auth-google-btn"]', "providerState") == "enabled"
+                    assert page.locator('[data-testid="auth-provider-note"]').count() == 0
+                    assert len(page.evaluate("() => window.__authCalls")) == 0, (
+                        "Panel açılışı kendiliğinden giriş çağrısı yapmamalı (e-posta modu)"
+                    )
+                    page.click('[data-testid="auth-close"]')
+                    page.wait_for_timeout(120)
+
+                    # --- 4. Şerit de tazelenen durumu gösterir; Google artık açık ---
+                    strip_google = page.locator('[data-testid="hero-auth-google"]')
+                    assert strip_google.is_enabled()
+                    assert state('[data-testid="hero-auth-google"]', "providerState") == "enabled"
+
+                    # --- 5. Sunucu bilinçli olarak KAPALI derse mesaj farklı (etkin değil) ---
+                    page.evaluate(
+                        "() => { window.__mode.settings = "
+                        '{ emailEnabled: true, googleEnabled: false, signupDisabled: false }; }'
+                    )
+                    page.click('[data-testid="hero-auth-email"]')
+                    page.wait_for_selector('[data-testid="auth-gate"]', timeout=5_000)
+                    page.wait_for_timeout(250)
+                    assert state('[data-testid="auth-google-btn"]', "providerState") == "disabled"
+                    note2 = page.locator('[data-testid="auth-provider-note"]').inner_text()
+                    assert "etkin değil" in note2, note2
                 finally:
                     browser.close()
         finally:

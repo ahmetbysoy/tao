@@ -38,6 +38,8 @@ interface HeroGateProps {
   authSettings?: AuthSettings | null;
   authConfigured?: boolean;
   authStatus?: "loading" | "ready";
+  /** Panel açılışında sağlayıcı durumunu tazele (AUTH-001). */
+  onRefreshAuthSettings?: () => void | Promise<unknown>;
   onSignOut?: () => void;
 }
 
@@ -116,6 +118,7 @@ export const HeroGate: React.FC<HeroGateProps> = ({
   authSettings = null,
   authConfigured = false,
   authStatus = "ready",
+  onRefreshAuthSettings,
   onSignOut,
 }) => {
   // Efe BANNER: Mandatory hard confirmation gate before entering the simulation
@@ -484,6 +487,7 @@ export const HeroGate: React.FC<HeroGateProps> = ({
           settings={authSettings}
           configured={authConfigured}
           status={authStatus}
+          onRefreshSettings={onRefreshAuthSettings}
           onSignOut={onSignOut}
         />
 
