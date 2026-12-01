@@ -105,6 +105,7 @@ def test_two_regimes_produce_different_behaviour():
     assert params_range != params_storm
     assert params_storm["max_lev"] < params_range["max_lev"]
     assert params_storm["sl_tightness"] < params_range["sl_tightness"]
+    assert params_storm["margin_scale"] < params_range["margin_scale"]
     assert any("STORM" in r for r in reasons_storm)
     assert reasons_range == []
 
@@ -145,6 +146,17 @@ def test_debt_pressure_above_60_turns_trader_aggressive():
     assert pressed["max_lev"] > base["max_lev"]
     assert pressed["sl_tightness"] < base["sl_tightness"]
     assert any("borç baskısı" in r.lower() for r in pressed_reasons)
+
+
+def test_drawdown_guard_cuts_risk():
+    base = clamp_params({"margin_scale": 1.0, "max_lev": 20.0, "sl_tightness": 1.0})
+    pnls = [50.0, -120.0] * (MIN_SAMPLES // 2)  # derin düşüş üreten gerçek seri
+    metrics = compute_metrics(_records(pnls), starting_equity=1000.0)
+    assert metrics.max_drawdown_pct > 15.0
+    # Net beklenti 0 civarı olduğu için kalibrasyon ölçütü drawdown korumasıdır.
+    guarded, reasons = calibrate(base, metrics, RANGE, 0)
+    assert guarded["margin_scale"] < base["margin_scale"]
+    assert any("drawdown" in r.lower() for r in reasons)
 
 
 def test_params_never_escape_bounds_under_repeated_calibration():

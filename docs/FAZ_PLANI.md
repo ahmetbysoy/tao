@@ -143,5 +143,5 @@ içinden `reports/TEFECI_Derinlemesine_Analiz.md` (495 satır) ve `reports/TEFEC
 1 zaten kapanmış), uygulanabilir olanlar Faz B olarak hayata geçirildi.
 Ayrıntı: [`docs/review_paketi_faz_b.md`](review_paketi_faz_b.md).
 
-**Faz B sonucu:** `180 passed`, ana paket **70,556 B** / 72,000 B, Visual QA gate **PASS**
+**Faz B sonucu:** `181 passed`, ana paket **70,556 B** / 72,000 B, Visual QA gate **PASS**
 (Hero 900/900, ilk yük 248,1 kB).

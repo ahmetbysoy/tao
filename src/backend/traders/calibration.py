@@ -5,7 +5,8 @@ Kurallar oyunun tezinden gelir:
 
   1) Kötü performans → riski geri çek.
   2) İyi performans → kontrollü büyüme (üst sınır bounds'ta).
-  3) STORM rejimi → daha dar stop, daha düşük kaldıraç.
+  3) STORM rejimi → daha dar stop, daha düşük kaldıraç, daha küçük boyut.
+  3b) Drawdown > %15 → marj kısılır.
   4) Borç baskısı > 60 → trader agresifleşir (borç tuzağı dinamiği).
   5) Her durumda PARAM_BOUNDS'a clamp — sınırsız büyüme yok.
 """
@@ -37,6 +38,8 @@ RECALIBRATE_EVERY_TRADES = 20
 RECALIBRATE_EVERY_MS = 300_000
 #: Borç baskısı eşiği (tur2_engine.pressure_pct ile aynı ölçek).
 PRESSURE_AGGRESSIVE = 60
+#: Drawdown koruması: yüzde bu eşiği aşınca marj kısılır.
+DRAWDOWN_GUARD_PCT = 15.0
 
 
 def clamp_params(params: Dict[str, float]) -> Dict[str, float]:
@@ -72,11 +75,21 @@ def calibrate(
             f"iyi performans (n={metrics.n}, isabet=%{metrics.win_rate * 100:.0f}) — marj büyütüldü"
         )
 
-    # 3) Rejim uyumu
+    # 3) Rejim uyumu (volatilite hedefli boyutlandırma: STORM'da boyut küçülür)
     if regime == "STORM":
         p["sl_tightness"] = p["sl_tightness"] * 0.90
         p["max_lev"] = p["max_lev"] * 0.50
-        reasons.append("rejim STORM — stop daraltıldı, kaldıraç yarıya indi")
+        p["margin_scale"] = p["margin_scale"] * 0.75
+        reasons.append(
+            "rejim STORM — stop daraltıldı, kaldıraç yarıya indi, pozisyon boyutu küçüldü"
+        )
+
+    # 3b) Drawdown koruması (P1-3): derin düşüşten sonra marj kısılır
+    if metrics.max_drawdown_pct > DRAWDOWN_GUARD_PCT:
+        p["margin_scale"] = p["margin_scale"] * 0.90
+        reasons.append(
+            f"drawdown %{metrics.max_drawdown_pct:.1f} > %{DRAWDOWN_GUARD_PCT:.0f} — marj kısıldı"
+        )
 
     # 4) Borç baskısı → agresifleşme (oyunun kalbi)
     if pressure_pct > PRESSURE_AGGRESSIVE:

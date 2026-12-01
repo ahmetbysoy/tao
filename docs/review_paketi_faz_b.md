@@ -19,6 +19,8 @@ deposuna ait değil.
 | 7 | `quant_analytics.py` 10,4 kB ve `quantAnalytics.ts` 21,2 kB zaten var | DOĞRU | 10.400 B / 21.209 B |
 | 8 | `profiles` + Google OAuth + magic link kurulu, sadece komutlara bağlı değil | KISMEN — Google hâlâ **kapalı** (AUTH-002 kurulumu bekliyor), magic link açık | Supabase `get_auth_config` |
 | 9 | Trader'ların hiçbirinde `strategy_events`/adaptasyon tablosu yok | DOĞRU | şema taraması |
+| 10 | Mehmet kaldıracı README'de **50x**, edge function'da **25** (iki worker arasında drift) | **DOĞRU — doğrulandı** | `readme.md:11` "50x" · `traders/mehmet.py:15 base_leverage = 50` · `tefeci-worker/index.ts` `baseLeverage: 25` |
+| 11 | `LICENSE` yok (404) | DOĞRU | depo kökünde lisans dosyası yok — **lisans seçimi kullanıcı kararı**, rastgele eklenmedi |
 
 Rapor "iyileştirme fırsatı" olarak sunduğu üç şeyi biz zaten yapmıştık (A1, A3, A2=S1
 kararı); yeni olan **adaptasyon motoru**, **rejim** ve **baskı geri beslemesi** maddeleriydi.
@@ -39,15 +41,19 @@ kararı); yeni olan **adaptasyon motoru**, **rejim** ve **baskı geri beslemesi*
 2. `n ≥ 20` ve beklenti > 0 → `margin_scale ×1.10`.
 3. Rejim `STORM` → `sl_tightness ×0.90`, `max_lev ×0.50`.
 4. `pressure_pct > 60` → `margin_scale ×1.25`, `max_lev ×1.50`, `sl_tightness ×0.90` (borç tuzağı).
-5. Her adımda `PARAM_BOUNDS`'a clamp.
+5. `max_drawdown_pct > %15` → `margin_scale ×0.90` (drawdown koruması, rapor P1-3).
+6. Her adımda `PARAM_BOUNDS`'a clamp.
 
-**Testler:** `tests/test_faz_b_adaptation.py` — 10 test: metrik determinizmi, üç rejimin
+STORM kuralı ayrıca `margin_scale ×0.75` uygular: raporun P1-2 "volatilite hedefli
+pozisyon boyutu" maddesinin deterministik karşılığı (vol 3× artınca boyut küçülür).
+
+**Testler:** `tests/test_faz_b_adaptation.py` — 11 test: metrik determinizmi, üç rejimin
 ayrışması + az veride nötr varsayılan, rejime göre farklı davranış, kötü/iyi performans
 kalibrasyonu, baskı > 60 agresifleşme, 200 turda bounds taşmaması, 20 işlemde tetikleme,
 `execute_order`'ın adapte marj/kaldıraç sınırını gerçekten uygulaması, `STRATEGY_ADAPTATION`
-olayının yalnız değişimde yazılması, baskının gerçek defterden gelmesi.
+olayının yalnız değişimde yazılması, baskının gerçek defterden gelmesi, drawdown koruması.
 
-**Sonuç:** `180 passed` (A3 sonrası 170 + 10), ana paket **70,556 B** / 72,000 B gzip.
+**Sonuç:** `181 passed` (A3 sonrası 170 + 11), ana paket **70,556 B** / 72,000 B gzip.
 
 ### 6.3 Bilinçli olarak yapılmayanlar (gerekçeli)
 
@@ -57,5 +63,9 @@ olayının yalnız değişimde yazılması, baskının gerçek defterden gelmesi
   Panelin kendisi `App.tsx` içine prop zinciri gerektiriyor; 72,000 B sınırını zorlamamak
   için **D1 (App.tsx bölme) sonrasına** bırakıldı. Sınır yükseltilmedi.
 - **Tefeci ekonomisi (C1–C2)** ve **pg_cron (A4)**: sıradaki maddeler, bu turun kapsamı dışı.
+- **P1-4 korelasyon kontrolü, P1-5 strateji havuzu:** motor yeniden yazımı gerektiriyor;
+  "engine rewrite yok" kuralı ve D1 (tek worker) önceliği nedeniyle ertelendi.
+- **P2-2 LICENSE:** gerçekten yok; hangi lisansın verileceği kullanıcı kararı olduğu için
+  kendiliğimden eklemedim (MIT/Apache/GPL seçimi telif rejimini değiştirir).
 - **Rapor §6 "sil/birleştir" listesi:** D3'ün `docs/` silme maddesi reddedildi (kullanıcı kararı).
   `kahvehaneZonePulse.ts` silme maddesi D5'te duruyor.
