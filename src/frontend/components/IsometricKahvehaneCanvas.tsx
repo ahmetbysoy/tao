@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FileText, Flame, Layers, ShieldAlert, Sparkles, Users, Volume2 } from "lucide-react";
+import { m, useReducedMotion } from "framer-motion";
+import { FileText, Flame, Layers, ShieldAlert, Sparkles, Swords, Timer, TrendingDown, TrendingUp, Users, Volume2 } from "lucide-react";
+import { DUEL_GOLDEN_PULSE_WINDOW_SEC, DuelStageBanner, describeDuelStageBanner, recomputeDuelCountdown } from "../utils/senetDuelBridge";
 import { DebtRow, TraderRow } from "../utils/supabase";
 import { hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
@@ -71,6 +73,8 @@ interface IsometricKahvehaneCanvasProps {
   tefeciProfit: number;
   fxEvents?: KahvehaneFxEvent[];
   playerSeat?: KahvehanePlayerSeatSummary;
+  /** TODO-VIS-018: genuinely ACTIVE Senet Düellosu projected straight onto the 2.5D table. */
+  activeDuel?: DuelStageBanner | null;
   onlineCount?: number;
   reactions?: RoomReactionEvent[];
   onSendReaction?: (kind: RoomReactionKind) => void;
@@ -105,6 +109,7 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   tefeciProfit,
   fxEvents = [],
   playerSeat,
+  activeDuel = null,
   onlineCount = 1,
   reactions = [],
   onSendReaction,
@@ -180,6 +185,37 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
   const showHeatmapRef = useRef<boolean>(showHeatmap);
   showHeatmapRef.current = showHeatmap;
 
+  // TODO-VIS-018: SINGLE 1s countdown timer derived from the real `ends_at` (never a second rAF loop).
+  const bannerReducedMotion = useReducedMotion();
+  const activeDuelId = activeDuel?.duelId ?? null;
+  const [duelClockMs, setDuelClockMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!activeDuelId) return;
+    setDuelClockMs(Date.now());
+    const timer = window.setInterval(() => setDuelClockMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [activeDuelId]);
+
+  const duelCountdown = activeDuel ? recomputeDuelCountdown(activeDuel, duelClockMs) : null;
+  const duelGoldenPulse = Boolean(duelCountdown?.goldenPulse);
+  const duelBannerVisible = Boolean(activeDuel && duelCountdown && !duelCountdown.expired);
+  const duelRemainingSec = duelCountdown?.remainingSec ?? -1;
+  const duelProgress01 = duelCountdown?.progress01 ?? 0;
+  const duelBannerLabel =
+    activeDuel && duelCountdown ? describeDuelStageBanner(activeDuel, duelCountdown) : "";
+
+  // Read-only duel telemetry on the canvas dataset (consumed by the draw loop + E2E specs).
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const live = Boolean(activeDuel && duelRemainingSec > 0);
+    canvas.dataset.duelSymbol = live && activeDuel ? activeDuel.symbolShort : "";
+    canvas.dataset.duelStakePts = live && activeDuel ? String(activeDuel.stakePts) : "";
+    canvas.dataset.duelRemainingSec = live ? String(duelRemainingSec) : "";
+    canvas.dataset.duelGoldenPulse = live ? (duelGoldenPulse ? "true" : "false") : "";
+    canvas.dataset.duelGoldenPulseWindowSec = String(DUEL_GOLDEN_PULSE_WINDOW_SEC);
+  }, [activeDuel, duelRemainingSec, duelGoldenPulse]);
+
   const stateRef = useRef({
     traders,
     openPositions,
@@ -190,6 +226,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     tefeciProfit,
     fxEvents,
     playerSeat,
+    duelGoldenPulse,
+    duelProgress01,
   });
   stateRef.current = {
     traders,
@@ -201,6 +239,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
     tefeciProfit,
     fxEvents,
     playerSeat,
+    duelGoldenPulse,
+    duelProgress01,
   };
 
   const [selectedTrader, setSelectedTrader] = useState<{
@@ -483,6 +523,8 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
         tefeciProfit: bossProfit,
         fxEvents: liveFx,
         playerSeat: livePlayer,
+        duelGoldenPulse: liveDuelGoldenPulse,
+        duelProgress01: liveDuelProgress01,
       } = stateRef.current;
 
       const now = Date.now();
@@ -683,6 +725,58 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
       ctx.strokeStyle = "rgba(16, 185, 129, 0.48)";
       ctx.lineWidth = 2;
       ctx.stroke();
+
+      // TODO-VIS-018: Son 10 saniye altın nabız — gerçek geri sayımdan sürülen masa kenar mührü
+      if (liveDuelGoldenPulse) {
+        const pulseAlpha = reducedMotion
+          ? 0.55
+          : 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(tick * 6.2));
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(
+          cx,
+          cy,
+          rx + 2.5 + (reducedMotion ? 0 : pulse * 3),
+          ry + 2.5 + (reducedMotion ? 0 : pulse * 3),
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.strokeStyle = `rgba(251, 191, 36, ${pulseAlpha.toFixed(3)})`;
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.985, ry * 0.975, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(253, 230, 138, ${(pulseAlpha * 0.6).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        if (!reducedMotion) {
+          ctx.setLineDash([4, 6]);
+          ctx.lineDashOffset = -tick * 18;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx * 0.9, ry * 0.86, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(253, 224, 71, ${(pulseAlpha * 0.45).toFixed(3)})`;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        // Gerçek geri sayım ilerleme yayı (0 → 1)
+        const progress = Math.max(0.02, Math.min(1, liveDuelProgress01));
+        ctx.beginPath();
+        ctx.ellipse(
+          cx,
+          cy,
+          rx * 0.94,
+          ry * 0.9,
+          0,
+          -Math.PI * 0.5,
+          -Math.PI * 0.5 + Math.PI * 2 * progress
+        );
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Inner brass betting ring
       ctx.beginPath();
@@ -1615,6 +1709,141 @@ export const IsometricKahvehaneCanvas: React.FC<IsometricKahvehaneCanvasProps> =
           className="block h-[330px] w-full cursor-pointer sm:h-[400px]"
           aria-label="Yeraltı Kahvehanesi 2.5D canlı masa haritası"
         />
+
+        {/* TODO-VIS-018: Gerçek aktif Senet Düellosu → 2.5D masa üstü "MASA DÜELLOSU" kemeri */}
+        {duelBannerVisible && activeDuel && duelCountdown && (
+          <m.div
+            key={activeDuel.duelId}
+            data-testid="masa-duellosu-banner"
+            data-duel-id={activeDuel.duelId}
+            data-duel-symbol={activeDuel.symbolShort}
+            data-duel-stake-pts={String(activeDuel.stakePts)}
+            data-duel-remaining-sec={String(duelRemainingSec)}
+            data-duel-golden-pulse={duelGoldenPulse ? "true" : "false"}
+            data-duel-phase={
+              duelCountdown.goldenPulse ? "final_seconds" : duelCountdown.elapsedSec === 0 ? "starting" : "live"
+            }
+            role="status"
+            aria-label={duelBannerLabel}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="pointer-events-none absolute top-2 left-1/2 z-20 w-[calc(100%-1.5rem)] max-w-[430px] -translate-x-1/2"
+          >
+            <m.div
+              animate={
+                duelGoldenPulse && !bannerReducedMotion
+                  ? {
+                      boxShadow: [
+                        "0 0 0 rgba(251,191,36,0.18)",
+                        "0 0 22px rgba(251,191,36,0.62)",
+                        "0 0 0 rgba(251,191,36,0.18)",
+                      ],
+                    }
+                  : { boxShadow: "0 0 12px rgba(251,191,36,0.22)" }
+              }
+              transition={
+                duelGoldenPulse && !bannerReducedMotion
+                  ? { duration: 0.9, repeat: Infinity, ease: "easeInOut" }
+                  : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+              }
+              className={`overflow-hidden rounded-xl border px-2.5 py-1.5 backdrop-blur-md ${
+                duelGoldenPulse
+                  ? "border-amber-300/90 bg-[#1b1205]/95"
+                  : "border-amber-500/55 bg-black/85"
+              }`}
+            >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-mono text-[9px] font-black tracking-wider text-amber-300 uppercase">
+                <Swords className="h-3 w-3 text-amber-400" />
+                MASA DÜELLOSU
+              </div>
+              <div className="flex items-center gap-1 font-mono text-[9px] font-black">
+                <span className="rounded bg-zinc-900/90 px-1.5 py-0.5 text-white">
+                  {activeDuel.symbolShort}
+                </span>
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-200">
+                  {activeDuel.stakePts} pts
+                </span>
+                <span
+                  data-testid="masa-duellosu-timer"
+                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 ${
+                    duelGoldenPulse ? "bg-amber-400 text-black" : "bg-black/70 text-amber-200"
+                  }`}
+                >
+                  <Timer className="h-2.5 w-2.5" />
+                  {duelRemainingSec}s
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[10px]">
+              <span
+                className={`inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 font-black ${
+                  activeDuel.creatorSide === "LONG"
+                    ? "bg-emerald-500/20 text-emerald-300"
+                    : "bg-rose-500/20 text-rose-300"
+                }`}
+              >
+                {activeDuel.creatorSide === "LONG" ? (
+                  <TrendingUp className="h-2.5 w-2.5" />
+                ) : (
+                  <TrendingDown className="h-2.5 w-2.5" />
+                )}
+                <span className="truncate">{activeDuel.creatorNickname}</span>
+              </span>
+              <span className="shrink-0 text-[9px] font-black text-zinc-500">VS</span>
+              {activeDuel.challengerNickname ? (
+                <span
+                  className={`inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 font-black ${
+                    activeDuel.challengerSide === "LONG"
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-rose-500/20 text-rose-300"
+                  }`}
+                >
+                  <span className="truncate">{activeDuel.challengerNickname}</span>
+                  {activeDuel.challengerSide === "LONG" ? (
+                    <TrendingUp className="h-2.5 w-2.5" />
+                  ) : (
+                    <TrendingDown className="h-2.5 w-2.5" />
+                  )}
+                </span>
+              ) : (
+                <span className="min-w-0 truncate rounded bg-zinc-900/90 px-1.5 py-0.5 text-zinc-400">
+                  rakip bekleniyor
+                </span>
+              )}
+              {activeDuel.priceDeltaPct !== null && (
+                <span
+                  className={`ml-auto shrink-0 font-black tabular-nums ${
+                    activeDuel.priceDeltaPct >= 0 ? "text-emerald-300" : "text-rose-300"
+                  }`}
+                >
+                  {activeDuel.priceDeltaPct >= 0 ? "+" : ""}
+                  {activeDuel.priceDeltaPct.toFixed(3)}%
+                </span>
+              )}
+            </div>
+
+            <div
+              data-testid="masa-duellosu-progress"
+              className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-white/10"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-1000 ease-linear ${
+                  duelGoldenPulse ? "bg-amber-300" : "bg-amber-500/80"
+                }`}
+                style={{ width: `${Math.round(duelProgress01 * 100)}%` }}
+              />
+            </div>
+            {duelGoldenPulse && (
+              <div className="mt-1 text-center font-mono text-[8px] font-black tracking-[0.18em] text-amber-300 uppercase">
+                SON {DUEL_GOLDEN_PULSE_WINDOW_SEC} SANİYE · MASA NABZI
+              </div>
+            )}
+            </m.div>
+          </m.div>
+        )}
 
         {/* Wave 4C: Ephemeral Realtime Kahvehane Table Reactions */}
         {reactions.length > 0 && (

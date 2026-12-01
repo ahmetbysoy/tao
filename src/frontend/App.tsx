@@ -12,6 +12,7 @@ import { ActiveSpeakerHud } from "./components/ActiveSpeakerHud";
 import { GameTooltip } from "./components/GameTooltip";
 import { SimulationDisclaimerBanner } from "./components/SimulationDisclaimerBanner";
 import type { KahvehaneFxEvent } from "./components/IsometricKahvehaneCanvas";
+import type { DuelStageBanner } from "./utils/senetDuelBridge";
 import { DataProvenanceBadge } from "./components/DataProvenanceBadge";
 import { HistoricalCandle, ReplayInterval, ReplaySymbol } from "./utils/candleReplay";
 import { KpiBar } from "./components/KpiBar";
@@ -1438,6 +1439,28 @@ export default function App() {
     [playerSeat]
   );
 
+  // TODO-VIS-018: single shared scroll bridge into the 2.5D kahvehane stage
+  const scrollKahvehaneStageIntoView = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const stage = document.querySelector<HTMLElement>(
+      '[data-testid="isometric-kahvehane-stage"]'
+    );
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.top < 64 || rect.bottom > window.innerHeight) {
+      const reduced =
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      stage.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "center",
+      });
+    }
+  }, []);
+
+  const handleFocusKahvehaneStage = useCallback(() => {
+    scrollKahvehaneStageIntoView();
+  }, [scrollKahvehaneStageIntoView]);
+
   const handleFocusPlayerSeatCanvas = useCallback(
     (label?: string) => {
       cinematicDirector.emit({
@@ -1445,23 +1468,16 @@ export default function App() {
         traderId: "player",
         label: label ?? playerSeat.nickname,
       });
-      if (typeof document === "undefined") return;
-      const stage = document.querySelector<HTMLElement>(
-        '[data-testid="isometric-kahvehane-stage"]'
-      );
-      if (!stage) return;
-      const rect = stage.getBoundingClientRect();
-      if (rect.top < 64 || rect.bottom > window.innerHeight) {
-        const reduced =
-          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-        stage.scrollIntoView({
-          behavior: reduced ? "auto" : "smooth",
-          block: "center",
-        });
-      }
+      scrollKahvehaneStageIntoView();
     },
-    [playerSeat.nickname]
+    [playerSeat.nickname, scrollKahvehaneStageIntoView]
   );
+
+  // TODO-VIS-018: the single live Senet Düellosu projected onto the table (null = clean table)
+  const [activeDuelBanner, setActiveDuelBanner] = useState<DuelStageBanner | null>(null);
+  const handleActiveDuelChange = useCallback((banner: DuelStageBanner | null) => {
+    setActiveDuelBanner(banner);
+  }, []);
 
   const handleSitAtTable = useCallback(
     (nickname: string) => {
@@ -2542,6 +2558,7 @@ export default function App() {
                 tefeciProfit={tefeciProfit}
                 fxEvents={kahvehaneFxEvents}
                 playerSeat={playerSeatSummary}
+                activeDuel={activeDuelBanner}
                 onlineCount={onlineCount}
                 reactions={roomReactions}
                 onSendReaction={handleSendRoomReaction}
@@ -2565,6 +2582,7 @@ export default function App() {
                   playClick();
                   setDossierTraderId(tid);
                 }}
+                onFocusStage={handleFocusKahvehaneStage}
               />
               <PlayerSeatDesk
                 seat={playerSeat}
@@ -2586,6 +2604,8 @@ export default function App() {
                 livePrices={livePrices}
                 onJumpToLeague={() => navigateToRoom("debts")}
                 onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
+                onActiveDuelChange={handleActiveDuelChange}
+                onFocusStage={handleFocusKahvehaneStage}
               />
               <LiveQuotesTicker
                 quotes={liveQuotes}

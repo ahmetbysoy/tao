@@ -37,6 +37,11 @@ import {
   subscribeKahvehaneChat,
   subscribeSenetDuels,
 } from "../utils/kahvehaneSocial";
+import {
+  buildDuelStageBanner,
+  DuelStageBanner,
+  selectActiveStageDuel,
+} from "../utils/senetDuelBridge";
 import { recordPatronAction } from "../utils/patronCareer";
 import { pwaNotifications } from "../utils/pwaNotifications";
 import { speakAs } from "../utils/tts";
@@ -50,6 +55,10 @@ interface KahvehaneSocialDeckProps {
   livePrices: Record<string, number>;
   onJumpToLeague: () => void;
   onNotify?: (title: string, msg: string, tone?: "gold" | "success" | "danger") => void;
+  /** TODO-VIS-018: projects the genuinely ACTIVE duel onto the 2.5D table banner. */
+  onActiveDuelChange?: (banner: DuelStageBanner | null) => void;
+  /** TODO-VIS-018: brings the 2.5D table stage into view ("Masada İzle"). */
+  onFocusStage?: () => void;
 }
 
 const DUEL_SYMBOLS: DuelSymbol[] = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
@@ -62,6 +71,8 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
   livePrices,
   onJumpToLeague,
   onNotify,
+  onActiveDuelChange,
+  onFocusStage,
 }) => {
   const myClientId = useMemo(() => getOrCreateClientId(), []);
   const [leader, setLeader] = useState<WeeklyLeagueRow | null>(null);
@@ -117,6 +128,34 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
     const t = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [hasActiveDuel]);
+
+  // TODO-VIS-018: push ONLY the genuinely live duel up to the 2.5D table (zero fake duels).
+  const stageDuelKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!onActiveDuelChange) return;
+    const duel = selectActiveStageDuel(duels, nowMs);
+    const banner = duel
+      ? buildDuelStageBanner(duel, {
+          nowMs,
+          livePrice: livePrices[duel.symbol] ?? 0,
+        })
+      : null;
+    const key = banner
+      ? `${banner.duelId}:${banner.challengerNickname ?? "-"}:${banner.entryPrice ?? 0}`
+      : "";
+    if (key === stageDuelKeyRef.current) return;
+    stageDuelKeyRef.current = key;
+    onActiveDuelChange(banner);
+  }, [duels, nowMs, livePrices, onActiveDuelChange]);
+
+  // Clean the table the moment this deck unmounts (room switch / tab change)
+  useEffect(() => {
+    if (!onActiveDuelChange) return undefined;
+    return () => {
+      stageDuelKeyRef.current = "";
+      onActiveDuelChange(null);
+    };
+  }, [onActiveDuelChange]);
 
   // Auto-settle expired ACTIVE duels on live Binance mark price
   useEffect(() => {
@@ -638,11 +677,36 @@ export const KahvehaneSocialDeck: React.FC<KahvehaneSocialDeckProps> = ({
                       )}
 
                       {d.status === "ACTIVE" && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-amber-200">
-                          <Timer className="h-3 w-3" />
-                          {remSec}s · {deltaPct >= 0 ? "+" : ""}
-                          {deltaPct.toFixed(3)}%
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            data-testid={`duel-countdown-${d.id}`}
+                            data-golden-pulse={remSec > 0 && remSec <= 10 ? "true" : "false"}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[10px] font-black ${
+                              remSec > 0 && remSec <= 10
+                                ? "border-amber-300 bg-amber-400/25 text-amber-100"
+                                : "border-amber-400/60 bg-amber-500/20 text-amber-200"
+                            }`}
+                          >
+                            <Timer className="h-3 w-3" />
+                            {remSec}s · {deltaPct >= 0 ? "+" : ""}
+                            {deltaPct.toFixed(3)}%
+                          </span>
+                          {onFocusStage && (
+                            <m.button
+                              type="button"
+                              {...tactileTapSubtle}
+                              data-testid={`duel-watch-stage-${d.id}`}
+                              onClick={() => {
+                                hapticShort();
+                                playClick();
+                                onFocusStage();
+                              }}
+                              className="rounded-lg border border-amber-500/45 bg-black/60 px-2 py-1 font-mono text-[9px] font-black text-amber-200 uppercase hover:bg-amber-500/20"
+                            >
+                              Masada İzle
+                            </m.button>
+                          )}
+                        </div>
                       )}
 
                       {d.status === "SETTLED" && (

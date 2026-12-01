@@ -19,12 +19,16 @@ import { SimulationDisclaimerBanner } from "./SimulationDisclaimerBanner";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { resolveTraderExpression } from "../utils/avatars";
 import { cinematicDirector } from "../utils/cinematicDirector";
+import {
+  computeZonePulse,
+  KAHVEHANE_ZONE_IDS,
+  KahvehaneZoneId,
+  pickZoneFocusTarget,
+  ZoneActivityStats,
+  ZoneFocusCandidate,
+} from "../utils/kahvehaneZonePulse";
 
-export type KahvehaneZoneId =
-  | "likidasyon_cukuru"
-  | "tefeci_masasi"
-  | "kaldirac_masasi"
-  | "cay_ocagi";
+export type { KahvehaneZoneId } from "../utils/kahvehaneZonePulse";
 
 interface YeraltiKahvehaneMapProps {
   traders: TraderRow[];
@@ -41,6 +45,8 @@ interface YeraltiKahvehaneMapProps {
   openPnlByTrader: Record<string, number>;
   recentLiqTraders: Record<string, number>;
   onOpenDossier?: (traderId: TraderVoiceId) => void;
+  /** TODO-VIS-018: brings the 2.5D table stage into view when a zone is focused. */
+  onFocusStage?: () => void;
 }
 
 const ZONE_META: Record<
@@ -141,6 +147,7 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
   openPnlByTrader,
   recentLiqTraders,
   onOpenDossier,
+  onFocusStage,
 }) => {
   const [lastShout, setLastShout] = useState<{
     speakerId: TraderVoiceId;
@@ -207,6 +214,59 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
     return byZone;
   }, [traders, openPositions, debts, openPnlByTrader, recentLiqTraders]);
 
+  // TODO-VIS-018: real per-zone activity density → warm edge glow + focus target resolution
+  const zoneActivity = useMemo(() => {
+    const now = Date.now();
+    const out = {} as Record<KahvehaneZoneId, ZoneActivityStats>;
+    for (const zoneId of KAHVEHANE_ZONE_IDS) {
+      const occupants = placedTraders[zoneId];
+      out[zoneId] = {
+        occupantCount: occupants.length,
+        openPositions: occupants.reduce((sum, o) => sum + o.posCount, 0),
+        overdueDebts: occupants.reduce((sum, o) => sum + o.overdueCount, 0),
+        recentLiquidations: occupants.filter(
+          (o) => (recentLiqTraders[o.trader.id] ?? 0) > now - 120_000
+        ).length,
+        netPnlUsd: occupants.reduce((sum, o) => sum + o.openPnl, 0),
+        maxLeverage: occupants.reduce((max, o) => Math.max(max, o.topPos?.leverage ?? 0), 0),
+      };
+    }
+    return out;
+  }, [placedTraders, recentLiqTraders]);
+
+  const zonePulses = useMemo(() => {
+    const out = {} as Record<KahvehaneZoneId, ReturnType<typeof computeZonePulse>>;
+    for (const zoneId of KAHVEHANE_ZONE_IDS) {
+      out[zoneId] = computeZonePulse(zoneActivity[zoneId]);
+    }
+    return out;
+  }, [zoneActivity]);
+
+  // Zone-level bridge: pick the genuinely busiest occupant, then hand the camera to it.
+  const handleFocusZone = (zoneId: KahvehaneZoneId) => {
+    const occupants = placedTraders[zoneId];
+    const candidates: ZoneFocusCandidate[] = occupants.map((o) => ({
+      traderId: o.trader.id,
+      positions: o.posCount,
+      absPnlUsd: Math.abs(o.openPnl),
+      overdueDebts: o.overdueCount,
+      maxLeverage: o.topPos?.leverage ?? 0,
+    }));
+    const focusTraderId = pickZoneFocusTarget(candidates);
+    if (!focusTraderId) return; // Boş bölgede sahte odak yok — masa temiz kalır.
+    const target = occupants.find((o) => o.trader.id === focusTraderId);
+    if (!target) return;
+
+    hapticShort();
+    playClick();
+    cinematicDirector.emit({
+      kind: "focus_seat",
+      traderId: focusTraderId,
+      label: zoneId,
+    });
+    onFocusStage?.();
+  };
+
   const handleTapTrader = (
     tr: TraderRow,
     zone: KahvehaneZoneId,
@@ -247,6 +307,7 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
       traderId: voiceId,
       label: zone,
     });
+    onFocusStage?.();
     setLastShout({
       speakerId: voiceId,
       speaker: tr.nickname,
@@ -344,16 +405,21 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
 
       {/* 4 Illustrated Interactive Kahvehane Zones */}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {(
-          ["kaldirac_masasi", "tefeci_masasi", "likidasyon_cukuru", "cay_ocagi"] as KahvehaneZoneId[]
-        ).map((zoneId) => {
+        {KAHVEHANE_ZONE_IDS.map((zoneId) => {
           const meta = ZONE_META[zoneId];
           const Icon = meta.Icon;
           const occupants = placedTraders[zoneId];
+          const pulse = zonePulses[zoneId];
+          const activity = zoneActivity[zoneId];
 
           return (
             <div
               key={zoneId}
+              data-testid={`kahvehane-zone-${zoneId}`}
+              data-zone-tier={pulse.tier}
+              data-zone-intensity={pulse.intensity01.toFixed(3)}
+              data-zone-live-events={String(pulse.liveEvents)}
+              style={{ boxShadow: pulse.glowShadow }}
               className={`relative overflow-hidden rounded-xl border bg-zinc-950 ${meta.borderClass}`}
             >
               {/* Bespoke illustrated zone diorama backdrop */}
@@ -368,19 +434,49 @@ export const YeraltiKahvehaneMap: React.FC<YeraltiKahvehaneMapProps> = ({
 
               <div className="relative z-10 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid={`kahvehane-zone-focus-${zoneId}`}
+                    onClick={() => handleFocusZone(zoneId)}
+                    disabled={occupants.length === 0}
+                    aria-label={`${meta.title} bölgesini 2.5D masada odakla`}
+                    className={`group flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg px-1 text-left transition hover:bg-white/5 active:scale-95 disabled:cursor-default disabled:opacity-80`}
+                  >
                     <Icon className={`h-4 w-4 ${meta.titleClass}`} />
                     <span
                       className={`font-display text-xs font-black tracking-wide uppercase ${meta.titleClass}`}
                     >
                       {meta.title}
                     </span>
-                  </div>
+                    <Crosshair className="h-3 w-3 text-zinc-400 transition group-hover:text-amber-300" />
+                  </button>
                   <span className="rounded-full border border-white/10 bg-black/65 px-2 py-0.5 font-mono text-[10px] text-zinc-200 backdrop-blur-sm">
                     {occupants.length} kişi
                   </span>
                 </div>
                 <p className="mt-0.5 text-[10px] text-zinc-300/85">{meta.subtitle}</p>
+
+                {/* TODO-VIS-018: gerçek pozisyon/olay yoğunluğuna bağlı sıcak kenar nabzı */}
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div
+                    data-testid={`kahvehane-zone-density-${zoneId}`}
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-white/10"
+                  >
+                    <div
+                      className="h-full rounded-full transition-[width,background-color] duration-500 ease-out"
+                      style={{
+                        width: `${Math.max(4, Math.round(pulse.intensity01 * 100))}%`,
+                        backgroundColor: pulse.ringColor,
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="shrink-0 font-mono text-[9px] font-black uppercase tabular-nums"
+                    style={{ color: pulse.ringColor }}
+                  >
+                    {pulse.label} · {activity.maxLeverage > 0 ? `${activity.maxLeverage}x` : pulse.tier}
+                  </span>
+                </div>
 
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {occupants.length === 0 ? (
