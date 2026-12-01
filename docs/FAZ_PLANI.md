@@ -1,0 +1,104 @@
+# TEFECİ — Faz planı: doğrulama, çakışmalar, sıra
+
+> Kaynak: kullanıcı tarafından verilen "BÜYÜK UYGULAMA TODO PROMPT'U" (Faz A–D).
+> Bu dosya, o belgedeki **her iddiayı repoda doğrulayıp** mevcut kurallarımızla çakışmalarını
+> kayda geçirir. Belgedeki sıra körü körüne uygulanmaz.
+
+## 1. İddia doğrulaması (repodan okundu)
+
+| # | Belgedeki iddia | Verdict | Kanıt |
+|---|---|---|---|
+| 1 | `_close_position()` kârı bakiyeye yazıyor, borca dokunmuyor | **DOĞRU** | `src/backend/worker.py` eski `_close_position` gövdesi (yalnız `balances`/`realized_pnl`/sayaçlar) |
+| 2 | `compute_debt_endurance()` var ama worker import etmiyor | **DOĞRU** | `src/backend/tur2_engine.py:39`; `worker.py` importlarında yoktu |
+| 3 | `events` tablosunda `user_id` yok, RLS anon insert'e 7+ komut tipi açık | **DOĞRU** | `supabase/schema.sql:60-68` (kolonlar), `:102+` (policy) |
+| 4 | İki worker aynı tablolara yazıyor | **DOĞRU** | `src/backend/worker.py` (948 satır) + `supabase/functions/tefeci-worker/index.ts` (1.292 satır) |
+| 5 | `TRIGGER_TEST_TRADE` / `SIMULATE_WHALE` gereksiz ve sahte veri | **DOĞRU** | `worker.py:617`, `worker.py:668`, `schema.sql:111-112`, TS worker'da da var |
+| 6 | `App.tsx` 3.074 satır | **DOĞRU** | `wc -l` = 3074 |
+| 7 | pg_cron/pg_net kurulumu şemada yok | **DOĞRU** | `supabase/schema.sql` içinde `pg_cron` geçmiyor |
+| 8 | Belgedeki `pg_net` örneği `jsonb_build_list(...)` kullanıyor | **YANLIŞ** | Postgres'te böyle bir fonksiyon yok; `jsonb_build_object` / `jsonb_build_array` kullanılmalı. A4 aynen yazılırsa migration **patlar** |
+| 9 | README Mehmet=50x ↔ edge function 25 (drift) | **DOĞRULANMADI (bu turda)** | D1'e başlamadan önce ölçülmeli; iki dosya birlikte okunacak |
+
+## 2. Mevcut kurallarımızla çakışmalar (bunlar kabul edilmeden uygulanmaz)
+
+### 2.1 A2 misafir modunu kırar — **engelleyici**
+Misafir oyuncu (oturum yok) bugün `pushCommand()` ile `events`'e **anon** insert atıyor:
+`src/frontend/utils/supabase.ts:221`, çağrımlar `App.tsx` (COLLECT_DEBT, DOUBLE_INTEREST,
+SEND_ENFORCER, ISSUE_DEBT, FORCE_CLOSE, TRIGGER_TEST_TRADE).
+
+`insert to authenticated` yapılırsa **misafir hiçbir tefeci komutu veremez** — yani oyunun
+"tefeci" yarısı misafir için tamamen kapanır. Bu, "misafir yolu yaşamalı" kuralımızla çelişir.
+Üç seçenek var, kararı kullanıcı verecek (aşağıda §4).
+
+### 2.2 A3 mevcut testleri kırıyor — **yeniden kablolama gerekir**
+`TRIGGER_TEST_TRADE` yalnız bir komut değil, aynı zamanda **test aracı**:
+`tests/test_faz2.py` (VWAP açılış/kapanış doğrulaması), `tests/test_tur1_rules.py`,
+`tests/test_faz3_whale.py` (SIMULATE_WHALE'in reddedildiğini doğruluyor). Tipi silmek bu
+testleri kırar → "çalışan testi sessizce silme" kuralı gereği önce testler yeniden yazılmalı.
+
+### 2.3 Belge D3: "docs/ sil" — **kabul edilmiyor**
+`docs/AUTH_TODO.md`, `docs/AUTH_003_DATA_MODEL.md`, `docs/VISUAL_EXPERIENCE_OVERHAUL_TODO.md`
+bağımsız inceleme izinin parçası. Silinirse AUTH-001/002 kabul gerekçeleri kaybolur. Repo
+boyutu hedefi başka yollarla (medya, test birleştirme) tutturulmalı.
+
+### 2.4 A4 URL/anahtar gömme
+`cron.schedule` içine `https://<PROJECT>.supabase.co` + anon key gömülür. Anon key zaten
+herkese açık, sorun değil; ama **proje URL'i migration'a sabitlenir**. Öneri: `current_setting`
+veya migration yorumunda "PROJECT_REF'inizi yazın" + `vault` alternatifi.
+
+## 3. Bu turda yapılan: A1 — RepaymentPipeline ✅
+
+Dosyalar:
+
+- `src/backend/repayment.py` (yeni, saf): `choose_repayment(owed, pressure_pct, balance,
+  mode_hint)`, `compute_repayment_amount(net_pnl, share, owed, available_balance)`,
+  `MODE_SHARE = {aggressive: 0.80, balanced: 0.40, survival: 0.10}`,
+  `PRESSURE_FORCE_AGGRESSIVE = 60`, `MIN_REPAYMENT = 0.01`.
+- `src/backend/worker.py`:
+  - `from src.backend.repayment import ...` + `from src.backend.tur2_engine import compute_debt_endurance`
+    (B5'in "ölçülüyor ama kullanılmıyor" sorununun ilk yarısı böylece kapandı),
+  - `_close_position()` sonunda `await self._auto_repay(trader_id, net_pnl)`,
+  - `_auto_repay()`: baskı → mod → tutar → `DebtLedger.repay`, `REPAY_DEBT` olayı,
+    borç kapanınca `DEBT_SETTLED` olayı. Bakiye eksiye düşmez, zararda ödeme yok.
+
+`tests/test_repayment.py` (12 test): mod oranları sabit; borç yoksa ödeme 0; baskı > 60 iken
+mod agresife **zorlanır**; baskı = 60 iken zorlanmaz; bilinmeyen ipucu dengeliye düşer; tutar
+kâr/borç/bakiye üçlüsüyle kırpılır; 10 kârlı işlemde 80$ borç gerçekten kapanır ve status
+`ödendi` olur; zararda ödeme yok; borcu olmayan trader'a dokunulmaz; `_close_position`
+üzerinden kâr borca yansır; bakiye negatife düşmez.
+
+**Mutasyon kanıtı:** (1) `_auto_repay` çağrısı kaldırılınca "Kâr borca yansımadı" testi,
+(2) baskı zorlaması kaldırılınca mod testi, (3) bakiye sınırı kaldırılınca iki test kırmızıya
+düştü.
+
+**Sonuç:** `pytest -q` → **164 passed** (152 → 164, regresyon yok), `tsc` temiz, bundle değişmedi.
+
+## 4. Karar bekleyen tek engelleyici soru
+
+Misafir komutları (A2) için üç yol:
+
+| Seçenek | Ne olur | Riski |
+|---|---|---|
+| **S1 — Supabase anonim oturum** | Misafire gerçek `auth.uid()` verilir (`is_anonymous = true`), `events.user_id` dolar, policy `auth.uid() = user_id` olur. Profil trigger'ı anonim kullanıcıyı zaten atlıyor (AUTH-002). | Cihaz başına anon kullanıcı birikir; AUTH-005'te temizlik gerekir. |
+| **S2 — Anon insert daraltılmış kalsın** | Anon yalnız izinli komut tipleriyle insert atar; `user_id` misafirde `null` kalır (kimliksiz emir), ama kota/rate-limit eklenir. | "Herkes çapa atabilir" sorunu tam kapanmaz. |
+| **S3 — Misafir komut veremez** | Panel misafirde salt-okunur olur. | Misafir oyunu yarısız kalır; kullanıcı deneyimi ciddi düşer. |
+
+**Önerim S1.** Misafir akışı bozulmaz, `events.user_id` gerçekten dolar, RLS `authenticated`
+satırına geçebilir ve "anonim emir" diye bir şey kalmaz. Maliyeti: `authSession`'ın misafir
+için `signInAnonymously()` çağırması (yalnız bir kez, cihazda saklanır) ve AUTH-005'te
+anonim hesapların süpürülmesi.
+
+## 5. Önerilen sıra (güncellenmiş)
+
+| Sıra | İş | Durum |
+|---|---|---|
+| 1 | **A1** RepaymentPipeline | ✅ bu turda |
+| 2 | **A2** komut sahipliği | ⏳ S1/S2/S3 kararı bekliyor |
+| 3 | **B5** borç baskısını stratejiye bağla (A1 artık `compute_debt_endurance`'ı kullanıyor; parametre tarafı B1–B3'ü bekliyor) | sırada |
+| 4 | **A3** gereksiz komutlar + test yeniden kablolama | sırada |
+| 5 | **B1–B3** StrategyState + kalibrasyon | sırada |
+| 6 | **B4** rejim algılama | sırada |
+| 7 | **D1** worker tekilleştirme (önce parity testi) | sırada |
+| 8 | **B6** Adaptasyon Günlüğü | sırada |
+| 9 | **C1–C2** tefeci ekonomisi | sırada |
+| 10 | **A4** pg_cron/pg_net (düzeltilmiş SQL ile) | sırada |
+| 11 | **D2–D5** temizlik (D3'ün "docs sil" maddesi hariç) | sırada |

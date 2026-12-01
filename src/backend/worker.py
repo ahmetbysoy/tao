@@ -30,6 +30,8 @@ from src.backend.exchange_sim import (
     calculate_isolated_liquidation_price,
     calculate_vwap_fill_price,
 )
+from src.backend.repayment import choose_repayment, compute_repayment_amount
+from src.backend.tur2_engine import compute_debt_endurance
 from src.backend.feed import (
     BinanceFuturesFeed,
     BinanceRestClient,
@@ -388,6 +390,106 @@ class TefeciWorker:
             f"{trader.nickname if trader else pos.trader_id} {pos.symbol} kapattı ({net_pnl:+.2f} USDT) — {reason}",
             payload={"position_id": pos.position_id, "pnl": round(net_pnl, 2), "reason": reason},
         )
+        # A1: kârın bir kısmı trader'ın kararıyla borcuna gider (çekirdek döngü).
+        await self._auto_repay(pos.trader_id, net_pnl)
+
+    async def _auto_repay(
+        self, trader_id: str, net_pnl: float, mode_hint: Optional[str] = None
+    ) -> float:
+        """Kârlı kapanıştan sonra borca giden tutarı hesaplar, öder ve olayı yayınlar.
+
+        Gerçek akış: borç baskısı (tur2_engine.compute_debt_endurance) → mod seçimi
+        (repayment.choose_repayment) → tutar (repayment.compute_repayment_amount) → DebtLedger.repay.
+        Deterministik: rastgelelik yok, ağ yok (senkronizasyon SupabaseSync üzerinden).
+        """
+        debt = self._active_debt(trader_id)
+        if debt is None:
+            return 0.0
+
+        balance = float(self.balances.get(trader_id, 0.0))
+        snapshot = compute_debt_endurance(
+            principal=debt.principal,
+            total_repaid=debt.total_repaid,
+            interest_rate=debt.interest_rate,
+            compounding_period_s=debt.compounding_period_s,
+            created_at_ms=debt.created_at_ms,
+            due_date_ms=debt.due_date_ms,
+            now_ms=int(time.time() * 1000),
+            trader_equity=balance,
+            enforcer_count=debt.enforcer_count,
+            status=debt.status,
+        )
+        intent = choose_repayment(
+            owed=debt.current_owed(),
+            pressure_pct=snapshot.pressure_pct,
+            balance=balance,
+            mode_hint=mode_hint,
+        )
+        amount = compute_repayment_amount(
+            net_pnl=net_pnl,
+            share=intent.share,
+            owed=debt.current_owed(),
+            available_balance=balance,
+        )
+        if amount <= 0.0:
+            return 0.0
+
+        self.balances[trader_id] = round(balance - amount, 4)
+        was_open = debt.status
+        await self.ledger.repay(debt.debt_id, amount)
+        remaining = debt.current_owed()
+        self.last_signals[trader_id] = (
+            f"Borca ödedi: {amount:.2f}$ ({intent.mode}) — kalan {remaining:.2f}$"
+        )
+        logger.info(
+            "[REPAY] %s %.2f USDT -> debt %s (mode=%s share=%.2f pressure=%d remaining=%.2f)",
+            trader_id.upper(),
+            amount,
+            debt.debt_id,
+            intent.mode,
+            intent.share,
+            snapshot.pressure_pct,
+            remaining,
+        )
+        await self.ledger.sync.insert_event(
+            "REPAY_DEBT",
+            trader_id,
+            (
+                f"{self._nickname(trader_id)} kârından {amount:.2f} USDT borca gitti "
+                f"({intent.mode}) — kalan {remaining:.2f} USDT"
+            ),
+            payload={
+                "debt_id": debt.debt_id,
+                "amount": round(amount, 2),
+                "mode": intent.mode,
+                "share": intent.share,
+                "pressure_pct": snapshot.pressure_pct,
+                "remaining": round(remaining, 2),
+            },
+        )
+        if was_open != "ödendi" and debt.status == "ödendi":
+            await self.ledger.sync.insert_event(
+                "DEBT_SETTLED",
+                trader_id,
+                f"{self._nickname(trader_id)} borcunu kapattı — tefeci hesabı kapandı",
+                payload={"debt_id": debt.debt_id, "total_repaid": round(debt.total_repaid, 2)},
+            )
+        return amount
+
+    def _active_debt(self, trader_id: str) -> Optional[Any]:
+        """Trader'ın açık (aktif/gecikti) borcu; birden fazlaysa en eskisi."""
+        candidates = [
+            d
+            for d in self.ledger.debts.values()
+            if d.trader_id == trader_id and d.status in ("aktif", "gecikti")
+        ]
+        if not candidates:
+            return None
+        return min(candidates, key=lambda d: d.created_at_ms)
+
+    def _nickname(self, trader_id: str) -> str:
+        trader = self.trader_map.get(trader_id)
+        return trader.nickname if trader else trader_id
 
     async def _handle_liquidation(self, pos: Position, mark_price: float) -> None:
         if pos.position_id not in self.positions:
