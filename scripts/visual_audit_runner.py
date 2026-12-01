@@ -330,12 +330,13 @@ def _settle_layout(page) -> None:
 
 def _measure_fps(page, fps_cfg: dict, is_software: bool) -> dict:
     """
-    Median FPS sampling with ONE transparent re-sample on software renderers.
+    Median FPS sampling with ONE transparent, statistically NEUTRAL re-sample on software renderers.
 
     SwiftShader CI containers are noisy neighbours: a single throttled window can report a
-    median far below the committed floor even though no regression exists. We therefore
-    re-sample once when a software-rendered median lands under 45 FPS and keep the better
-    median, recording the discarded value as `resampledFrom` so the report stays auditable.
+    median far below the committed floor even though no regression exists. When the first pass
+    on a software renderer lands under 45 FPS we take a second pass and report the median of the
+    POOLED samples (both passes, same weight) — never the better of the two, so the gate cannot
+    become optimistically lenient. Both pass medians stay in the report for auditability.
     Thresholds themselves are untouched (`docs/qa/visual_baseline.json` is NEVER auto-edited).
     """
     first = page.evaluate(FPS_MEASURE_JS, fps_cfg)
@@ -344,12 +345,18 @@ def _measure_fps(page, fps_cfg: dict, is_software: bool) -> dict:
     page.wait_for_timeout(250)
     page.evaluate(LAYOUT_SETTLE_JS)
     second = page.evaluate(FPS_MEASURE_JS, fps_cfg)
-    if second["median"] <= first["median"]:
+    pooled = sorted(list(first["samples"]) + list(second["samples"]))
+    if not pooled:
         return first
     return {
-        **second,
-        "resampledFrom": first["median"],
-        "firstPassSamples": first["samples"],
+        "samples": pooled,
+        "median": pooled[len(pooled) // 2],
+        "min": pooled[0],
+        "max": pooled[-1],
+        "resampled": True,
+        "firstPassMedian": first["median"],
+        "secondPassMedian": second["median"],
+        "aggregation": "median-of-pooled-samples",
     }
 
 

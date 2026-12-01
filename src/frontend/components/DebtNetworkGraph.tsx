@@ -1,6 +1,17 @@
-import React, { useMemo, useState } from "react";
-import { Banknote, FileText, Flame, Network, Skull, UserX } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useReducedMotion } from "framer-motion";
+import { Banknote, FileText, Flame, Network, Skull, Timer, UserX, Waves } from "lucide-react";
 import { DebtRow, TraderRow } from "../utils/supabase";
+import {
+  computeDebtEndurance,
+  formatDurationCompact,
+  getEnduranceBadgeStyle,
+} from "../utils/debtEndurance";
+import {
+  computeDebtInterestFlow,
+  dashPatternPeriod,
+  DebtInterestFlow,
+} from "../utils/debtInterestFlow";
 import { hapticMedium, hapticShort } from "../utils/haptics";
 import { playClick } from "../utils/sfx";
 import { TraderVoiceId } from "../utils/tts";
@@ -50,8 +61,23 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<TraderVoiceId | null>("selo");
 
+  // TODO-VIS-019: 5s canlı saat — gecikme süresi ve baskı gerçek zamanla ilerlesin
+  const hasOpenDebt = useMemo(
+    () => debts.some((d) => d.status === "aktif" || d.status === "gecikti"),
+    [debts]
+  );
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!hasOpenDebt) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, [hasOpenDebt]);
+
+  const reducedMotion = Boolean(useReducedMotion());
+
   const nodes = useMemo(() => {
-    const now = Date.now();
+    const now = nowMs;
     return traders.map((tr) => {
       const activeDebts = debts.filter(
         (d) => d.trader_id === tr.id && (d.status === "aktif" || d.status === "gecikti")
@@ -77,9 +103,46 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
       const pos = NODE_POSITIONS[tr.id] ?? { x: 360, y: 260, color: "#a1a1aa" };
       const radius = Math.round(24 + Math.min(14, (totalOwed + equity) / 350));
 
+      // TODO-VIS-019: gerçek faiz motoru (debtEndurance.ts / tur2_engine.py aynası) → görsel akış
+      const primaryDebt = activeDebts[0] ?? null;
+      const createdAtMs = primaryDebt
+        ? primaryDebt.created_at
+          ? Date.parse(primaryDebt.created_at) || Number(primaryDebt.due_date_ms) - 600_000
+          : Number(primaryDebt.due_date_ms) - 600_000
+        : now;
+      const endurance = primaryDebt
+        ? computeDebtEndurance({
+            principal: Number(primaryDebt.principal),
+            totalRepaid: Number(primaryDebt.total_repaid ?? 0),
+            interestRate: Number(primaryDebt.interest_rate ?? 0.08),
+            compoundingPeriodS: Number(primaryDebt.compounding_period_s ?? 300),
+            createdAtMs,
+            dueDateMs: Number(primaryDebt.due_date_ms),
+            nowMs: now,
+            traderEquity: equity,
+            enforcerCount: Number(primaryDebt.enforcer_count ?? 0),
+            status: primaryDebt.status,
+          })
+        : null;
+      const flow: DebtInterestFlow = endurance
+        ? computeDebtInterestFlow(endurance)
+        : computeDebtInterestFlow({
+            owedUsdt: 0,
+            elapsedMs: 0,
+            remainingMs: 0,
+            overdueMs: 0,
+            isOverdue: false,
+            burnRatePerMin: 0,
+            debtToEquityRatio: 0,
+            pressurePct: 0,
+            badge: "BORÇSUZ",
+          });
+
       return {
         trader: tr,
-        primaryDebt: activeDebts[0] ?? null,
+        primaryDebt,
+        endurance,
+        flow,
         totalOwed,
         totalRepaid,
         equity,
@@ -91,7 +154,7 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
         ...pos,
       };
     });
-  }, [traders, debts, openPnlByTrader]);
+  }, [traders, debts, openPnlByTrader, nowMs]);
 
   const selectedNode = nodes.find((n) => n.trader.id === selectedId) ?? nodes[0] ?? null;
   const cx = 360;
@@ -121,6 +184,8 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
           className="h-[260px] w-full select-none sm:h-[320px]"
           role="img"
           aria-label="Tefeci borç ilişkileri ağı"
+          data-testid="debt-network-svg"
+          data-flow-reduced-motion={reducedMotion ? "true" : "false"}
         >
           <defs>
             <radialGradient id="tefeciHubGlow" cx="50%" cy="50%" r="50%">
@@ -158,38 +223,59 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
 
           {/* Laser Edges connecting Tefeci Kasa -> Each Debtor (debt-scaled + animated flow pulses) */}
           {nodes.map((n) => {
-            const hasDebt = n.totalOwed > 0;
-            const edgeColor = !hasDebt
-              ? "#3f3f46"
-              : n.overdue
-              ? "#ef4444"
-              : n.maxRate >= 0.2
-              ? "#f97316"
-              : "#f59e0b";
+            const flow = n.flow;
+            const hasDebt = n.totalOwed > 0 && flow.tier !== "idle";
+            const edgeColor = hasDebt ? flow.strokeColor : "#3f3f46";
             const debtWeight = Math.min(3.5, n.totalOwed / 450);
             const strokeW = hasDebt
-              ? Math.min(7.5, 1.6 + debtWeight + n.maxRate * 10 + (n.overdue ? 1.2 : 0))
+              ? Math.min(8, 1.7 + debtWeight + flow.intensity01 * 3.4)
               : 1.2;
             const midX = (cx + n.x) / 2;
             const midY = (cy + n.y) / 2;
             const pathId = `debt-path-${n.trader.id}`;
+            const dashPeriod = dashPatternPeriod(flow.dashPattern);
 
             return (
               <g key={`edge-${n.trader.id}`}>
                 <path
                   id={pathId}
+                  data-testid={`debt-flow-edge-${n.trader.id}`}
+                  data-flow-active={hasDebt ? "true" : "false"}
+                  data-flow-tier={flow.tier}
+                  data-flow-duration={String(flow.dashDurationSec)}
+                  data-flow-burn-rate={String(flow.burnRatePerMin)}
+                  data-flow-intensity={String(flow.intensity01)}
+                  data-flow-overdue={flow.isOverdue ? "true" : "false"}
                   d={`M ${n.x} ${n.y} L ${cx} ${cy}`}
                   fill="none"
                   stroke={edgeColor}
                   strokeWidth={strokeW}
-                  strokeOpacity={hasDebt ? 0.85 : 0.35}
-                  strokeDasharray={n.overdue ? "8 5" : undefined}
-                />
+                  strokeOpacity={hasDebt ? 0.5 + flow.intensity01 * 0.4 : 0.35}
+                  strokeDasharray={hasDebt ? flow.dashPattern : undefined}
+                  strokeLinecap={hasDebt ? "round" : undefined}
+                >
+                  {/* TODO-VIS-019: bileşik faiz akışı — süre GERÇEK burn rate'ten türetilir,
+                      prefers-reduced-motion altında hiç render edilmez (statik kalır). */}
+                  {hasDebt && !reducedMotion && (
+                    <animate
+                      attributeName="stroke-dashoffset"
+                      from="0"
+                      to={String(-dashPeriod * 2)}
+                      dur={`${flow.dashDurationSec}s`}
+                      repeatCount="indefinite"
+                    />
+                  )}
+                </path>
                 {/* Meaningful motion: capital interest/collection pulse flowing to Tefeci */}
-                {hasDebt && (
-                  <circle r={n.overdue ? 4 : 3} fill={n.overdue ? "#fca5a5" : "#fde68a"}>
+                {hasDebt && !reducedMotion && (
+                  <circle
+                    r={flow.isOverdue ? 4 : 3}
+                    fill={flow.isOverdue ? "#fca5a5" : "#fde68a"}
+                    data-testid={`debt-flow-pulse-${n.trader.id}`}
+                    data-flow-duration={String(flow.pulseDurationSec)}
+                  >
                     <animateMotion
-                      dur={n.overdue ? "1.6s" : "2.8s"}
+                      dur={`${flow.pulseDurationSec}s`}
                       repeatCount="indefinite"
                       path={`M ${n.x} ${n.y} L ${cx} ${cy}`}
                     />
@@ -256,6 +342,9 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
             return (
               <g
                 key={n.trader.id}
+                data-testid={`debt-node-${n.trader.id}`}
+                data-node-overdue={n.overdue ? "true" : "false"}
+                data-node-owed={String(Math.round(n.totalOwed))}
                 className="cursor-pointer"
                 onClick={() => {
                   hapticShort();
@@ -430,6 +519,115 @@ export const DebtNetworkGraph: React.FC<DebtNetworkGraphProps> = ({
             <span className="font-mono text-[11px] text-zinc-500">
               Aktif senet yok — Temiz sicil.
             </span>
+          )}
+        </div>
+      )}
+
+      {/* TODO-VIS-019: Seçili düğüm için GERÇEK bileşik faiz baskı kartı
+          (tüm sayılar debtEndurance.ts → tur2_engine.py aynasından gelir, sıfır sahte faiz) */}
+      {selectedNode && (
+        <div
+          data-testid="debt-pressure-card"
+          data-pressure-pct={String(selectedNode.flow.pressurePct)}
+          data-burn-rate={String(selectedNode.flow.burnRatePerMin)}
+          data-flow-tier={selectedNode.flow.tier}
+          data-endurance-badge={selectedNode.endurance?.badge ?? "BORÇSUZ"}
+          data-overdue={selectedNode.flow.isOverdue ? "true" : "false"}
+          data-flow-duration={String(selectedNode.flow.dashDurationSec)}
+          data-flow-reduced-motion={reducedMotion ? "true" : "false"}
+          className="mt-2.5 overflow-hidden rounded-xl border border-amber-500/25 bg-black/55 p-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] font-black tracking-wider text-amber-300 uppercase">
+              <Waves className="h-3 w-3 text-amber-400" />
+              Bileşik Faiz Baskısı · {selectedNode.trader.nickname}
+            </div>
+            {selectedNode.endurance && selectedNode.totalOwed > 0 ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-black uppercase ${getEnduranceBadgeStyle(
+                  selectedNode.endurance.badge
+                )}`}
+              >
+                {selectedNode.endurance.badge}
+              </span>
+            ) : (
+              <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-black text-emerald-300 uppercase">
+                TEMİZ SİCİL · AKIŞ YOK
+              </span>
+            )}
+          </div>
+
+          {selectedNode.endurance && selectedNode.totalOwed > 0 ? (
+            <>
+              <div className="mt-1.5 grid grid-cols-2 gap-1.5 font-mono text-[10px] tabular-nums sm:grid-cols-4">
+                <div className="rounded-lg bg-zinc-900/70 px-2 py-1">
+                  <div className="text-[8px] text-zinc-500 uppercase">Burn / dk</div>
+                  <div className="font-black" style={{ color: selectedNode.flow.strokeColor }}>
+                    +${selectedNode.flow.burnRatePerMin.toFixed(2)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-zinc-900/70 px-2 py-1">
+                  <div className="text-[8px] text-zinc-500 uppercase">Kalan borç</div>
+                  <div className="font-black text-amber-300">
+                    ${selectedNode.endurance.owedUsdt.toFixed(2)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-zinc-900/70 px-2 py-1">
+                  <div className="text-[8px] text-zinc-500 uppercase">
+                    {selectedNode.endurance.isOverdue ? "Gecikme" : "Vadeye kalan"}
+                  </div>
+                  <div
+                    className={`font-black ${
+                      selectedNode.endurance.isOverdue ? "text-rose-300" : "text-cyan-300"
+                    }`}
+                  >
+                    {formatDurationCompact(
+                      selectedNode.endurance.isOverdue
+                        ? selectedNode.endurance.overdueMs
+                        : selectedNode.endurance.remainingMs
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-zinc-900/70 px-2 py-1">
+                  <div className="text-[8px] text-zinc-500 uppercase">Akış hızı</div>
+                  <div className="font-black text-zinc-200">
+                    {selectedNode.flow.dashDurationSec.toFixed(2)}sn
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-1.5 flex items-center gap-2 font-mono text-[9px]">
+                <Timer className="h-3 w-3 shrink-0 text-zinc-500" />
+                <div
+                  data-testid="debt-pressure-meter"
+                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800"
+                >
+                  <div
+                    className="h-full rounded-full transition-[width] duration-700 ease-out"
+                    style={{
+                      width: `${Math.max(3, Math.round(selectedNode.flow.pressurePct))}%`,
+                      backgroundColor:
+                        selectedNode.flow.pressurePct >= 70
+                          ? "#f43f5e"
+                          : selectedNode.flow.pressurePct >= 35
+                          ? "#f59e0b"
+                          : "#22d3ee",
+                    }}
+                  />
+                </div>
+                <span className="shrink-0 font-black text-zinc-200">
+                  %{selectedNode.flow.pressurePct} baskı
+                </span>
+              </div>
+              <div className="mt-1 truncate font-mono text-[9px] text-zinc-500">
+                {selectedNode.flow.label}
+                {reducedMotion ? " · hareket kapalı (statik akış)" : ""}
+              </div>
+            </>
+          ) : (
+            <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
+              Bu düğümde aktif senet yok: faiz akışı ve baskı sıfır — sahte veri üretilmez.
+            </p>
           )}
         </div>
       )}
