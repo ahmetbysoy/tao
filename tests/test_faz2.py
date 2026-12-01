@@ -2,6 +2,7 @@ import pytest
 
 from src.backend.feed import BookTickerEvent, build_stream_url
 from src.backend.ledger import DebtLedger, SupabaseSync
+from src.backend.traders import TradeSignal
 from src.backend.worker import TefeciWorker
 
 
@@ -71,7 +72,8 @@ async def test_faz2_command_processing_end_to_end():
     assert worker.balances["selo"] == pytest.approx(1250.0)
     assert len(worker.ledger.debts) == 2
 
-    # 5. TRIGGER_TEST_TRADE & FORCE_CLOSE execute realistic VWAP open & close
+    # 5. Gerçek sinyal + FORCE_CLOSE: gerçekçi VWAP açılış & kapanış
+    #    (A3: TRIGGER_TEST_TRADE kaldırıldı; aynı yol doğrudan TradeSignal ile sürülüyor)
     worker.feed.latest_book["BTCUSDT"] = BookTickerEvent(
         symbol="BTCUSDT",
         bid_price=60000.0,
@@ -80,13 +82,19 @@ async def test_faz2_command_processing_end_to_end():
         ask_qty=5.0,
         event_time_ms=1700000000000,
     )
-    await worker._process_command(
-        {
-            "id": 5,
-            "type": "TRIGGER_TEST_TRADE",
-            "trader_id": "selo",
-            "payload": {"trader_id": "selo", "symbol": "BTCUSDT", "side": "LONG"},
-        }
+    selo = worker.trader_map["selo"]
+    await worker.execute_order(
+        TradeSignal(
+            trader_id="selo",
+            symbol="BTCUSDT",
+            side="LONG",
+            leverage=selo.adjust_leverage(selo.base_leverage),
+            margin_fraction=0.25,
+            stop_loss=59_760.0,
+            take_profit=60_300.0,
+            reason="test sinyali",
+            signal_snapshot={"mid": 60000.5},
+        )
     )
     assert len(worker.positions) == 1
     pos = next(iter(worker.positions.values()))

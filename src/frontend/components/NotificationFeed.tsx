@@ -106,7 +106,7 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
         return ev.type === "LIQUIDATION" || ev.type === "WHALE_ALERT";
       }
       if (filter === "TRADES") {
-        return ["OPEN_POSITION", "CLOSE_POSITION", "FORCE_CLOSE", "TRIGGER_TEST_TRADE"].includes(
+        return ["OPEN_POSITION", "CLOSE_POSITION", "FORCE_CLOSE"].includes(
           ev.type
         );
       }

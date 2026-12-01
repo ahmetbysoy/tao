@@ -61,7 +61,6 @@ interface TraderDossierSheetProps {
   onClose: () => void;
   onOpenLoanFor: (traderId: TraderVoiceId) => void;
   onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
-  onTriggerTradeFor: (traderId: TraderVoiceId, nickname: string) => void;
   onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
   onInspectTrade?: (symbol: ReplaySymbol, timeSec: number) => void;
 }
@@ -128,7 +127,6 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
   onClose,
   onOpenLoanFor,
   onSendEnforcerTo,
-  onTriggerTradeFor,
   onCollectFromTrader,
   onInspectTrade,
 }) => {
@@ -708,17 +706,6 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
             className="tao-btn-danger min-h-[44px] gap-1.5 rounded-xl px-3 text-xs font-black"
           >
             <ShieldAlert className="h-4 w-4 text-rose-200" /> Çırak Sal
-          </m.button>
-          <m.button
-            type="button"
-            {...tactileTapSubtle}
-            onClick={() => {
-              hapticShort();
-              onTriggerTradeFor(trader.id, trader.nickname);
-            }}
-            className="tao-btn-danger min-h-[44px] gap-1.5 rounded-xl px-3 text-xs font-black"
-          >
-            <Zap className="h-4 w-4 text-red-300" /> Kışkırt
           </m.button>
           <m.button
             type="button"

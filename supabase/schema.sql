@@ -107,9 +107,7 @@ create policy "public_insert_commands" on public.events
       'SEND_ENFORCER',
       'COLLECT_DEBT',
       'ISSUE_DEBT',
-      'FORCE_CLOSE',
-      'TRIGGER_TEST_TRADE',
-      'SIMULATE_WHALE'
+      'FORCE_CLOSE'
     )
   );
 

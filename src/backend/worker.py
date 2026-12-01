@@ -6,7 +6,7 @@ Features:
   - Real VWAP slippage, 0.04% taker fee, exact isolated liquidation on markPrice
   - Full Supabase PostgreSQL Realtime sync for traders, debts, positions, events & equity_snapshots
   - Interactive command consumer for UI dark-pattern actions (DOUBLE_INTEREST, SEND_ENFORCER,
-    COLLECT_DEBT, ISSUE_DEBT, FORCE_CLOSE, TRIGGER_TEST_TRADE)
+    COLLECT_DEBT, ISSUE_DEBT, FORCE_CLOSE)
   - UptimeRobot /health endpoint (200 OK iff >= 10 WSS messages in last 60s)
 """
 
@@ -716,63 +716,10 @@ class TefeciWorker:
                     exit_px = ((book.bid_price + book.ask_price) / 2.0) if book else pos.entry_price
                     await self._close_position(pos, exit_px, "Tefeci emriyle zorla kapatıldı")
 
-            elif ev_type == "TRIGGER_TEST_TRADE":
-                target_id = trader_id or str(payload.get("trader_id") or "")
-                candidates = (
-                    [self.trader_map[target_id]]
-                    if target_id in self.trader_map
-                    else sorted(
-                        self.traders,
-                        key=lambda t: self.balances.get(t.trader_id, 0.0),
-                        reverse=True,
-                    )
-                )
-                sym = str(payload.get("symbol") or "").upper()
-                available_syms = list(self.feed.latest_book.keys())
-                if not sym or sym not in available_syms:
-                    if available_syms:
-                        # Pick the symbol with the strongest live orderbook imbalance deterministically
-                        sym = max(
-                            available_syms,
-                            key=lambda s: abs(determine_orderbook_side(s, self.feed)[1]),
-                        )
-                    else:
-                        sym = "BTCUSDT"
-                book = self.feed.latest_book.get(sym)
-                if book is not None:
-                    mid = (book.bid_price + book.ask_price) / 2.0
-                    live_side, obi = determine_orderbook_side(sym, self.feed)
-                    for cand in candidates:
-                        already_open = any(
-                            p.trader_id == cand.trader_id and p.symbol == sym for p in self.positions.values()
-                        )
-                        if already_open or self.balances.get(cand.trader_id, 0.0) < 50.0:
-                            continue
-                        explicit_side = str(payload.get("side") or "").upper()
-                        side = explicit_side if explicit_side in ("LONG", "SHORT") else live_side
-                        lev = cand.adjust_leverage(cand.base_leverage)
-                        sl = round(mid * (0.996 if side == "LONG" else 1.004), 2)
-                        tp = round(mid * (1.005 if side == "LONG" else 0.995), 2)
-                        sig = TradeSignal(
-                            trader_id=cand.trader_id,
-                            symbol=sym,
-                            side=side,  # type: ignore[arg-type]
-                            leverage=lev,
-                            margin_fraction=0.25,
-                            stop_loss=sl,
-                            take_profit=tp,
-                            reason=f"Canlı emir defteri dengesi (OBI={obi:+.2f}) — {sym} momentum girişi",
-                            signal_snapshot={"mid": mid, "obi": obi, "triggered": "manual_pulse"},
-                        )
-                        await self.execute_order(sig)
-                        break
+            else:
+                # A3: bilinmeyen/kaldırılmış komut tipleri sessizce yutulmaz, reddedilir.
+                logger.warning("[COMMAND] Bilinmeyen komut tipi reddedildi: %s (id=%s)", ev_type, ev_id)
 
-            elif ev_type == "SIMULATE_WHALE":
-                # Burak (Mock Audit): Production strictly forbids synthetic/mock whale events.
-                logger.warning(
-                    "[MOCK-BLOCK] Rejected synthetic whale command id=%s; only real exchange forceOrder events are accepted.",
-                    ev_id,
-                )
         finally:
             await self.ledger.sync.mark_event_processed(ev_id)
 

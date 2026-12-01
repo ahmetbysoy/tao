@@ -215,8 +215,7 @@ export type CommandType =
   | "SEND_ENFORCER"
   | "COLLECT_DEBT"
   | "ISSUE_DEBT"
-  | "FORCE_CLOSE"
-  | "TRIGGER_TEST_TRADE";
+  | "FORCE_CLOSE";
 
 export async function pushCommand(
   type: CommandType,

@@ -46,7 +46,6 @@ interface LivePnLProps {
   binanceConnected: boolean;
   priceHistory?: TickHistoryRing | null;
   onForceClose: (pos: OpenPosition) => void;
-  onTriggerPulse: () => void;
 }
 
 const HOLD_DURATION_MS = 900;
@@ -609,7 +608,6 @@ export const LivePnL: React.FC<LivePnLProps> = ({
   binanceConnected,
   priceHistory,
   onForceClose,
-  onTriggerPulse,
 }) => {
   return (
     <section className="space-y-3">
@@ -639,20 +637,6 @@ export const LivePnL: React.FC<LivePnLProps> = ({
               : "Binance bağlantısı bekleniyor — canlı pozisyon akışı beklemede"
           }
           description="Algoritmalar gerçek emir defteri dengesi, funding sapması veya likidasyon fitili bekliyor."
-          action={
-            <m.button
-              type="button"
-              {...tactileTap}
-              onClick={() => {
-                hapticShort();
-                onTriggerPulse();
-              }}
-              className="tao-btn-danger min-h-[44px] gap-2 rounded-xl px-4 text-xs font-black tracking-wider uppercase"
-            >
-              <Zap className="h-4 w-4 text-red-300" />
-              Anında İşlem Kışkırt
-            </m.button>
-          }
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">

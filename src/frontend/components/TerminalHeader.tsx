@@ -49,8 +49,6 @@ interface TerminalHeaderProps {
   onToggleCrt: () => void;
   onOpenSettings: () => void;
   onOpenLoanModal: () => void;
-  onTriggerPulse: () => void;
-  triggerBusy: boolean;
   /** TODO-AUTH-001: gerçek oturum bilgisi (yoksa misafir). */
   accountName?: string | null;
   accountEmail?: string | null;
@@ -80,8 +78,6 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
   onToggleTts,
   onOpenSettings,
   onOpenLoanModal,
-  onTriggerPulse,
-  triggerBusy,
   accountName = null,
   accountEmail = null,
   accountStatus = "ready",
@@ -260,26 +256,6 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 <Sliders className="h-4 w-4 text-sky-300" />
               </button>
             </GameTooltip>
-            <GameTooltip
-              side="bottom"
-              align="end"
-              accent="rose"
-              content="Canlı emir defteri dengesiyle bir trader'ı tahtaya sür"
-            >
-              <m.button
-                type="button"
-                {...tactileTapSubtle}
-                onClick={() => {
-                  hapticShort();
-                  onTriggerPulse();
-                }}
-                disabled={triggerBusy}
-                aria-label="Kışkırt"
-                className="tao-btn-danger min-h-[44px] min-w-[40px] rounded-xl"
-              >
-                <Zap className="h-4 w-4 text-red-300" />
-              </m.button>
-            </GameTooltip>
             <m.button
               type="button"
               {...tactileTapSubtle}
@@ -383,26 +359,6 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
           </div>
 
           {/* Desktop Action Buttons (3-Tier Game Button Language) */}
-          <GameTooltip
-            side="bottom"
-            accent="rose"
-            content="Canlı emir defteri dengesiyle bir trader'ı işleme sok"
-          >
-            <m.button
-              type="button"
-              {...tactileTapSubtle}
-              onClick={() => {
-                hapticShort();
-                onTriggerPulse();
-              }}
-              disabled={triggerBusy}
-              className="tao-btn-danger min-h-[38px] gap-1 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap"
-            >
-              <Zap className="h-3.5 w-3.5 text-red-300" />
-              <span>Kışkırt</span>
-            </m.button>
-          </GameTooltip>
-
           <m.button
             type="button"
             {...tactileTapSubtle}

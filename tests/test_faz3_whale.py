@@ -52,8 +52,8 @@ async def test_whale_alert_threshold_and_auto_interest_hike():
 
 
 @pytest.mark.asyncio
-async def test_simulate_whale_command_rejected_in_prod():
-    """Burak mock audit: SIMULATE_WHALE synthetic commands MUST be rejected (zero fake events)."""
+async def test_unknown_command_type_rejected_in_prod():
+    """A3: SIMULATE_WHALE tipi tamamen kaldırıldı; worker bilinmeyen tipi reddeder."""
     worker = TefeciWorker(symbols=("btcusdt", "ethusdt", "solusdt"))
     worker.ledger = DebtLedger(sync=SupabaseSync(url="", key=""))
     worker.feed.latest_book["SOLUSDT"] = BookTickerEvent(
@@ -74,7 +74,7 @@ async def test_simulate_whale_command_rejected_in_prod():
     await worker._process_command(
         {
             "id": 99,
-            "type": "SIMULATE_WHALE",
+            "type": "SIMULATE_WHALE",  # A3 ile kaldırıldı; tanınmayan tip
             "trader_id": "selo",
             "payload": {"symbol": "SOLUSDT", "notional_usdt": 1_500_000.0},
         }

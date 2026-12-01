@@ -72,6 +72,38 @@ düştü.
 
 **Sonuç:** `pytest -q` → **164 passed** (152 → 164, regresyon yok), `tsc` temiz, bundle değişmedi.
 
+## 3b. Bu turda yapılan: A3 — sahte komutların kaldırılması ✅
+
+Kaldırılanlar (kod + şema + edge function + arayüz):
+
+| Yer | Değişiklik |
+|---|---|
+| `src/backend/worker.py` | `TRIGGER_TEST_TRADE` ve `SIMULATE_WHALE` dalları silindi; yerine `else:` → "bilinmeyen komut reddedildi" logu. Docstring ve import listesi temizlendi. |
+| `supabase/functions/tefeci-worker/index.ts` | `TRIGGER_TEST_TRADE` bloğu silindi, bilinmeyen tip uyarısı eklendi. |
+| `supabase/schema.sql` | `public_insert_commands` policy'sinde yalnız 5 gerçek komut kaldı. |
+| `src/frontend/utils/supabase.ts` | `CommandType` birleşiminden çıkarıldı. |
+| `App.tsx` + `TerminalHeader` + `LivePnL` + `TraderRoster` + `TraderDossierSheet` | "Kışkırt" butonları, `onTriggerPulse` / `onTriggerTradeFor` propları ve `triggerBusy` state'i kaldırıldı. Çalışmayan bir butonu bırakmak dürüst olmazdı. |
+| `NotificationFeed.tsx` | Akış filtresinden çıkarıldı. |
+
+**Testler yeniden kablolandı (silinmedi):**
+
+- `tests/test_faz2.py`: pozisyon artık `TradeSignal` + `worker.execute_order()` ile açılıyor
+  (aynı gerçek VWAP yolu); `pos.leverage == 37` (korku modu yarılaması) iddiası korundu.
+- `tests/test_tur1_rules.py`: `test_orderbook_side_is_deterministic_without_explicit_side`
+  oldu — OBI yön kararı doğrudan ölçülüyor, pozisyon aynı sinyalle açılıyor.
+- `tests/test_faz3_whale.py`: `test_unknown_command_type_rejected_in_prod` oldu.
+
+**Yeni bekçi testi** `tests/test_a3_fake_commands_removed.py` (6 test):
+kaldırılan tipler `src/`, `supabase/` içinde **hiç** geçmiyor; policy ve `CommandType`
+tam olarak 5 gerçek komutu içeriyor; kaldırılmış tip gönderilince pozisyon açılmıyor, faiz
+değişmiyor, bakiye sabit; `COLLECT_DEBT` regresyonu çalışıyor.
+
+**Mutasyon:** handler geri eklendiğinde, policy'ye tip geri konduğunda ve `COLLECT_DEBT`
+bozulduğunda ilgili testler kırmızıya düştü.
+
+**Sonuç:** `170 passed`, ana paket **70,542 B** (A3 öncesi 70,928 B — butonlar kalkınca
+386 B düştü), Visual QA gate **PASS** (Hero `900/900`, ilk yük `247.88 kB`).
+
 ## 4. Karar bekleyen tek engelleyici soru
 
 Misafir komutları (A2) için üç yol:
@@ -82,7 +114,7 @@ Misafir komutları (A2) için üç yol:
 | **S2 — Anon insert daraltılmış kalsın** | Anon yalnız izinli komut tipleriyle insert atar; `user_id` misafirde `null` kalır (kimliksiz emir), ama kota/rate-limit eklenir. | "Herkes çapa atabilir" sorunu tam kapanmaz. |
 | **S3 — Misafir komut veremez** | Panel misafirde salt-okunur olur. | Misafir oyunu yarısız kalır; kullanıcı deneyimi ciddi düşer. |
 
-**Önerim S1.** Misafir akışı bozulmaz, `events.user_id` gerçekten dolar, RLS `authenticated`
+**KARAR: S1 (2026-12-01).** Misafir akışı bozulmaz, `events.user_id` gerçekten dolar, RLS `authenticated`
 satırına geçebilir ve "anonim emir" diye bir şey kalmaz. Maliyeti: `authSession`'ın misafir
 için `signInAnonymously()` çağırması (yalnız bir kez, cihazda saklanır) ve AUTH-005'te
 anonim hesapların süpürülmesi.
@@ -92,9 +124,9 @@ anonim hesapların süpürülmesi.
 | Sıra | İş | Durum |
 |---|---|---|
 | 1 | **A1** RepaymentPipeline | ✅ bu turda |
-| 2 | **A2** komut sahipliği | ⏳ S1/S2/S3 kararı bekliyor |
+| 2 | **A2** komut sahipliği | 🟢 karar: **S1 (Supabase anonim oturum)** — uygulama sırada |
 | 3 | **B5** borç baskısını stratejiye bağla (A1 artık `compute_debt_endurance`'ı kullanıyor; parametre tarafı B1–B3'ü bekliyor) | sırada |
-| 4 | **A3** gereksiz komutlar + test yeniden kablolama | sırada |
+| 4 | **A3** gereksiz komutlar + test yeniden kablolama | ✅ bu turda |
 | 5 | **B1–B3** StrategyState + kalibrasyon | sırada |
 | 6 | **B4** rejim algılama | sırada |
 | 7 | **D1** worker tekilleştirme (önce parity testi) | sırada |

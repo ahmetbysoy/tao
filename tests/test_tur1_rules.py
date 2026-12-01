@@ -11,6 +11,7 @@ from src.backend.scoring import (
     rank_by_consistency,
     settle_fitil_round,
 )
+from src.backend.traders import TradeSignal
 from src.backend.worker import TefeciWorker, determine_orderbook_side
 
 
@@ -43,7 +44,7 @@ def test_determine_orderbook_side_uses_live_imbalance():
 
 
 @pytest.mark.asyncio
-async def test_trigger_test_trade_deterministic_without_explicit_side():
+async def test_orderbook_side_is_deterministic_without_explicit_side():
     worker = TefeciWorker(symbols=("btcusdt", "ethusdt", "solusdt"))
     worker.ledger = DebtLedger(sync=SupabaseSync(url="", key=""))
     # Ask-heavy orderbook -> must open SHORT deterministically
@@ -55,16 +56,26 @@ async def test_trigger_test_trade_deterministic_without_explicit_side():
         ask_qty=90.0,
         event_time_ms=1700000000000,
     )
-    await worker._process_command(
-        {
-            "id": 201,
-            "type": "TRIGGER_TEST_TRADE",
-            "trader_id": "kemal",
-            "payload": {"trader_id": "kemal", "symbol": "SOLUSDT"},
-        }
+    # A3: komut kaldırıldı; aynı deterministik yön kararı doğırudan ölçülüyor
+    side, obi = determine_orderbook_side("SOLUSDT", worker.feed)
+    assert side == "SHORT"
+    assert obi < 0
+
+    kemal = worker.trader_map["kemal"]
+    pos = await worker.execute_order(
+        TradeSignal(
+            trader_id="kemal",
+            symbol="SOLUSDT",
+            side=side,
+            leverage=kemal.adjust_leverage(kemal.base_leverage),
+            margin_fraction=0.25,
+            stop_loss=71.76,
+            take_profit=72.36,
+            reason=f"Canlı emir defteri dengesi (OBI={obi:+.2f}) — SOLUSDT momentum girişi",
+            signal_snapshot={"mid": 72.025, "obi": obi},
+        )
     )
-    assert len(worker.positions) == 1
-    pos = next(iter(worker.positions.values()))
+    assert pos is not None
     assert pos.side == "SHORT"
     assert "OBI=" in pos.reason_entry
 

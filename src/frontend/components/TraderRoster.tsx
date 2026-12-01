@@ -32,7 +32,6 @@ interface TraderRosterProps {
   flashingTraderIds: Record<string, number>;
   onOpenLoanFor: (traderId: TraderVoiceId) => void;
   onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
-  onTriggerTradeFor: (traderId: TraderVoiceId, nickname: string) => void;
   onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
   onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
@@ -101,7 +100,6 @@ interface SwipeableTraderCardProps {
   flashNonce: number | undefined;
   onOpenLoanFor: (traderId: TraderVoiceId) => void;
   onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
-  onTriggerTradeFor: (traderId: TraderVoiceId, nickname: string) => void;
   onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
   onOpenDossier?: (traderId: TraderVoiceId) => void;
 }
@@ -115,7 +113,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
   flashNonce,
   onOpenLoanFor,
   onSendEnforcerTo,
-  onTriggerTradeFor,
   onCollectFromTrader,
   onOpenDossier,
 }) => {
@@ -422,19 +419,6 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
               <ShieldAlert className="h-3.5 w-3.5 text-rose-200" /> Çırak
             </m.button>
           </GameTooltip>
-          <GameTooltip className="w-full" accent="rose" align="start" content="Canlı emir defteri dengesiyle pozisyon açtır">
-            <m.button
-              type="button"
-              {...tactileTapSubtle}
-              onClick={() => {
-                hapticShort();
-                onTriggerTradeFor(t.id, t.nickname);
-              }}
-              className="tao-btn-danger min-h-[44px] w-full gap-1 rounded-lg px-2 text-[11px] font-bold"
-            >
-              <Zap className="h-3.5 w-3.5 text-red-300" /> Kışkırt
-            </m.button>
-          </GameTooltip>
           <GameTooltip className="w-full" accent="emerald" align="end" content="Kasadan tahsilat yap">
             <m.button
               type="button"
@@ -464,7 +448,6 @@ export const TraderRoster: React.FC<TraderRosterProps> = ({
   flashingTraderIds,
   onOpenLoanFor,
   onSendEnforcerTo,
-  onTriggerTradeFor,
   onCollectFromTrader,
   onOpenDossier,
 }) => {
@@ -502,7 +485,6 @@ export const TraderRoster: React.FC<TraderRosterProps> = ({
               flashNonce={flashingTraderIds[t.id]}
               onOpenLoanFor={onOpenLoanFor}
               onSendEnforcerTo={onSendEnforcerTo}
-              onTriggerTradeFor={onTriggerTradeFor}
               onCollectFromTrader={onCollectFromTrader}
               onOpenDossier={onOpenDossier}
             />

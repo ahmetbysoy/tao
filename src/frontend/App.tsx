@@ -513,7 +513,6 @@ export default function App() {
   // TODO-VIS-005: ODA 04 3-drawer vault switcher (eliminates 9,900px vertical stack)
   const [vaultDrawer, setVaultDrawer] = useState<"wanted" | "career" | "ledger">("wanted");
 
-  const [triggerBusy, setTriggerBusy] = useState(false);
   const [liqFlashKey, setLiqFlashKey] = useState<number>(0);
   const [whaleFlashKey, setWhaleFlashKey] = useState<number>(0);
   const [whalePanicActive, setWhalePanicActive] = useState<boolean>(false);
@@ -1128,33 +1127,6 @@ export default function App() {
     speakStreetEvent("tefeci", "enter_neighborhood", Date.now());
   };
 
-  const handleTriggerPulse = async (traderId?: TraderVoiceId, nickname?: string) => {
-    if (triggerBusy) return;
-    setTriggerBusy(true);
-    hapticShort();
-    playClick();
-    if (shakeOnRef.current) {
-      setCrimsonOverdriveActive(true);
-      window.setTimeout(() => setCrimsonOverdriveActive(false), 520);
-    }
-    await pushCommand(
-      "TRIGGER_TEST_TRADE",
-      traderId ?? "",
-      nickname
-        ? `${nickname} için canlı orderbook piyasa girişi kışkırtıldı!`
-        : "Mahalle piyasası kışkırtıldı — canlı orderbook sinyaliyle işlem açılıyor!",
-      traderId ? { trader_id: traderId } : {}
-    );
-    addToast(
-      "Kışkırtma Emri Gönderildi",
-      nickname
-        ? `${nickname} canlı orderbook yönüyle tahtaya sürülüyor...`
-        : "Bir bot canlı Binance orderbook dengesiyle işleme giriyor...",
-      "info"
-    );
-    window.setTimeout(() => setTriggerBusy(false), 1400);
-  };
-
   const handleCollectFromTrader = (trader: TraderRow, debt: DebtRow) => {
     const owed = Math.max(0, Number(debt.principal) - Number(debt.total_repaid ?? 0));
     const bal = Number(trader.balance ?? 0);
@@ -1737,7 +1709,6 @@ export default function App() {
             "gold"
           );
         }}
-        onTriggerPulse={() => handleTriggerPulse()}
       />
     </Suspense>
   );
@@ -1854,7 +1825,6 @@ export default function App() {
         });
         addToast("Çırak Gönderildi", `${nickname} korku moduna geçiyor!`, "gold");
       }}
-      onTriggerTradeFor={(tid, nickname) => handleTriggerPulse(tid, nickname)}
       onCollectFromTrader={handleCollectFromTrader}
       onOpenDossier={(tid) => {
         playClick();
@@ -1975,8 +1945,6 @@ export default function App() {
           playClick();
           setLoanModalOpen(true);
         }}
-        onTriggerPulse={() => handleTriggerPulse()}
-        triggerBusy={triggerBusy}
         accountName={authSession.identity?.nickname ?? null}
         accountEmail={authSession.identity?.email ?? null}
         accountStatus={authSession.status}
@@ -3018,7 +2986,6 @@ export default function App() {
               });
               addToast("Çırak Gönderildi", `${nickname} korku moduna geçiyor!`, "gold");
             }}
-            onTriggerTradeFor={(tid, nickname) => handleTriggerPulse(tid, nickname)}
             onCollectFromTrader={handleCollectFromTrader}
             onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
           />

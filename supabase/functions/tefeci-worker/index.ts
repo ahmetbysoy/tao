@@ -681,43 +681,9 @@ async function processPendingCommands(
         const px = tickers[pos.symbol]?.price || Number(pos.entry_price);
         await closePosition(db, pos, trRows[0], px, "Tefeci emriyle zorla kapatıldı", false);
       }
-    } else if (evType === "TRIGGER_TEST_TRADE") {
-      const tid = traderId || String(payload.trader_id || "");
-      const [allTraders, openPos] = await Promise.all([
-        db.select("traders"),
-        db.select("positions", "select=*&status=eq.open"),
-      ]);
-      const openSet = new Set(openPos.map((p) => `${p.trader_id}:${p.symbol}`));
-      const availSyms = Object.keys(tickers).filter((s) => (tickers[s]?.price ?? 0) > 0);
-      const reqSym = String(payload.symbol || "").toUpperCase();
-      // Deterministic symbol pick: requested symbol, else strongest live orderbook imbalance
-      const sym = availSyms.includes(reqSym)
-        ? reqSym
-        : availSyms.sort(
-            (a, b) => Math.abs(tickers[b]?.imbalance ?? 0) - Math.abs(tickers[a]?.imbalance ?? 0)
-          )[0] || "BTCUSDT";
-      const tk = tickers[sym];
-      const px = tk?.price || 0;
-      const liveSide = determineOrderbookSide(tk);
+    } else {
+      console.warn(`[COMMAND] Bilinmeyen komut tipi reddedildi: ${evType}`);
 
-      const list = allTraders
-        .filter((t) => (!tid ? true : t.id === tid))
-        .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0));
-      for (const tr of list) {
-        if (openSet.has(`${tr.id}:${sym}`) || Number(tr.balance) < 50) continue;
-        const sideRaw = String(payload.side || "").toUpperCase();
-        const side: "LONG" | "SHORT" =
-          sideRaw === "LONG" || sideRaw === "SHORT" ? sideRaw : liveSide;
-        await openPosition(
-          db,
-          tr,
-          sym,
-          side,
-          px,
-          `Canlı emir defteri dengesi (OBI=${(tk?.imbalance ?? 0).toFixed(2)}) — ${sym} girişi`
-        );
-        break;
-      }
     }
   }
 
