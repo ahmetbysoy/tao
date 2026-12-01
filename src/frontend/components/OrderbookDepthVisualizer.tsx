@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Layers, Radar, ShieldAlert } from "lucide-react";
+import { Box, Hand, Layers, Radar, ShieldAlert } from "lucide-react";
 import { MarketFundingRow } from "../utils/supabase";
 import { ReplaySymbol } from "../utils/candleReplay";
 import { OpenPosition } from "./LivePnL";
@@ -7,6 +7,13 @@ import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { hapticShort } from "../utils/haptics";
 import { binanceStreamHub } from "../utils/binanceStreamHub";
 import { useCanvasLifecycle } from "../utils/useCanvasLifecycle";
+import {
+  detectObiSweepCrossing,
+  OBI_SWEEP_DURATION_MS,
+  ObiSweepState,
+  resolveBattleRoomEffectMode,
+  sweepProgress01,
+} from "../utils/battleRoomTelemetry";
 
 interface OrderbookDepthVisualizerProps {
   symbol: ReplaySymbol;
@@ -138,6 +145,25 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
   const viewModeRef = useRef<"2d" | "3d">(viewMode);
   viewModeRef.current = viewMode;
 
+  // TODO-VIS-020: gerçek OBI serisinden türeyen neon süpürme durumu (yeni veri hattı YOK)
+  const prevObiRef = useRef<number | null>(null);
+  const sweepRef = useRef<ObiSweepState | null>(null);
+  const reducedMotionRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotionRef.current = mq.matches;
+    const onChange = (ev: MediaQueryListEvent) => {
+      reducedMotionRef.current = ev.matches;
+    };
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  // TODO-VIS-020: mobil dokunmatik fiyat/derinlik inceleme (touch-scrub) — mevcut veriden okur
+  const scrubRef = useRef<{ active: boolean; x: number }>({ active: false, x: 0 });
+  const scrubTelemetryRef = useRef<string>("");
+
   // Reset OBI rolling tape cleanly when switching master symbol
   useEffect(() => {
     setObiHistory([]);
@@ -255,6 +281,27 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
         maxAskQty: maxAsk.qty,
         tsMs: now,
       };
+
+      // TODO-VIS-020: gerçek OBI geçişi → neon süpürme (yalnızca eşik YENİ aşıldığında)
+      if (sym === symbolRef.current) {
+        const prevObi = prevObiRef.current;
+        const crossing = detectObiSweepCrossing(prevObi, obi, now);
+        prevObiRef.current = obi;
+        if (crossing) {
+          sweepRef.current = crossing;
+          const el = canvasRef.current;
+          if (el) {
+            const mode = resolveBattleRoomEffectMode(
+              lifecycle.qualityRef.current ?? "balanced",
+              reducedMotionRef.current
+            );
+            el.dataset.obiSweep = crossing.side;
+            el.dataset.obiSweepDurationMs = String(OBI_SWEEP_DURATION_MS);
+            el.dataset.obiSweepIntensity = crossing.intensity01.toFixed(3);
+            el.dataset.obiSweepMode = mode;
+          }
+        }
+      }
 
       if (sym === symbolRef.current && now - lastUiSync >= 350) {
         lastUiSync = now;
@@ -391,6 +438,66 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
             ctx.fillStyle = isWall ? "#facc15" : "rgba(248, 113, 113, 0.55)";
             ctx.fillRect(x, h - padBottom - barH, Math.max(2, stepAsk * 0.45), barH);
           });
+
+          // TODO-VIS-020: mobil dokunmatik fiyat/derinlik incelemesi (touch-scrub).
+          // Aynı kümülatif derinlik noktalarından okur — yeni veri hattı YOK.
+          const scrubEl = canvasRef.current;
+          const scrub = scrubRef.current;
+          if (!scrub.active) {
+            if (scrubEl && scrubEl.dataset.scrubActive === "true") {
+              scrubEl.dataset.scrubActive = "false";
+              scrubEl.dataset.scrubPrice = "";
+              scrubEl.dataset.scrubCum = "";
+              scrubEl.dataset.scrubSide = "";
+              scrubTelemetryRef.current = "";
+            }
+          } else {
+            const sx = Math.max(12, Math.min(w - 12, scrub.x));
+            const onBid = sx < midX;
+            const pts = onBid ? bidPoints : askPoints;
+            const step = onBid ? stepBid : stepAsk;
+            const idxRaw = onBid
+              ? Math.round((midX - 6 - sx) / Math.max(0.0001, step))
+              : Math.round((sx - midX - 6) / Math.max(0.0001, step));
+            const point = pts[Math.max(0, Math.min(pts.length - 1, idxRaw))];
+            if (point) {
+              const curveY = h - padBottom - (point.cum / maxCum) * chartH;
+              ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+              ctx.lineWidth = 1;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(sx, 8);
+              ctx.lineTo(sx, h - padBottom);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.beginPath();
+              ctx.arc(sx, curveY, 3.5, 0, Math.PI * 2);
+              ctx.fillStyle = onBid ? "#6ee7b7" : "#fca5a5";
+              ctx.fill();
+
+              const label = `${onBid ? "BID" : "ASK"} $${point.price.toFixed(dec)} · ${point.qty.toFixed(3)} · KÜM ${point.cum.toFixed(2)}`;
+              ctx.font = "bold 9px ui-monospace, SFMono-Regular, monospace";
+              const tw = ctx.measureText(label).width + 10;
+              const bx = Math.max(6, Math.min(w - tw - 6, sx - tw / 2));
+              ctx.fillStyle = "rgba(9, 9, 11, 0.92)";
+              ctx.fillRect(bx, 10, tw, 15);
+              ctx.strokeStyle = "rgba(251, 191, 36, 0.6)";
+              ctx.strokeRect(bx, 10, tw, 15);
+              ctx.fillStyle = "#fde68a";
+              ctx.textAlign = "left";
+              ctx.fillText(label, bx + 5, 21);
+
+              const sig = `${point.price.toFixed(dec)}|${point.cum.toFixed(3)}|${onBid ? "bid" : "ask"}`;
+              if (scrubEl && scrubTelemetryRef.current !== sig) {
+                scrubTelemetryRef.current = sig;
+                scrubEl.dataset.scrubActive = "true";
+                scrubEl.dataset.scrubPrice = point.price.toFixed(dec);
+                scrubEl.dataset.scrubCum = point.cum.toFixed(3);
+                scrubEl.dataset.scrubSide = onBid ? "bid" : "ask";
+              }
+            }
+          }
         } else {
           // 3D Isometric Column View (opt-in)
           const levels = Math.min(10, book.bids.length, book.asks.length);
@@ -438,6 +545,54 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
           }
         }
 
+        // TODO-VIS-020: gerçek OBI eşik geçişinde baskın tarafa neon enerji süpürmesi.
+        // Aynı gerçek derinlik verisi, aynı canvas döngüsü — ek timer/rAF YOK.
+        const sweep = sweepRef.current;
+        if (sweep) {
+          const progress = sweepProgress01(sweep.startedMs, Date.now());
+          const mode = resolveBattleRoomEffectMode(quality, reducedMotionRef.current);
+          if (progress >= 1) {
+            sweepRef.current = null;
+            const el = canvasRef.current;
+            if (el) el.dataset.obiSweep = "none";
+          } else {
+            const isBid = sweep.side === "bid";
+            const edgeX = isBid ? 10 : w - 10;
+            const innerX = isBid ? midX - 6 : midX + 6;
+            const span = innerX - edgeX;
+            const neon = isBid ? "16, 185, 129" : "244, 63, 94";
+            if (mode === "static") {
+              // prefers-reduced-motion / low power: animasyonsuz sabit neon kenar
+              ctx.strokeStyle = `rgba(${neon}, 0.85)`;
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.moveTo(edgeX, 8);
+              ctx.lineTo(edgeX, h - padBottom);
+              ctx.stroke();
+            } else {
+              const bandW = Math.max(18, Math.abs(span) * 0.16);
+              const travel = Math.max(0, Math.abs(span) - bandW);
+              const bx0 = isBid
+                ? edgeX + progress * travel
+                : edgeX - progress * travel - bandW;
+              const grad = ctx.createLinearGradient(bx0, 0, bx0 + bandW, 0);
+              grad.addColorStop(0, `rgba(${neon}, 0)`);
+              grad.addColorStop(0.55, `rgba(${neon}, ${(0.16 + 0.34 * sweep.intensity01).toFixed(3)})`);
+              grad.addColorStop(1, `rgba(${neon}, 0)`);
+              ctx.fillStyle = grad;
+              ctx.fillRect(bx0, 8, bandW, h - padBottom - 8);
+
+              const leadX = isBid ? bx0 + bandW : bx0;
+              ctx.strokeStyle = `rgba(${neon}, ${(0.9 - progress * 0.6).toFixed(3)})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(leadX, 8);
+              ctx.lineTo(leadX, h - padBottom);
+              ctx.stroke();
+            }
+          }
+        }
+
         // Center Spread Divider
         ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
         ctx.setLineDash([4, 4]);
@@ -467,6 +622,35 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
       ctx.restore();
     });
   }, [lifecycle]);
+
+  // TODO-VIS-020: dokunmatik tarama tutamaçları. `touch-action: pan-y` sayesinde dikey sayfa
+  // kaydırması bozulmaz ve doküman yatay taşma (overflowX) üretmez.
+  const handleScrubStart = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = ev.currentTarget.getBoundingClientRect();
+    scrubRef.current = { active: true, x: ev.clientX - rect.left };
+    try {
+      ev.currentTarget.setPointerCapture(ev.pointerId);
+    } catch {
+      /* pointer capture desteklenmiyorsa tarama yine çalışır */
+    }
+  };
+
+  const handleScrubMove = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!scrubRef.current.active) return;
+    const rect = ev.currentTarget.getBoundingClientRect();
+    scrubRef.current = { active: true, x: ev.clientX - rect.left };
+  };
+
+  const handleScrubEnd = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    scrubRef.current = { active: false, x: scrubRef.current.x };
+    try {
+      if (ev.currentTarget.hasPointerCapture(ev.pointerId)) {
+        ev.currentTarget.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      /* yoksay */
+    }
+  };
 
   const obiPct = Math.round(meta.obi * 100);
   const bidRatioPct = Math.max(5, Math.min(95, Math.round(((meta.obi + 1) / 2) * 100)));
@@ -530,14 +714,30 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
           </div>
         </div>
 
-        {/* Depth Canvas */}
+        {/* Depth Canvas + TODO-VIS-020 touch-scrub ipucu */}
         <div className="mt-2.5 overflow-hidden rounded-lg border border-zinc-800/90">
           <canvas
             ref={canvasRef}
-            className="block h-[175px] w-full"
-            aria-label="Gerçek Binance kümülatif emir defteri derinliği"
+            data-testid="orderbook-depth-canvas"
+            className="block h-[175px] w-full cursor-crosshair"
+            style={{ touchAction: "pan-y" }}
+            onPointerDown={handleScrubStart}
+            onPointerMove={handleScrubMove}
+            onPointerUp={handleScrubEnd}
+            onPointerCancel={handleScrubEnd}
+            onPointerLeave={handleScrubEnd}
+            aria-label="Gerçek Binance kümülatif emir defteri derinliği (parmağını sürükleyerek fiyat/derinlik incele)"
           />
         </div>
+
+        {/* TODO-VIS-020: touch-scrub ipucu — yeni veri hattı yok, mevcut derinlik okunuyor */}
+        <p
+          data-testid="depth-scrub-hint"
+          className="mt-1.5 flex items-center gap-1 font-mono text-[9px] text-zinc-500"
+        >
+          <Hand className="h-3 w-3 shrink-0 text-emerald-500/80" />
+          Parmağını grafik üzerinde sürükle → gerçek fiyat / kümülatif derinlik oku.
+        </p>
 
         {/* Rolling OBI Imbalance History Sparkline */}
         <div className="mt-2.5 rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-2.5 py-2">

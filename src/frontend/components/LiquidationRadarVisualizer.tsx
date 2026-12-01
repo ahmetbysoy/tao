@@ -4,6 +4,15 @@ import { formatCompactUsd, LiveLiquidationItem } from "../utils/liquidation";
 import { DataProvenanceBadge } from "./DataProvenanceBadge";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { useCanvasLifecycle } from "../utils/useCanvasLifecycle";
+import {
+  resolveBattleRoomEffectMode,
+  selectFreshSonarPunches,
+  SONAR_MIN_NOTIONAL_USDT,
+  SONAR_WAVE_DURATION_MS,
+  sonarIntensity01,
+  sonarWaveProgress01,
+  SonarPunch,
+} from "../utils/battleRoomTelemetry";
 
 interface LiquidationRadarVisualizerProps {
   items: LiveLiquidationItem[];
@@ -42,6 +51,42 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
   });
   const itemsRef = useRef<LiveLiquidationItem[]>(items);
   itemsRef.current = items;
+
+  // TODO-VIS-020: sonar dalgası durumu. Watermark null iken ilk gözlem → hiçbir vuruş üretilmez,
+  // böylece bileşen açıldığında geçmiş likidasyonlar YENİDEN OYNATILMAZ.
+  const sonarWatermarkRef = useRef<number | null>(null);
+  const sonarPunchesRef = useRef<SonarPunch[]>([]);
+  const reducedMotionRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotionRef.current = mq.matches;
+    const onChange = (ev: MediaQueryListEvent) => {
+      reducedMotionRef.current = ev.matches;
+    };
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    const result = selectFreshSonarPunches(items, sonarWatermarkRef.current, Date.now());
+    sonarWatermarkRef.current = result.watermarkMs;
+    const el = canvasRef.current;
+    if (result.punches.length === 0) {
+      return;
+    }
+    sonarPunchesRef.current = [...result.punches, ...sonarPunchesRef.current].slice(0, 3);
+    if (el) {
+      el.dataset.sonarPunchCount = String(sonarPunchesRef.current.length);
+      el.dataset.sonarLastNotional = String(Math.round(result.punches[0].notionalUsdt));
+      el.dataset.sonarMode = resolveBattleRoomEffectMode(
+        lifecycle.qualityRef.current,
+        reducedMotionRef.current
+      );
+      el.dataset.sonarMinNotional = String(SONAR_MIN_NOTIONAL_USDT);
+      el.dataset.sonarWaveMs = String(SONAR_WAVE_DURATION_MS);
+    }
+  }, [items, lifecycle]);
 
   const recentWicks = useMemo(() => items.slice(0, 14), [items]);
   const maxWickUsd = useMemo(
@@ -179,6 +224,50 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
         }
       });
 
+      // TODO-VIS-020: yalnızca YENİ gerçek $50K+ likidasyonlarda dairesel sonar dalgası.
+      // Aynı canvas döngüsü, ek timer/rAF yok; vuruş konumu gerçek büyüklükten türetilir.
+      const sonarMode = resolveBattleRoomEffectMode(
+        lifecycle.qualityRef.current,
+        reducedMotionRef.current
+      );
+      sonarPunchesRef.current = sonarPunchesRef.current.filter(
+        (p) => sonarWaveProgress01(p.startedMs, nowWall) < 1
+      );
+      if (sonarPunchesRef.current.length === 0 && canvasRef.current?.dataset.sonarPunchCount !== "0") {
+        if (canvasRef.current) canvasRef.current.dataset.sonarPunchCount = "0";
+      }
+      sonarPunchesRef.current.forEach((punch) => {
+        const progress = sonarWaveProgress01(punch.startedMs, nowWall);
+        const angle = symbolToAngleRad(punch.symbol);
+        const logMag = Math.min(1, Math.log10(Math.max(1000, punch.notionalUsdt)) / 6.3);
+        const r = maxR * Math.max(0.14, 0.96 - logMag * 0.76);
+        const bx = cx + Math.cos(angle) * r;
+        const by = cy + Math.sin(angle) * r;
+        const power = sonarIntensity01(punch.notionalUsdt);
+        const color = punch.notionalUsdt >= 250_000 ? "251, 191, 36" : "248, 113, 113";
+
+        if (sonarMode === "static") {
+          ctx.strokeStyle = `rgba(${color}, 0.9)`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bx, by, 9 + power * 8, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          const radius = 6 + progress * maxR * (0.55 + power * 0.45);
+          ctx.strokeStyle = `rgba(${color}, ${(0.9 * (1 - progress)).toFixed(3)})`;
+          ctx.lineWidth = 2.4 - progress * 1.4;
+          ctx.beginPath();
+          ctx.arc(bx, by, radius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(${color}, ${(0.55 * (1 - progress)).toFixed(3)})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bx, by, radius * 0.68, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+
       // Center Epicenter Label
       ctx.beginPath();
       ctx.arc(cx, cy, 4, 0, Math.PI * 2);
@@ -237,9 +326,17 @@ const LiquidationRadarVisualizerInner: React.FC<LiquidationRadarVisualizerProps>
         <div className="overflow-hidden rounded-xl border border-amber-500/30 bg-black md:col-span-6">
           <canvas
             ref={canvasRef}
+            data-testid="liquidation-radar-canvas"
             className="block h-[225px] w-full"
             aria-label="Canlı Binance Futures likidasyon radarı"
           />
+          <p
+            data-testid="radar-sonar-legend"
+            className="flex items-center justify-between gap-2 border-t border-amber-500/20 px-2 py-1 font-mono text-[9px] text-amber-200/70"
+          >
+            <span>SONAR: yalnızca YENİ ≥ $50K gerçek likidasyon</span>
+            <span className="text-zinc-500">{formatCompactUsd(SONAR_MIN_NOTIONAL_USDT)}+</span>
+          </p>
         </div>
 
         {/* Live Liquidation Wick Needles (Fitil İğneleri) */}
