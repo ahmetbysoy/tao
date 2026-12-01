@@ -31,6 +31,16 @@ anonim kullanıcıyı atladığı için (`is_anonymous` kontrolü, AUTH-002) pro
   kimlik/insert hatasında komut kuyruğa giriyor, sessizce kaybolmuyor.
 - `tests/test_command_ownership.py` — 10 geçen + 1 koşullu test (canlı RLS kanıtı).
 
+## 2b. Geçiş penceresi (misafir komutu kırılmaz)
+
+Frontend, politikadan **önce** yayınlandığı için `pushCommand` iki yollu:
+1. kimlik varsa (`oturum` veya `signInAnonymously`) → `user_id` ile insert,
+2. kimlik yoksa → **eski yol** (user_id'siz) denenir; hata olursa komut kuyruğa girer.
+
+A2 politikası canlıya alındığında 2. yol RLS ile kapanır ve misafir, anonim oturum
+sayesinde 1. yola geçer. Bu sıra, "misafir oyunu asla kırılmaz" kuralının karşılığıdır.
+Anonim giriş açılana kadar 2. yol açık kalır — bu yüzden toggle **ivedi**.
+
 ## 3. 🚫 Canlıya uygulamayı engelleyen kanıt
 
 Anonim giriş **kapalı**. Canlı REST kanıtı (anon key ile):

@@ -125,8 +125,9 @@ def test_push_command_sends_owner_id():
     body = ts[start : start + 1200]
     assert "ensureCommandIdentity" in body
     assert "user_id: userId" in body
-    # kimlik yoksa komut kaybolmaz (K3)
+    # kimlik yoksa komut kaybolmaz (K3): geçiş penceresinde eski yol + kuyruk
     assert "queueCommand" in body
+    assert body.count(".insert(") == 2, "kimlikli yol + geçiş yolu beklenir"
 
 
 def test_guest_uses_anonymous_session_with_fallback():

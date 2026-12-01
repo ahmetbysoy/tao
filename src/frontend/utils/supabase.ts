@@ -231,9 +231,18 @@ export async function pushCommand(
   const userId = await ensureCommandIdentity();
   const entry = { type, trader_id: traderId, message, payload, queued_ms: Date.now() };
   if (!userId) {
-    // K3: oturum kurulamadı → komut kaybolmaz, kuyruğa girer.
-    queueCommand(entry);
-    return false;
+    // Geçiş penceresi: anonim giriş henüz açık değilse misafir komutu ESKİ yoldan
+    // (user_id'siz) gider — oyun kilitlenmez. A2 politikası canlıya alındığında bu
+    // yol RLS ile kapanır ve komut kuyruğa düşer (K3).
+    const { error } = await sb.from("events").insert({
+      type,
+      trader_id: traderId,
+      message,
+      payload,
+      processed: false,
+    });
+    if (error) queueCommand(entry);
+    return !error;
   }
 
   await flushQueuedCommands(userId);
