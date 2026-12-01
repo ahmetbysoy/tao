@@ -21,6 +21,12 @@ import {
 import { voiceBus } from "../utils/voiceBus";
 import { cinematicDirector } from "../utils/cinematicDirector";
 import { hapticShort } from "../utils/haptics";
+import type { AuthIdentity, AuthSettings } from "../utils/authTypes";
+
+// TODO-AUTH-001: hesap şeridi + giriş paneli ayrı chunk'ta yüklenir (ilk açılış bütçesi).
+const HeroAccountStripLazy = React.lazy(() =>
+  import("./HeroAccountStrip").then((mod) => ({ default: mod.HeroAccountStripLazy }))
+);
 
 interface HeroGateProps {
   livePrices: Record<string, number>;
@@ -28,6 +34,11 @@ interface HeroGateProps {
   supabaseReady: boolean;
   inviteCupCode?: string | null;
   onEnter: () => void;
+  authIdentity?: AuthIdentity | null;
+  authSettings?: AuthSettings | null;
+  authConfigured?: boolean;
+  authStatus?: "loading" | "ready";
+  onSignOut?: () => void;
 }
 
 const PREVIEW_TRADERS: Array<{
@@ -101,6 +112,11 @@ export const HeroGate: React.FC<HeroGateProps> = ({
   supabaseReady,
   inviteCupCode,
   onEnter,
+  authIdentity = null,
+  authSettings = null,
+  authConfigured = false,
+  authStatus = "ready",
+  onSignOut,
 }) => {
   // Efe BANNER: Mandatory hard confirmation gate before entering the simulation
   const [riskAccepted, setRiskAccepted] = useState(false);
@@ -461,6 +477,15 @@ export const HeroGate: React.FC<HeroGateProps> = ({
             </span>
           </button>
         </div>
+
+        {/* TODO-AUTH-001: hesap şeridi (lazy chunk) — Google birincil, e-posta alternatif, misafir açık */}
+        <HeroAccountStripLazy
+          identity={authIdentity}
+          settings={authSettings}
+          configured={authConfigured}
+          status={authStatus}
+          onSignOut={onSignOut}
+        />
 
         {/* Enter CTA (locked until mandatory confirmation is checked) */}
         <div className="flex flex-col items-center gap-2">

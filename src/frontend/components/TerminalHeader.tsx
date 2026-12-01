@@ -5,10 +5,13 @@ import {
   BadgePlus,
   Database,
   Download,
+  LogIn,
+  LogOut,
   Mic,
   MicOff,
   Radio,
   Sliders,
+  UserRound,
   Volume2,
   VolumeX,
   Zap,
@@ -48,6 +51,12 @@ interface TerminalHeaderProps {
   onOpenLoanModal: () => void;
   onTriggerPulse: () => void;
   triggerBusy: boolean;
+  /** TODO-AUTH-001: gerçek oturum bilgisi (yoksa misafir). */
+  accountName?: string | null;
+  accountEmail?: string | null;
+  accountStatus?: "loading" | "ready";
+  onSignOut?: () => void;
+  onRequestSignIn?: () => void;
 }
 
 const SYMBOLS = [
@@ -73,6 +82,11 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
   onOpenLoanModal,
   onTriggerPulse,
   triggerBusy,
+  accountName = null,
+  accountEmail = null,
+  accountStatus = "ready",
+  onSignOut,
+  onRequestSignIn,
 }) => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [canInstallPwa, setCanInstallPwa] = useState(() =>
@@ -182,6 +196,50 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 }`}
               >
                 {ttsOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+              </button>
+            </GameTooltip>
+            {/* TODO-AUTH-001: Hesap göstergesi — gerçek oturum yoksa dürüstçe "MİSAFİR" */}
+            <GameTooltip
+              side="bottom"
+              align="end"
+              accent="emerald"
+              content={
+                accountName
+                  ? `${accountName}${accountEmail ? ` · ${accountEmail}` : ""} — hesaptan çık`
+                  : "Hesabına giriş yap, ilerlemeni cihazlar arasında taşı"
+              }
+            >
+              <button
+                type="button"
+                data-testid="header-account-btn"
+                data-account-state={accountName ? "signed-in" : "guest"}
+                aria-label={accountName ? "Hesaptan çık" : "Hesabına giriş yap"}
+                onClick={() => {
+                  hapticShort();
+                  if (accountName) onSignOut?.();
+                  else onRequestSignIn?.();
+                }}
+                className={`tao-btn-ghost min-h-[44px] gap-1 rounded-xl px-2 ${
+                  accountName
+                    ? "border-emerald-500/50 bg-emerald-500/12 text-emerald-200"
+                    : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                }`}
+              >
+                {accountStatus === "loading" ? (
+                  <Activity className="h-4 w-4 opacity-60" />
+                ) : accountName ? (
+                  <UserRound className="h-4 w-4 text-emerald-300" />
+                ) : (
+                  <LogIn className="h-4 w-4 text-amber-300" />
+                )}
+                <span className="hidden max-w-[86px] truncate font-mono text-[10px] font-bold tracking-wide uppercase sm:inline">
+                  {accountStatus === "loading"
+                    ? "OTURUM"
+                    : accountName
+                    ? accountName
+                    : "MİSAFİR"}
+                </span>
+                {accountName && <LogOut className="h-3 w-3 opacity-70" />}
               </button>
             </GameTooltip>
             <GameTooltip

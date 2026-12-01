@@ -607,7 +607,12 @@ Aşağıdaki sistemler `02770cc` sürümünde **halihazırda üretimde çalışm
 
 ---
 
-#### `TODO-VIS-021` — `LiquidationShow` Canlı Borsa Nabız Şeridi & `MahalleKupasi` Sıralama Değişim Hareketi
+#### `TODO-VIS-021` — `LiquidationShow` Canlı Borsa Nabız Şeridi & `MahalleKupasi` Sıralama Değişim Hareketi ⏸️ BEKLEMEDE (öncelik: kimlik sistemi)
+
+> **Durum notu (27 Kasım 2026):** Ürün önceliği değişti — kullanıcı ilerlemesinin gerçek hesaba
+> bağlanması (`AUTH-001`…) bu maddeden önce ele alınıyor. Ayrıntı ve sıradaki adımlar:
+> [`docs/AUTH_TODO.md`](./AUTH_TODO.md). `AUTH-001` (Supabase Auth + Google OAuth + e-posta Magic
+> Link, misafir girişi korunarak) **tamamlandı**; `VIS-021` bu hattın ardından yeniden ele alınacak.
 - **Öncelik:** `P2`
 - **İlgili oda:** ODA 03 — Fitil Arenası & Mahalle Kupası
 - **Mevcut durum:** Canlı `d_oda03_fitil_mid.png` ekran görüntüsünde `LiquidationShow` gerçek `$10K+` olay gelene kadar tek satır sönük `bekleniyor...` metni gösteriyor; `MahalleKupasi` liderlik satırlarında sıra değişiminde `layout` hareketi yok.

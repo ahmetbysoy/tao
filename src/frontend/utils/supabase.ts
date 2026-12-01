@@ -108,6 +108,15 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(supabaseUrl && supabaseAnonKey);
 }
 
+/**
+ * TODO-AUTH-001: Auth ayar probu (`/auth/v1/settings`) için ham yapılandırma.
+ * İstemci oluşturmadan URL/anon key verir; hiçbir gizli anahtar içermez (anon key public'tir).
+ */
+export function getSupabaseConfig(): { url: string; anonKey: string } | null {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  return { url: supabaseUrl.replace(/\/+$/, ""), anonKey: supabaseAnonKey };
+}
+
 /** Live Frankfurt Supabase Edge Worker /health endpoint (falls back to local /health proxy). */
 export function getCloudWorkerHealthUrl(): string {
   if (supabaseUrl) {

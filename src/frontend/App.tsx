@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { flushSync } from "react-dom";
 import { ArrowRight, BookOpen, Flame, Loader2, Radio, ScrollText, Skull, Sparkles, Users } from "lucide-react";
 import { HeroGate } from "./components/HeroGate";
+import { useAuthSession } from "./utils/useAuthSession";
 import { PriceTick, TerminalHeader } from "./components/TerminalHeader";
 import { BottomNav, NavTab } from "./components/BottomNav";
 import { BottomSheet } from "./components/BottomSheet";
@@ -305,6 +306,8 @@ const BINANCE_MARKET_WSS =
 export default function App() {
   const initialInviteCupCode = useMemo(() => readCupCodeFromUrl(), []);
   const [entered, setEntered] = useState(false);
+  // TODO-AUTH-001: gerçek Supabase oturumu (yoksa misafir). Tek abonelik, polling yok.
+  const authSession = useAuthSession();
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     initialInviteCupCode ? "fitil" : "market"
   );
@@ -1084,6 +1087,23 @@ export default function App() {
     lockedMargin +
     totalUnrealizedPnl;
 
+  const handleSignOutAccount = useCallback(async () => {
+    const result = await authSession.signOut();
+    if (result.ok) {
+      addToast(
+        "Hesaptan çıkıldı",
+        "Artık misafir olarak oynuyorsun — ilerleme yalnızca bu cihazda kalır.",
+        "info"
+      );
+      setEntered(false);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+      return;
+    }
+    addToast("Çıkış yapılamadı", result.error, "danger");
+  }, [authSession, addToast]);
+
   const handleEnterNeighborhood = async () => {
     unlockSfx();
     unlockAudio();
@@ -1610,6 +1630,11 @@ export default function App() {
           supabaseReady={isSupabaseConfigured()}
           inviteCupCode={initialInviteCupCode}
           onEnter={handleEnterNeighborhood}
+          authIdentity={authSession.identity}
+          authSettings={authSession.settings}
+          authConfigured={authSession.configured}
+          authStatus={authSession.status}
+          onSignOut={handleSignOutAccount}
         />
         <ActiveSpeakerHud />
       </>
@@ -1951,6 +1976,16 @@ export default function App() {
         }}
         onTriggerPulse={() => handleTriggerPulse()}
         triggerBusy={triggerBusy}
+        accountName={authSession.identity?.nickname ?? null}
+        accountEmail={authSession.identity?.email ?? null}
+        accountStatus={authSession.status}
+        onSignOut={handleSignOutAccount}
+        onRequestSignIn={() => {
+          setEntered(false);
+          if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }
+        }}
       />
 
       <SimulationDisclaimerBanner />
