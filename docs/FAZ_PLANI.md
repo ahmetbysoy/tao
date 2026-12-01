@@ -125,12 +125,23 @@ anonim hesapların süpürülmesi.
 |---|---|---|
 | 1 | **A1** RepaymentPipeline | ✅ bu turda |
 | 2 | **A2** komut sahipliği | 🟢 karar: **S1 (Supabase anonim oturum)** — uygulama sırada |
-| 3 | **B5** borç baskısını stratejiye bağla (A1 artık `compute_debt_endurance`'ı kullanıyor; parametre tarafı B1–B3'ü bekliyor) | sırada |
+| 3 | **B5** borç baskısını stratejiye bağla | ✅ bu turda (`_refresh_trader_pressure` + `pressure_pct` → kalibrasyon) |
 | 4 | **A3** gereksiz komutlar + test yeniden kablolama | ✅ bu turda |
-| 5 | **B1–B3** StrategyState + kalibrasyon | sırada |
-| 6 | **B4** rejim algılama | sırada |
+| 5 | **B1–B3** StrategyState + kalibrasyon | ✅ bu turda (`traders/perf.py`, `traders/calibration.py`, `BaseTrader`) |
+| 6 | **B4** rejim algılama | ✅ bu turda (`regime.py` + `worker._track_regime`) |
 | 7 | **D1** worker tekilleştirme (önce parity testi) | sırada |
-| 8 | **B6** Adaptasyon Günlüğü | sırada |
+| 8 | **B6** Adaptasyon Günlüğü | 🟡 veri+olay+bildirim merkezi hazır; dossier paneli D1 sonrası (paket bütçesi) |
 | 9 | **C1–C2** tefeci ekonomisi | sırada |
 | 10 | **A4** pg_cron/pg_net (düzeltilmiş SQL ile) | sırada |
 | 11 | **D2–D5** temizlik (D3'ün "docs sil" maddesi hariç) | sırada |
+
+## 7. Yüklenen zip inceleme paketi
+
+Kullanıcının yüklediği `tao-github-repository-review.md` dosyası aslında bir **zip**ti;
+içinden `reports/TEFECI_Derinlemesine_Analiz.md` (495 satır) ve `reports/TEFECI_TODO_PROMPT.md`
+(481 satır) çıktı. Raporun iddiaları tek tek kodla doğrulandı (9 iddia: 7 doğru, 1 kısmen,
+1 zaten kapanmış), uygulanabilir olanlar Faz B olarak hayata geçirildi.
+Ayrıntı: [`docs/review_paketi_faz_b.md`](review_paketi_faz_b.md).
+
+**Faz B sonucu:** `180 passed`, ana paket **70,556 B** / 72,000 B, Visual QA gate **PASS**
+(Hero 900/900, ilk yük 248,1 kB).

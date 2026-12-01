@@ -20,7 +20,7 @@ import time
 import uuid
 from collections import deque
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from aiohttp import web
 
@@ -30,6 +30,7 @@ from src.backend.exchange_sim import (
     calculate_isolated_liquidation_price,
     calculate_vwap_fill_price,
 )
+from src.backend.regime import MIN_SAMPLES as REGIME_MIN_SAMPLES, detect_regime
 from src.backend.repayment import choose_repayment, compute_repayment_amount
 from src.backend.tur2_engine import compute_debt_endurance
 from src.backend.feed import (
@@ -42,6 +43,7 @@ from src.backend.feed import (
 )
 from src.backend.ledger import DebtLedger, DebtRecord
 from src.backend.traders import BaseTrader, TradeSignal
+from src.backend.traders.perf import TradeRecord
 from src.backend.traders.kemal import TahtaKemal
 from src.backend.traders.mehmet import FitilciMehmet
 from src.backend.traders.nuri import FonlamaNuri
@@ -148,6 +150,11 @@ class TefeciWorker:
         self.positions: Dict[str, Position] = {}
         self.msg_timestamps: Deque[float] = deque(maxlen=5000)
         self._last_whale_ts: Dict[str, float] = {}
+        # B4/B5: rejim algılama + adaptasyon pencereleri
+        self.current_regime: str = "RANGE"
+        self._price_window: Dict[str, Deque[Tuple[int, float]]] = {}
+        self._forceorder_ts: Deque[int] = deque(maxlen=400)
+        self._last_regime_ms: int = 0
         self._stop_event = asyncio.Event()
         self._snapshot_tick = 0
 
@@ -158,7 +165,7 @@ class TefeciWorker:
         effective_lev = (
             max(2, trader.base_leverage // 2)
             if trader.fear_trades_remaining > 0
-            else trader.base_leverage
+            else trader.capped_leverage(trader.base_leverage)
         )
         return {
             "id": tid,
@@ -219,6 +226,7 @@ class TefeciWorker:
     async def _on_market_event(self, event: MarketEvent) -> None:
         now = time.monotonic()
         self.msg_timestamps.append(now)
+        self._track_regime(event)
 
         # Fan-out to trader queues without blocking the feed
         for q in self.trader_queues.values():
@@ -260,6 +268,47 @@ class TefeciWorker:
                     if hit_tp:
                         await self._close_position(pos, mid, "Take-Profit alındı")
 
+    # ------------------------------------------------------------------
+    # B4: piyasa rejimi (gerçek fiyat penceresinden, deterministik)
+    # ------------------------------------------------------------------
+    def _track_regime(self, event: MarketEvent) -> None:
+        """BookTicker/ForceOrder olaylarını pencerelere işler ve rejimi günceller."""
+        now_ms = int(time.time() * 1000)
+
+        if isinstance(event, BookTickerEvent):
+            mid = (event.bid_price + event.ask_price) / 2.0
+            if mid <= 0:
+                return
+            window = self._price_window.get(event.symbol)
+            if window is None:
+                window = deque(maxlen=120)
+                self._price_window[event.symbol] = window
+            window.append((now_ms, mid))
+        elif isinstance(event, ForceOrderEvent):
+            self._forceorder_ts.append(now_ms)
+        else:
+            return
+
+        # En fazla 5 saniyede bir yeniden hesapla (CPU dostu, deterministik pencere).
+        if now_ms - self._last_regime_ms < 5_000:
+            return
+
+        cutoff = now_ms - 60_000
+        forceorders = sum(1 for ts in self._forceorder_ts if ts >= cutoff)
+        regimes: list[str] = []
+        for window in self._price_window.values():
+            closes = [px for ts, px in window if ts >= cutoff]
+            if len(closes) >= REGIME_MIN_SAMPLES:
+                regimes.append(detect_regime(closes, forceorders))
+
+        if regimes:
+            # En şiddetli rejim kazanır: STORM > TREND > RANGE
+            for candidate in ("STORM", "TREND", "RANGE"):
+                if candidate in regimes:
+                    self.current_regime = candidate
+                    break
+        self._last_regime_ms = now_ms
+
     async def execute_order(self, signal: TradeSignal) -> Optional[Position]:
         # One active position per trader per symbol
         for pos in self.positions.values():
@@ -278,8 +327,16 @@ class TefeciWorker:
         bids = depth.bids if depth else ()
         asks = depth.asks if depth else ()
 
-        margin = round(bal * signal.margin_fraction, 2)
-        notional = margin * signal.leverage
+        trader = self.trader_map.get(signal.trader_id)
+        margin_fraction = (
+            trader.effective_margin_fraction(signal.margin_fraction)
+            if trader is not None
+            else signal.margin_fraction
+        )
+        leverage = trader.capped_leverage(signal.leverage) if trader is not None else signal.leverage
+
+        margin = round(bal * margin_fraction, 2)
+        notional = margin * leverage
         est_price = book.ask_price if signal.side == "LONG" else book.bid_price
         qty = notional / est_price
 
@@ -295,11 +352,15 @@ class TefeciWorker:
             signal.side, fill_price, qty, isolated_margin
         )
 
-        trader = self.trader_map.get(signal.trader_id)
         mood = trader.mood if trader else "focused"
 
         self.balances[signal.trader_id] = round(bal - margin, 4)
-        self.last_signals[signal.trader_id] = f"{signal.symbol} {signal.side} {signal.leverage}x — {signal.reason}"
+        stop_loss = (
+            trader.entry_stop_loss(signal.side, fill_price, signal.stop_loss)
+            if trader is not None
+            else signal.stop_loss
+        )
+        self.last_signals[signal.trader_id] = f"{signal.symbol} {signal.side} {leverage}x — {signal.reason}"
 
         pos = Position(
             position_id=f"pos_{uuid.uuid4().hex[:10]}",
@@ -308,11 +369,11 @@ class TefeciWorker:
             side=signal.side,
             entry_price=fill_price,
             qty=qty,
-            leverage=signal.leverage,
+            leverage=leverage,
             isolated_margin=isolated_margin,
             liquidation_price=liq_price,
             entry_fee=entry_fee,
-            stop_loss=signal.stop_loss,
+            stop_loss=stop_loss,
             take_profit=signal.take_profit,
             opened_at_ms=int(time.time() * 1000),
             reason_entry=signal.reason,
@@ -324,7 +385,7 @@ class TefeciWorker:
             signal.trader_id.upper(),
             signal.symbol,
             signal.side,
-            signal.leverage,
+            leverage,
             fill_price,
             liq_price,
             signal.reason,
@@ -334,7 +395,7 @@ class TefeciWorker:
         await self.ledger.sync.insert_event(
             "OPEN_POSITION",
             signal.trader_id,
-            f"{trader.nickname if trader else signal.trader_id} {signal.symbol} {signal.side} {signal.leverage}x açtı @ ${fill_price:,.2f}",
+            f"{trader.nickname if trader else signal.trader_id} {signal.symbol} {signal.side} {leverage}x açtı @ ${fill_price:,.2f}",
             payload={"position_id": pos.position_id, "symbol": pos.symbol, "side": pos.side, "leverage": pos.leverage},
         )
         return pos
@@ -361,6 +422,21 @@ class TefeciWorker:
             if trader and self.balances[pos.trader_id] < 300:
                 trader.mood = "panicked"
 
+        closed_ms = int(time.time() * 1000)
+        if trader is not None:
+            trader.record_trade(
+                TradeRecord(
+                    trader_id=pos.trader_id,
+                    symbol=pos.symbol,
+                    side=pos.side,
+                    leverage=pos.leverage,
+                    pnl=round(net_pnl, 4),
+                    regime=self.current_regime,
+                    closed_ms=closed_ms,
+                ),
+                starting_equity=float(self.initial_balances.get(pos.trader_id, 1000.0)),
+            )
+
         self.last_signals[pos.trader_id] = f"Kapatıldı ({net_pnl:+.2f}$): {reason}"
         logger.info(
             "[%s] Closed %s %s @ %.2f | Net PnL: %+.2f USDT | %s",
@@ -371,7 +447,6 @@ class TefeciWorker:
             net_pnl,
             reason,
         )
-        closed_ms = int(time.time() * 1000)
         await self.ledger.sync.upsert_table(
             "positions",
             self._position_to_db_row(
@@ -392,6 +467,73 @@ class TefeciWorker:
         )
         # A1: kârın bir kısmı trader'ın kararıyla borcuna gider (çekirdek döngü).
         await self._auto_repay(pos.trader_id, net_pnl)
+        # B2/B5: baskı + rejim değiştiyse strateji yeniden kalibre edilir.
+        await self._refresh_trader_pressure(pos.trader_id)
+        await self._recalibrate_trader(trader)
+
+    # ------------------------------------------------------------------
+    # B5: borç baskısı → trader parametreleri (geri besleme)
+    # ------------------------------------------------------------------
+    def _debt_pressure_for(self, trader_id: str) -> int:
+        """Aktif borcun pressure_pct değeri (0-100); borç yoksa 0."""
+        debt = self._active_debt(trader_id)
+        if debt is None:
+            return 0
+        snapshot = compute_debt_endurance(
+            principal=debt.principal,
+            total_repaid=debt.total_repaid,
+            interest_rate=debt.interest_rate,
+            compounding_period_s=debt.compounding_period_s,
+            created_at_ms=debt.created_at_ms,
+            due_date_ms=debt.due_date_ms,
+            now_ms=int(time.time() * 1000),
+            trader_equity=float(self.balances.get(trader_id, 0.0)),
+            enforcer_count=debt.enforcer_count,
+            status=debt.status,
+        )
+        return int(snapshot.pressure_pct)
+
+    async def _refresh_trader_pressure(self, trader_id: str) -> int:
+        trader = self.trader_map.get(trader_id)
+        if trader is None:
+            return 0
+        pressure = self._debt_pressure_for(trader_id)
+        trader.debt_pressure_pct = pressure
+        return pressure
+
+    async def _recalibrate_trader(self, trader: Optional[BaseTrader]) -> bool:
+        """Trader'ı kalibre eder; değişiklik olduysa Adaptasyon Günlüğü'ne olay yazar."""
+        if trader is None:
+            return False
+        changed = trader.maybe_recalibrate(
+            int(time.time() * 1000), self.current_regime, trader.debt_pressure_pct
+        )
+        if not changed:
+            return False
+
+        message = (
+            f"{trader.nickname} stratejisini güncelledi: {trader.last_calibration_change} "
+            f"(rejim {trader.regime}, borç baskısı {trader.debt_pressure_pct}/100)"
+        )
+        logger.info("[ADAPTATION] %s", message)
+        self.last_signals[trader.trader_id] = message
+        await self._sync_trader(trader.trader_id)
+        await self.ledger.sync.insert_event(
+            "STRATEGY_ADAPTATION",
+            trader.trader_id,
+            message,
+            payload={
+                "regime": trader.regime,
+                "pressure_pct": trader.debt_pressure_pct,
+                "reason": trader.last_calibration_reason,
+                "params": dict(trader.params),
+                "trades": trader.perf.n,
+                "win_rate": trader.perf.win_rate,
+                "expectancy": trader.perf.expectancy,
+                "max_drawdown_pct": trader.perf.max_drawdown_pct,
+            },
+        )
+        return True
 
     async def _auto_repay(
         self, trader_id: str, net_pnl: float, mode_hint: Optional[str] = None
@@ -522,6 +664,19 @@ class TefeciWorker:
                 await self.ledger.mark_busted(debt.debt_id)
 
         closed_ms = int(time.time() * 1000)
+        if trader is not None:
+            trader.record_trade(
+                TradeRecord(
+                    trader_id=pos.trader_id,
+                    symbol=pos.symbol,
+                    side=pos.side,
+                    leverage=pos.leverage,
+                    pnl=round(loss, 4),
+                    regime=self.current_regime,
+                    closed_ms=closed_ms,
+                ),
+                starting_equity=float(self.initial_balances.get(pos.trader_id, 1000.0)),
+            )
         await self.ledger.sync.upsert_table(
             "positions",
             self._position_to_db_row(
@@ -784,6 +939,10 @@ class TefeciWorker:
                         f"{trader.nickname if trader else debt.trader_id} borcu bileşik faizle ${debt.principal:,.2f} oldu ({debt.status})",
                         payload={"debt_id": debt.debt_id, "principal": round(debt.principal, 2), "status": debt.status},
                     )
+                # B5: borç baskısı her turda trader parametrelerine geri beslenir.
+                for trader in self.traders:
+                    await self._refresh_trader_pressure(trader.trader_id)
+                    await self._recalibrate_trader(trader)
             except asyncio.CancelledError:
                 raise
             except Exception:

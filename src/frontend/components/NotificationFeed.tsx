@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Banknote,
   Bell,
+  Brain,
   Flame,
   Radio,
   ShieldAlert,
@@ -78,6 +79,12 @@ function eventStyle(type: string) {
         badge: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
         label: type === "COLLECT_DEBT" ? "TAHSİLAT" : "YENİ BORÇ",
       };
+    case "STRATEGY_ADAPTATION":
+      return {
+        icon: Brain,
+        badge: "bg-violet-500/20 text-violet-300 border-violet-500/40",
+        label: "ADAPTASYON",
+      };
     case "OPEN_POSITION":
     case "CLOSE_POSITION":
     case "FORCE_CLOSE":
@@ -106,7 +113,7 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
         return ev.type === "LIQUIDATION" || ev.type === "WHALE_ALERT";
       }
       if (filter === "TRADES") {
-        return ["OPEN_POSITION", "CLOSE_POSITION", "FORCE_CLOSE"].includes(
+        return ["OPEN_POSITION", "CLOSE_POSITION", "FORCE_CLOSE", "STRATEGY_ADAPTATION"].includes(
           ev.type
         );
       }
