@@ -175,11 +175,17 @@ def test_auth001_static_contracts():
     assert "onRefreshAuthSettings={authSession.refreshSettings}" in app_src
     assert "onRefreshSettings={onRefreshAuthSettings}" in hero_src
 
-    # 1.7 Kapsam bekçisi: AUTH-002 (profiles/RLS) bu commit'te yok
-    assert "create table if not exists public.profiles" not in schema_src.lower()
-    for src in (app_src, hook_src, client_src, session_src, gate_src, strip_src):
-        assert 'from("profiles")' not in src, "AUTH-001 kapsamı: profil tablosu yok"
+    # 1.7 Kapsam bekçisi — AUTH-002 ile GÜNCELLENDİ.
+    # AUTH-001'in *auth* katmanı profile/oyun-verisi tablularına dokunmaz; profil erişimi
+    # AUTH-002'nin ayrı katmanında (profileClient) yaşar. Yerel oyun verisi göçü (AUTH-003)
+    # ve bulut ilerleme (AUTH-004) hâlâ bu commit'lerde yok.
+    for src in (session_src, client_src, gate_src, hook_src):
+        assert 'from("profiles")' not in src, "Auth katmanı profil tablosunu bilmez"
+        assert "PROFILE_TABLE" not in src
+    for table in ("player_progress", "seat_progress", "user_games"):
+        assert table not in schema_src.lower(), f"AUTH-004 kapsamı dışı tablo: {table}"
     assert "localStorage" not in session_src and "localStorage" not in client_src
+    assert "tao_player_seat_v1" not in session_src and "tao_player_seat_v1" not in client_src
 
 
 # ---------------------------------------------------------------------------

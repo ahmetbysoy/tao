@@ -6,11 +6,14 @@
  */
 
 import React, { Suspense, useEffect, useState } from "react";
-import { ShieldAlert } from "lucide-react";
+import { Pencil, ShieldAlert } from "lucide-react";
 import { hapticShort } from "../utils/haptics";
 import { AuthIdentity, AuthSettings, authProviderLabel, identityInitials } from "../utils/authTypes";
 import { AuthGate } from "./AuthGate";
 import type { AuthApi } from "../utils/authClient";
+import type { ProfileApi } from "../utils/profileClient";
+import { PROFILE_NICKNAME_MAX } from "../utils/profileLogic";
+import { usePlayerProfile } from "../utils/usePlayerProfile";
 
 export interface HeroAccountStripProps {
   identity: AuthIdentity | null;
@@ -24,6 +27,8 @@ export interface HeroAccountStripProps {
    * (`useAuthSession().refreshSettings`). Supabase'de Google sonradan açılırsa buton açılır.
    */
   onRefreshSettings?: () => void | Promise<unknown>;
+  /** Testler/önizleme için enjekte edilebilir profil API'si (varsayılan: tembel Supabase). */
+  profileApi?: ProfileApi;
   onSignOut?: () => void | Promise<void>;
   onGuestContinue?: () => void;
 }
@@ -35,18 +40,58 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
   status,
   api,
   onRefreshSettings,
+  profileApi,
   onSignOut,
   onGuestContinue,
 }) => {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [mode, setMode] = useState<"choose" | "email">("choose");
   const [autoStart, setAutoStart] = useState<"google" | null>(null);
   const [signOutBusy, setSignOutBusy] = useState(false);
+
+  // TODO-AUTH-002: profil kaydı (takma ad) — tembel istemci, polling yok.
+  const { profile, loadError, saving, saveNickname } = usePlayerProfile(
+    identity?.id ?? null,
+    profileApi
+  );
+  const displayedNickname = profile?.nickname ?? identity?.nickname ?? "";
 
   // Gerçek oturum gelince panel kendiliğinden kapanır.
   useEffect(() => {
     if (identity) setOpen(false);
   }, [identity]);
+
+  // Oturum kapanınca yarım kalan düzenleme durumu temizlenir.
+  useEffect(() => {
+    if (!identity) {
+      setEditing(false);
+      setDraft("");
+      setEditError(null);
+    }
+  }, [identity]);
+
+  const startEditing = () => {
+    hapticShort();
+    setDraft(displayedNickname);
+    setEditError(null);
+    setEditing(true);
+  };
+
+  const submitNickname = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (saving) return;
+    setEditError(null);
+    const result = await saveNickname(draft);
+    if (!result.ok) {
+      setEditError(result.error);
+      return;
+    }
+    hapticShort();
+    setEditing(false);
+  };
 
   const openPanel = (nextMode: "choose" | "email", auto: "google" | null = null) => {
     hapticShort();
@@ -80,9 +125,60 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
       className="mx-auto max-w-2xl rounded-2xl border border-zinc-800/90 bg-black/72 px-2.5 py-1.5 shadow-xl backdrop-blur-md"
     >
       {identity ? (
+        editing ? (
+        <form
+          data-testid="profile-editor"
+          onSubmit={submitNickname}
+          className="flex flex-col gap-1.5"
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 font-mono text-[9px] font-black tracking-[0.14em] text-zinc-400 uppercase">
+              Takma ad
+            </span>
+            <input
+              data-testid="profile-nickname-input"
+              value={draft}
+              maxLength={PROFILE_NICKNAME_MAX}
+              onChange={(ev) => setDraft(ev.target.value)}
+              aria-label="Takma ad"
+              autoFocus
+              className="min-w-0 flex-1 rounded-lg border border-amber-500/45 bg-black/60 px-2 py-1.5 font-display text-xs text-white outline-none focus:border-amber-400"
+            />
+            <button
+              type="submit"
+              data-testid="profile-save-btn"
+              disabled={saving}
+              className="min-h-[34px] shrink-0 cursor-pointer rounded-lg border border-emerald-500/55 bg-emerald-600/20 px-2.5 font-mono text-[10px] font-black text-emerald-200 transition hover:bg-emerald-600/30 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? "KAYDEDİLİYOR..." : "KAYDET"}
+            </button>
+            <button
+              type="button"
+              data-testid="profile-cancel-btn"
+              onClick={() => {
+                setEditing(false);
+                setEditError(null);
+              }}
+              className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center rounded-lg border border-zinc-700 bg-black/60 px-2.5 font-mono text-[10px] font-bold text-zinc-300 transition hover:text-white"
+            >
+              İPTAL
+            </button>
+          </div>
+          {editError && (
+            <div
+              data-testid="profile-error"
+              role="alert"
+              className="rounded-lg border border-red-500/40 bg-red-950/40 px-2 py-1 text-[10px] leading-snug text-red-200"
+            >
+              {editError}
+            </div>
+          )}
+        </form>
+        ) : (
         <div
           data-testid="hero-account-signed-in"
           data-account-provider={identity.provider}
+          data-profile-source={profile ? "cloud" : "local"}
           className="flex items-center gap-2.5"
         >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-emerald-500/50 bg-emerald-950/60">
@@ -101,17 +197,39 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
           </div>
           <div className="min-w-0 flex-1 leading-tight">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate font-display text-xs font-black text-white">
-                {identity.nickname}
+              <span
+                data-testid="profile-nickname"
+                className="truncate font-display text-xs font-black text-white"
+              >
+                {displayedNickname}
               </span>
               <span className="rounded border border-emerald-500/50 bg-emerald-500/12 px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-300 uppercase">
                 {authProviderLabel(identity.provider)}
               </span>
+              {!profile && (
+                <span
+                  data-testid="profile-fallback-chip"
+                  title={loadError ?? "Profil kaydı yok — yerel takma ad kullanılıyor."}
+                  className="rounded border border-zinc-600/70 bg-zinc-800/60 px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider text-zinc-300 uppercase"
+                >
+                  Yerel ad
+                </span>
+              )}
             </div>
             <div className="truncate font-mono text-[10px] text-zinc-400">
               {identity.email || "e-posta yok"}
             </div>
           </div>
+          <button
+            type="button"
+            data-testid="profile-edit-btn"
+            aria-label="Takma adı düzenle"
+            title="Takma adı düzenle"
+            onClick={startEditing}
+            className="inline-flex min-h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-zinc-700 bg-black/60 text-zinc-300 transition hover:border-amber-500/60 hover:text-amber-200"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             data-testid="hero-signout-btn"
@@ -122,6 +240,7 @@ export const HeroAccountStrip: React.FC<HeroAccountStripProps> = ({
             {signOutBusy ? "ÇIKIYOR..." : "ÇIKIŞ"}
           </button>
         </div>
+        )
       ) : open ? (
         <AuthGate
           api={api}

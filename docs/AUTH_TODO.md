@@ -9,9 +9,9 @@
 
 ---
 
-## Durum tablosu (AUTH-001 sonrası)
+## Durum tablosu (AUTH-002 sonrası)
 
-| Alan | Önce | AUTH-001 sonrası |
+| Alan | Önce | Şimdi |
 |---|---|---|
 | Supabase bağlantısı | Mevcut | Mevcut (aynı proje) |
 | Supabase Auth | Entegre değil | **Oturum katmanı bağlı** (`getSession` + tek `onAuthStateChange`) |
@@ -22,7 +22,9 @@
 | Oyuna giriş | `HeroGate` yerel `entered` state | Aynı yol + hesap şeridi; **misafir girişi korunuyor** |
 | Oyuncu bakiyesi/pozisyonları | `localStorage` | Değişmedi — **AUTH-004** konusu |
 | Mahalle Kupası kimliği | Rastgele `client_id` | Değişmedi — AUTH-003/005 sonrası hesaba bağlanacak |
-| Kullanıcı profili | Yok | Yok — **AUTH-002** konusu (`profiles` tablosu bilinçli olarak yok) |
+| Kullanıcı profili | Yok | **Var**: `public.profiles` (takma ad + avatar), kayıt anında trigger ile otomatik oluşur, kart üzerinden düzenlenebilir |
+| Profil güvenliği | — | RLS açık: herkes okur (yalnız id/takma ad/avatar), **yalnız sahibi yazar**, anon yazamaz |
+| Yerel oyuncu verisi göçü | — | Hâlâ yok — **AUTH-003** konusu |
 
 ---
 
@@ -153,6 +155,103 @@ Sandbox'ta paralel iş yükü FPS kapısını yanıltıyor — QA gate tek baş�
 
 ---
 
+---
+
+## `AUTH-002` — Kullanıcı profili ve hesap oluşturma ✅ TAMAMLANDI
+
+**Canlı veritabanı:** `create_migration` ile `auth002_profiles` migration'ı projeye **uygulandı**
+(`fahpgqokdojjxxotfgig`). `supabase/schema.sql` aynı içerikle güncellendi, yani depo ile canlı
+şema aynı.
+
+**Şema (canlıda doğrulandı):**
+
+```sql
+create table public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  nickname text not null, avatar_url text, provider text not null default 'email',
+  locale text not null default 'tr', created_at/updated_at timestamptz,
+  check (char_length(btrim(nickname)) between 2 and 20),   -- 3 check kısıtı
+  check (nickname !~ '[[:cntrl:]]'),
+  check (avatar_url is null or avatar_url ~ '^https://')
+);
+```
+
+- **RLS açık**, 3 politika: `profiles_public_read` (SELECT, anon+authenticated),
+  `profiles_self_insert` / `profiles_self_update` (`auth.uid() = id`). **DELETE politikası yok**
+  (hesap silme AUTH-005).
+- `handle_new_profile()` — `SECURITY DEFINER`, `search_path` sabit; `auth.users` INSERT'ünde
+  profil açar: `full_name` → `name` → `user_name` → e-posta yerel kısmı → `'oyuncu'`, boşluklar
+  sadeleştirilir, 20 karaktere kırpılır, `https://` olmayan avatar atılır, `on conflict do nothing`.
+- **Anonim (misafir) Supabase oturumları profil üretmez** (`is_anonymous` kontrolü).
+- `profiles_touch_updated_at` — UPDATE'te `updated_at` tazelenir.
+- `profiles` **e-posta tutmaz**: PII `auth.users`'ta kalır; profil yalnız takma ad + avatar taşır.
+
+**İstemci katmanı (hepsi tembel chunk'ta):**
+
+- `utils/profileLogic.ts` — saf: `normalizeProfileNickname` (boşluk sadeleştirme, **kod noktası**
+  bazında 20 kırpma, kontrol karakteri reddi, min 2), `parseProfileRow`, `describeProfileFailure`.
+- `utils/profileClient.ts` — `getProfile` / `saveNickname`; hiçbir çağrı throw etmez, yazma
+  yalnız `.eq("id", userId)`.
+- `utils/usePlayerProfile.ts` — istemciyi `import("./profileClient")` ile **tembel** yükler,
+  kimlik değişince okur (polling yok), profil yoksa yerel takma ada düşer ve bunu **söyler**.
+- `HeroAccountStrip` — kart artık profilden gelen takma adı gösterir (`profile-nickname`),
+  `profile-edit-btn` ile satır içi düzenleyici açılır (`profile-editor`, `profile-nickname-input`,
+  `profile-save-btn`, `profile-cancel-btn`, `profile-error`); profil yoksa `profile-fallback-chip`
+  ("Yerel ad") ve `data-profile-source="local"`.
+
+**Kararlar (itiraz edilebilir):**
+
+1. **Takma ad global olarak benzersiz değil.** Üç "Selo" olabilir; kimlik `auth.users.id`.
+   Benzersizlik istenirse ayrı iş (case-insensitive unique index + müsaitlik kontrolü).
+2. `profiles` **herkese açık okunur**. Yalnız id + takma ad + avatar; e-posta yok. Mahalle Kupası
+   sıralaması ve masa isimleri için gerekli. Gerekirse AUTH-005'te `select` politikası
+   daraltılabilir.
+3. Kayıt **trigger ile** yapılır, istemci "profil oluştur" çağrısı yapmaz: OAuth dönüşünde ağ
+   kopması olsa bile profil kaydı garanti.
+
+**Canlı doğrulama (gerçek proje, gerçek REST):**
+
+| Deney | Sonuç |
+|---|---|
+| Şema kontrolü (SQL) | 7 sütun, `rls_acik = true`, 3 politika (`SELECT/INSERT/UPDATE`), `on_auth_user_created` + `profiles_touch_updated_at` tetikleyicileri, `security_definer = true`, 3 check, 0 satır |
+| Trigger testi #1 | `full_name = "   Selo    Roket   "` → profil `nickname = "Selo Roket"`, `provider = "google"` |
+| Trigger testi #2 | 38 karakterlik ad → `"Abdülkadir Çok Uzun"` (19 kod noktası; DB ve istemci aynı sonucu veriyor) |
+| Kısıt testi | 1 karaktere UPDATE denemesi → `ERROR 23514` (DB reddetti) |
+| Cascade | Test kullanıcıları silindi → `profiles` 0 satır; **`traders` 5 satır, dokunulmadı** |
+| Anon SELECT (`/rest/v1/profiles`) | `HTTP 200`, `[]` |
+| Anon INSERT | `HTTP 401`, `code 42501` "new row violates row-level security policy" |
+| Anon PATCH | `HTTP 200` **boş gövde** — yazma yok |
+
+**Bu deney gerçek bir hata yakaladı:** politikası olmayan UPDATE PostgREST'te `200 + []` döner,
+yani **hata yok ama yazma da yok**. İstemci ilk sürümde bunu başarı sayıyordu. Artık dönen satır
+doğrulanıyor; satır gelmezse dürüst hata gösteriliyor:
+`"Profil kaydedilmedi — bu oturum için yazma izni yok…"`.
+
+**Testler (toplam 151, 0 skip):** `tests/test_auth_002.py` 4 test — statik sözleşmeler
+(tablo/RLS/trigger/kapsam bekçisi: `traders`… tablolarına `user_id` eklenmedi, `localStorage`
+göçü yok), deterministik Node (normalizasyon matrisi, satır ayrıştırma, hata metinleri),
+istemci davranışı (sessiz engellenen yazma = başarı değil, geçersiz ad ağa gitmez, okuma
+fırlatmaz), gerçek Chromium (profil takma adının yerel adı ezmesi, geçersiz → API'ye gitmez,
+geçerli → **tam bir** yazma + kart güncellemesi, sunucu reddi → editör açık kalır ve sahte başarı
+yok, profil yok → yerel ada düşer + çip, mobil 390×844 yatay taşma yok).
+
+**Mutasyon kanıtı (4 kırma, hepsi kırmızıya düştü):** sessiz engellenen yazmayı başarı sayma;
+takma adı doğrulamadan gönderme; kartı yerel addan besleme; şemadaki 20 karakter kısıtını silme.
+
+**Ölçümler:** ana paket `70,934 B / 72,000 B` gzip (profil kodu ana pakette değil);
+Hero ilk yük `248.34 kB` gzip / 8 chunk (AUTH-002 öncesi `245.38 kB` / 7 chunk — **+2.96 kB**
+lazy şerit içinde, gerçek maliyet); Visual QA gate **PASS** (Hero masaüstü `900/900`,
+ODA 01 mobil grafik `%100`).
+
+**Ekran görüntüleri:** `qa-artifacts/auth002_profile_card.png`, `auth002_profile_editor_error.png`,
+`auth002_profile_fallback.png`, `auth002_profile_mobile.png`.
+
+**AUTH-001 kapsam bekçisi yeniden yazıldı:** eskiden "`profiles` hiç geçmesin" diyordu; artık
+"auth katmanı (`authSession`/`authClient`/`AuthGate`/`useAuthSession`) profil tablosunu bilmez,
+profil yalnız kendi katmanında yaşar" diyor. AUTH-003/004 tabloları için bekçi korundu.
+
+---
+
 ## Sizin yapmanız gereken: Google OAuth istemcisi (kod dışı, tek seferlik)
 
 Supabase connector'ı Google alanlarını yazamıyor (`external_google_client_id/secret`); ayrıca
@@ -187,12 +286,14 @@ bağlanmalı; aksi halde magic link "birkaç dakika sonra tekrar dene" mesajıyl
 
 ## Sıradaki adımlar
 
-### `AUTH-002` — Kullanıcı profili ve hesap oluşturma
-- `public.profiles` tablosu: `id uuid primary key references auth.users(id) on delete cascade`,
-  `nickname`, `avatar_id`, `created_at`, `updated_at`.
-- `handle_new_user()` trigger'ı ile ilk girişte otomatik satır (Google adı → nickname).
-- RLS: `select/update` yalnız `auth.uid() = id`; başka kullanıcı profili okunamaz.
-- `PlayerSeatDesk`'teki takma ad/avatar alanları profile bağlanır.
+### `AUTH-002` — Kullanıcı profili ve hesap oluşturma ✅ TAMAMLANDI
+Uygulanan hâli yukarıdaki AUTH-002 bölümünde. Planlanandan iki sapma:
+- Plan `select/update` yalnız `auth.uid() = id` diyordu; **SELECT herkese açık** yapıldı
+  (yalnız id/takma ad/avatar) çünkü Mahalle Kupası sıralaması takma adları listeleyecek.
+- `avatar_id` yerine `avatar_url` + `provider` + `locale` kullanıldı (Google avatarı URL olarak
+  geliyor, ayrı storage bucket bu adımın kapsamı değil).
+- `PlayerSeatDesk` bağlantısı AUTH-003'te yapılır: şu an takma ad profilde, masa verisi hâlâ
+  yerelde.
 
 ### `AUTH-003` — Yerel oyuncu verisinin hesaba taşınması
 - İlk girişte `localStorage`'daki `tao_player_seat_v1` **tek seferlik** öneri olarak gösterilir:
