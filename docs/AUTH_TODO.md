@@ -74,9 +74,33 @@
 7. **Kapsam bekçisi.** `profiles` tablosu, RLS sahiplik politikaları ve `localStorage` göçü bu
    commit'te **yok** (AUTH-002/003) — test bunu açıkça kontrol ediyor.
 
-**Doğrulama:** `npx tsc --noEmit` temiz; `TAO_REQUIRE_RUNTIME_TESTS=1 pytest -q` →
-**145 passed** (3 yeni AUTH-001 testi: statik + deterministik + Chromium);
-`npm run build` + `node scripts/check_bundle_budget.mjs` → PASS.
+**Doğrulama (yerel):** `npx tsc --noEmit` temiz; `TAO_REQUIRE_RUNTIME_TESTS=1 pytest -q` →
+**145 passed, 0 skip** (3 yeni AUTH-001 testi: statik sözleşmeler + deterministik Node +
+gerçek Chromium E2E); `npm run build` + `node scripts/check_bundle_budget.mjs` → **PASS**
+(`70,811 B` / `72,000 B`); `node scripts/visual_audit_smoke.mjs` → **PASS** (Hero masaüstü
+`900px ≤ 900px`, ODA 01 mobil grafik `%100`, ODA 04 `1890px ≤ 2600px`, oda geçişleri ≤ 1740 ms).
+
+**Kanıt testi (mutasyon):** `AuthGate` içinde API hatasına rağmen başarı bildirimi basacak şekilde
+kasten bozulduğunda Chromium E2E **kırmızıya düştü** (`auth-error` beklenirken timeout); düzeltme
+geri alındı. Yani test "hatayı gizleyen" kodu yeşil bırakmıyor.
+
+**Canlı durum (`ff859e9`):** `main` = `arena/9e19e3a2-tao` = `ff859e9`; GitHub Actions
+`46690463628` (main) ve `46690466727` (arena) → **success** (17 adım + deploy job, ilk denemede).
+Vercel `dpl_21BUtZh9JDcbwwX5FmxDiEisPV9P` → `READY` / `readySubstate: PROMOTED`,
+`https://tao-mocha-eight.vercel.app` → HTTP 200. Üretim paketleri:
+`HeroAccountStrip-jWX_PCCK.js` (giriş ekranı metinleri) ve `authClient-BaoBTGuv.js`
+(`signInWithOAuth` + `provider:"google"`, `emailRedirectTo`, `shouldCreateUser`, tek
+`onAuthStateChange`, `is_anonymous` kontrolü, `auth/v1/settings` probu) doğrulandı.
+
+**Canlı sağlayıcı durumu (bugün):** `/auth/v1/settings` → `external.email = true`,
+`external.google = **false**`. Yani şu anda üretimde **Google butonu dürüstçe devre dışı**,
+e-posta Magic Link çalışıyor. Aşağıdaki 3 adım tamamlanınca Google butonu kendiliğinden açılır
+(kod değişikliği gerekmez, prob her açılışta yeniden okunur).
+
+**Ekran görüntüleri (gerçek Chromium, `qa-artifacts/`):** `auth001_entry_strip.png`,
+`auth001_panel_email.png`, `auth001_panel_sent.png`, `auth001_provider_off.png`,
+`auth001_panel_provider_note.png`, `auth001_signed_in.png`, `auth001_panel_mobile.png`
+(mobil `390×844`: `scrollWidth = clientWidth = 390`, yatay taşma yok).
 
 ---
 
