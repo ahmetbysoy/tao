@@ -95,7 +95,7 @@ export function usePlayerProfile(userId: string | null, injected?: ProfileApi): 
           setProfile((prev) =>
             prev
               ? { ...prev, nickname: check.value }
-              : { id, nickname: check.value, avatarUrl: null, provider: "email", updatedAt: null }
+              : { id, nickname: check.value, avatarUrl: null }
           );
         }
         return result;

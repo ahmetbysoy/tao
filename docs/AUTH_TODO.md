@@ -227,7 +227,7 @@ yani **hata yok ama yazma da yok**. İstemci ilk sürümde bunu başarı sayıyo
 doğrulanıyor; satır gelmezse dürüst hata gösteriliyor:
 `"Profil kaydedilmedi — bu oturum için yazma izni yok…"`.
 
-**Testler (toplam 151, 0 skip):** `tests/test_auth_002.py` 4 test — statik sözleşmeler
+**Testler (toplam 152, 0 skip):** `tests/test_auth_002.py` 4 test — statik sözleşmeler
 (tablo/RLS/trigger/kapsam bekçisi: `traders`… tablolarına `user_id` eklenmedi, `localStorage`
 göçü yok), deterministik Node (normalizasyon matrisi, satır ayrıştırma, hata metinleri),
 istemci davranışı (sessiz engellenen yazma = başarı değil, geçersiz ad ağa gitmez, okuma
@@ -238,13 +238,40 @@ yok, profil yok → yerel ada düşer + çip, mobil 390×844 yatay taşma yok).
 **Mutasyon kanıtı (4 kırma, hepsi kırmızıya düştü):** sessiz engellenen yazmayı başarı sayma;
 takma adı doğrulamadan gönderme; kartı yerel addan besleme; şemadaki 20 karakter kısıtını silme.
 
-**Ölçümler:** ana paket `70,934 B / 72,000 B` gzip (profil kodu ana pakette değil);
+**Ölçümler:** ana paket `70,928 B / 72,000 B` gzip (profil kodu ana pakette değil);
 Hero ilk yük `248.34 kB` gzip / 8 chunk (AUTH-002 öncesi `245.38 kB` / 7 chunk — **+2.96 kB**
 lazy şerit içinde, gerçek maliyet); Visual QA gate **PASS** (Hero masaüstü `900/900`,
 ODA 01 mobil grafik `%100`).
 
 **Ekran görüntüleri:** `qa-artifacts/auth002_profile_card.png`, `auth002_profile_editor_error.png`,
 `auth002_profile_fallback.png`, `auth002_profile_mobile.png`.
+
+### İnceleme düzeltmeleri (2. tur)
+
+**Bulgu 1 — sütun yetkileri.** Tablo düzeyi `grant select … to anon, authenticated` verilmişti;
+RLS satırı sınırlar, **sütunu sınırlamaz**, yani `provider`, `locale`, `created_at`, `updated_at`
+de anonim okunabiliyordu. "Yalnız id/takma ad/avatar herkese açık" iddiası SQL ile uyuşmuyordu.
+
+- Yeni migration `auth002_profiles_column_grants`: `revoke all` + sütun düzeyi grant'lar
+  (`select (id, nickname, avatar_url)` herkese; `insert (id, nickname, avatar_url)` ve
+  `update (nickname, avatar_url)` yalnız authenticated).
+- İstemci buna hizalandı: `PROFILE_SELECT_COLUMNS = "id, nickname, avatar_url"`;
+  `PlayerProfile` artık `provider`/`updatedAt` **taşımıyor** (sağlayıcı bilgisi zaten oturumdan
+  geliyor). Bu sütunlar sunucuda kalır, istemciye kapalıdır.
+- **Canlı doğrulama (anon anahtarıyla gerçek REST):** `select=id,nickname,avatar_url` → `200 []`;
+  `select=provider`, `select=updated_at`, `select=locale`, `select=*` → hepsi
+  `401 / 42501 permission denied`. Yani iddia artık ölçülebilir biçimde doğru.
+
+**Bulgu 2 — migration izlenebilirliği.** Değişiklik yalnız canlıya uygulanmış ve `schema.sql`'e
+yazılmıştı; `supabase/migrations/` altında sürümlenmiş dosya yoktu. Eklendi:
+
+- `supabase/migrations/20261201190000_auth002_profiles.sql` (tablo, RLS, politikalar, trigger'lar)
+- `supabase/migrations/20261201210000_auth002_profiles_column_grants.sql` (sütun yetkileri)
+- Yeni test `test_auth002_migrations_are_versioned_and_match_schema`: dosyalar var mı, adları
+  zaman damgalı mı, kritik DDL/grant satırları migration **ve** `schema.sql` içinde aynı mı,
+  tekrar çalıştırılabilir mi (`if not exists` / `create or replace` / `drop policy if exists`).
+- Mutasyon: tablo düzeyi grant geri geldiğinde, istemci fazla sütun istediğinde ve migration
+  dosyası silindiğinde ilgili testler kırmızıya düştü.
 
 **AUTH-001 kapsam bekçisi yeniden yazıldı:** eskiden "`profiles` hiç geçmesin" diyordu; artık
 "auth katmanı (`authSession`/`authClient`/`AuthGate`/`useAuthSession`) profil tablosunu bilmez,
@@ -295,7 +322,10 @@ Uygulanan hâli yukarıdaki AUTH-002 bölümünde. Planlanandan iki sapma:
 - `PlayerSeatDesk` bağlantısı AUTH-003'te yapılır: şu an takma ad profilde, masa verisi hâlâ
   yerelde.
 
-### `AUTH-003` — Yerel oyuncu verisinin hesaba taşınması
+### `AUTH-003` — Yerel oyuncu verisinin hesaba taşınması ⏳ VERİ MODELİ ONAYI BEKLİYOR
+Hedef şema, RPC sözleşmesi, idempotency kuralı ve açık kararlar:
+**[`docs/AUTH_003_DATA_MODEL.md`](./AUTH_003_DATA_MODEL.md)**. Kod yazılmadan önce onay gerekiyor.
+
 - İlk girişte `localStorage`'daki `tao_player_seat_v1` **tek seferlik** öneri olarak gösterilir:
   "Bu cihazda $1.000 bakiye ve 2 açık pozisyon var — hesabına taşınsın mı?"
 - **E-posta eşleşmesiyle otomatik birleştirme YOK**; kullanıcı onayı olmadan hiçbir veri taşınmaz.

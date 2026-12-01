@@ -8,14 +8,18 @@
 export const PROFILE_NICKNAME_MIN = 2;
 export const PROFILE_NICKNAME_MAX = 20;
 export const PROFILE_TABLE = "profiles";
+/** Sütun yetkileriyle birebir: fazlası istenirse PostgREST `42501` verir. */
+export const PROFILE_SELECT_COLUMNS = "id, nickname, avatar_url";
 
+/**
+ * İstemcinin görebildiği profil alanları — SÜTUN yetkileriyle birebir aynı:
+ * `id`, `nickname`, `avatar_url`. `provider`, `locale`, `created_at`, `updated_at` sunucuda
+ * durur ama anon/authenticated rollerine SELECT yetkisi verilmez (AUTH-002 inceleme düzeltmesi).
+ */
 export interface PlayerProfile {
   id: string;
   nickname: string;
   avatarUrl: string | null;
-  provider: string;
-  /** ISO zaman damgası; bilinmiyorsa null. */
-  updatedAt: string | null;
 }
 
 export type ProfileResult = { ok: true } | { ok: false; error: string };
@@ -74,8 +78,6 @@ export function parseProfileRow(raw: unknown): PlayerProfile | null {
     id,
     nickname: nickname.value,
     avatarUrl: sanitizeAvatar(row.avatar_url),
-    provider: typeof row.provider === "string" && row.provider.trim() ? row.provider.trim() : "email",
-    updatedAt: typeof row.updated_at === "string" && row.updated_at.trim() ? row.updated_at.trim() : null,
   };
 }
 

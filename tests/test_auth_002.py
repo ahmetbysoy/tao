@@ -90,6 +90,17 @@ def test_auth002_static_contracts():
     assert "create trigger on_auth_user_created after insert on auth.users" in lower
     assert "create trigger profiles_touch_updated_at before update on public.profiles" in lower
 
+    # 1.3b Sütun yetkileri: RLS satırı sınırlar, sütunu SINIRLAMAZ
+    assert "revoke all on public.profiles from anon, authenticated;" in lower
+    assert "grant select (id, nickname, avatar_url) on public.profiles to anon, authenticated;" in lower
+    assert "grant insert (id, nickname, avatar_url) on public.profiles to authenticated;" in lower
+    assert "grant update (nickname, avatar_url) on public.profiles to authenticated;" in lower
+    assert "grant select on public.profiles" not in lower, "Tablo düzeyi SELECT verilmemeli"
+    assert "grant insert, update on public.profiles" not in lower
+    for closed in ("provider", "locale", "created_at", "updated_at"):
+        assert f"grant select ({closed}" not in lower, f"{closed} istemciye açılmamalı"
+        assert f"select ({closed}" not in lower
+
     # 1.4 Ortak simülasyon tabloları DEĞİŞMEZ (kullanıcıya bağlanmaz)
     for table in ("traders", "debts", "positions", "events", "equity_snapshots"):
         block = lower.split(f"create table if not exists public.{table}", 1)[1].split(");", 1)[0]
@@ -110,6 +121,10 @@ def test_auth002_static_contracts():
     # 1.6 İstemci: atmayan, kendi satırına yazan, sahte başarı üretmeyen
     assert "Math.random(" not in client_src
     assert "from(PROFILE_TABLE)" in client_src
+    assert ".select(PROFILE_SELECT_COLUMNS)" in client_src, "Yalnız izinli sütunlar seçilmeli"
+    assert 'PROFILE_SELECT_COLUMNS = "id, nickname, avatar_url"' in logic_src
+    for closed in ("provider", "updated_at"):
+        assert f'select("id, nickname, avatar_url, {closed}' not in client_src
     assert '.eq("id", userId)' in client_src, "Yazma yalnız kendi satırına"
     assert ".update({ nickname: check.value })" in client_src
     assert "normalizeProfileNickname(nickname)" in client_src, "Geçersiz ad API'ye gitmemeli"
@@ -145,6 +160,49 @@ def test_auth002_static_contracts():
         assert "tao_player_seat_v1" not in src, "Yerel oyuncu verisi bu adımda taşınmaz"
         assert "localStorage" not in src
     assert "from(\"profiles\")" not in app_src or True  # App doğrudan profil okumaz (lazy katman)
+
+
+def test_auth002_migrations_are_versioned_and_match_schema():
+    """Canlıya uygulanan değişiklik depoda sürümlenmiş olmalı (yeniden üretilebilirlik)."""
+    migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
+    assert migrations, "supabase/migrations/ boş olmamalı"
+    names = [m.name for m in migrations]
+    assert any(n.endswith("_auth002_profiles.sql") for n in names), names
+    assert any(n.endswith("_auth002_profiles_column_grants.sql") for n in names), names
+    assert names == sorted(names), "Migration adları kronolojik (zaman damgalı) olmalı"
+
+    create_sql = "\n".join(m.read_text(encoding="utf-8") for m in migrations if m.name.endswith("_auth002_profiles.sql"))
+    grant_sql = "\n".join(
+        m.read_text(encoding="utf-8") for m in migrations if m.name.endswith("_auth002_profiles_column_grants.sql")
+    )
+    schema = (ROOT / "supabase" / "schema.sql").read_text(encoding="utf-8")
+
+    def normalize(text: str) -> str:
+        return " ".join(text.lower().split())
+
+    for needle in (
+        "create table if not exists public.profiles",
+        "profiles_nickname_length check (char_length(btrim(nickname)) between 2 and 20)",
+        "alter table public.profiles enable row level security",
+        "create policy profiles_self_update on public.profiles",
+        "create or replace function public.handle_new_profile()",
+        "create trigger on_auth_user_created after insert on auth.users",
+    ):
+        assert normalize(needle) in normalize(create_sql), f"Migration eksik: {needle}"
+        assert normalize(needle) in normalize(schema), f"schema.sql eksik: {needle}"
+
+    for needle in (
+        "revoke all on public.profiles from anon, authenticated",
+        "grant select (id, nickname, avatar_url) on public.profiles to anon, authenticated",
+        "grant update (nickname, avatar_url) on public.profiles to authenticated",
+    ):
+        assert normalize(needle) in normalize(grant_sql), f"Grant migration eksik: {needle}"
+        assert normalize(needle) in normalize(schema), f"schema.sql eksik: {needle}"
+
+    # migration'lar tekrar çalıştırılabilir olmalı (idempotent başlangıç)
+    assert "create table if not exists" in create_sql
+    assert "create or replace function" in create_sql
+    assert "drop policy if exists" in create_sql
 
 
 # ---------------------------------------------------------------------------
@@ -190,6 +248,7 @@ const result = {{
   rowHttpAvatar: parseProfileRow({{ id: "x", nickname: "Selo", avatar_url: "http://evil/x.png" }}),
   rowJsAvatar: parseProfileRow({{ id: "x", nickname: "Selo", avatar_url: "javascript:alert(1)" }}),
   rowNoProvider: parseProfileRow({{ id: "x", nickname: "Selo" }}),
+  rowExtraColumns: parseProfileRow({{ id: "x", nickname: "Selo", provider: "google", locale: "tr" }}),
   failures: [
     describeProfileFailure({{ code: "42501", message: "row-level security", status: 401 }}),
     describeProfileFailure({{ code: "23514", message: "violates check constraint", status: 400 }}),
@@ -244,14 +303,15 @@ console.log(JSON.stringify(result));
     # 2.2 Satır ayrıştırma
     assert data["row"]["nickname"] == "Selo Roket"
     assert data["row"]["avatarUrl"] == "https://lh3.googleusercontent.com/a/abc"
-    assert data["row"]["provider"] == "google"
-    assert data["row"]["updatedAt"] == "2026-12-01T10:00:00.000Z"
+    assert "provider" not in data["row"], "provider istemci modelinde olmamalı"
+    assert "updatedAt" not in data["row"], "updated_at istemciye kapalı"
+    assert set(data["row"].keys()) == {"id", "nickname", "avatarUrl"}
     assert data["rowNoId"] is None
     assert data["rowBadNick"] is None
     assert data["rowBadRow"] is None
     assert data["rowHttpAvatar"]["avatarUrl"] is None
     assert data["rowJsAvatar"]["avatarUrl"] is None
-    assert data["rowNoProvider"]["provider"] == "email"
+    assert data["rowNoProvider"]["nickname"] == "Selo", "Eksik alanlar satırı bozmamalı"
 
     # 2.3 Dürüst hata metinleri
     failures = data["failures"]
@@ -561,6 +621,7 @@ const out: any = {{
   profile: await apiA.getProfile(USER),
   readEq: logA.eqs,
   readTable: logA.from,
+  readSelects: logA.selects,
   errorRead: await apiB.getProfile(USER),
   throwRead: await apiC.getProfile(USER),
   saveOk: await apiD.saveNickname(USER, "  Selo   Roket  "),
@@ -613,6 +674,9 @@ console.log(JSON.stringify(out));
     assert data["profile"]["nickname"] == "Selo Roket"
     assert data["readTable"] == ["profiles"]
     assert data["readEq"] == [["id", user_id]], "Okuma da yalnız kendi satırına"
+    assert data["readSelects"] == ["id, nickname, avatar_url"], (
+        f"Sütun yetkileriyle birebir seçim yapılmalı: {data['readSelects']}"
+    )
     assert data["errorRead"] is None
     assert data["throwRead"] is None, "Okuma hatası fırlatmamalı, null dönmeli"
 

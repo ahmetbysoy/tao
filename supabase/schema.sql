@@ -249,8 +249,14 @@ drop policy if exists profiles_self_update on public.profiles;
 create policy profiles_self_update on public.profiles
   for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
 
-grant select on public.profiles to anon, authenticated;
-grant insert, update on public.profiles to authenticated;
+-- Sütun düzeyi yetkiler: RLS satırı sınırlar, sütunu sınırlamaz. `provider`, `locale`,
+-- `created_at`, `updated_at` istemciye KAPALIDIR; `updated_at`'i trigger yönetir.
+-- (Sürümlenmiş hâli: supabase/migrations/20261201210000_auth002_profiles_column_grants.sql)
+revoke all on public.profiles from anon, authenticated;
+
+grant select (id, nickname, avatar_url) on public.profiles to anon, authenticated;
+grant insert (id, nickname, avatar_url) on public.profiles to authenticated;
+grant update (nickname, avatar_url) on public.profiles to authenticated;
 
 create or replace function public.touch_profiles_updated_at() returns trigger
 language plpgsql as $$

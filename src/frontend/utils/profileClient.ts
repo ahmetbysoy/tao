@@ -9,6 +9,7 @@
 
 import { getSupabase } from "./supabase";
 import {
+  PROFILE_SELECT_COLUMNS,
   PROFILE_TABLE,
   PlayerProfile,
   ProfileResult,
@@ -39,7 +40,7 @@ export function createProfileApi(getClient: ClientGetter): ProfileApi {
       try {
         const { data, error } = await client
           .from(PROFILE_TABLE)
-          .select("id, nickname, avatar_url, provider, updated_at")
+          .select(PROFILE_SELECT_COLUMNS)
           .eq("id", userId)
           .maybeSingle();
         if (error || !data) return null;
