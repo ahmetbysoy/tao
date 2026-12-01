@@ -14,6 +14,13 @@ import {
   resolveBattleRoomEffectMode,
   sweepProgress01,
 } from "../utils/battleRoomTelemetry";
+import {
+  advanceWallTracker,
+  emptyWallTracker,
+  WallAction,
+  WallEvent,
+  WallTrackerState,
+} from "../utils/wallLifecycle";
 
 interface OrderbookDepthVisualizerProps {
   symbol: ReplaySymbol;
@@ -27,12 +34,22 @@ interface DepthLevel {
   qty: number;
 }
 
+/** Spoof/duvar uyarısının ekranda kalma süresi (bu süre sonunda dürüstçe temizlenir). */
+const SPOOF_ALERT_TTL_MS = 15_000;
+
+/** Kayan nokta toleranslı seviye eşleşmesi — duvar vurgusu yalnız AYNI fiyat seviyesinde. */
+function sameLevelPrice(price: number, target: number | null): boolean {
+  if (target === null || !Number.isFinite(price) || !Number.isFinite(target)) return false;
+  const scale = Math.max(1, Math.abs(price), Math.abs(target));
+  return Math.abs(price - target) <= 1e-9 * scale;
+}
+
 interface WallLifecycleEvent {
   id: number;
   tsMs: number;
   symbol: string;
   side: "BID" | "ASK";
-  action: "OLUŞTU" | "BÜYÜDÜ" | "ÇEKİLDİ / SPOOF";
+  action: WallAction;
   price: number;
   sharePct: number;
 }
@@ -43,10 +60,9 @@ interface DepthSnapshot {
   obi: number;
   wallAlert: string | null;
   spoofAlert: string | null;
-  spoofSide: "bid" | "ask" | null;
-  spoofIndex: number;
-  maxBidQty: number;
-  maxAskQty: number;
+  /** Aynı fiyat seviyesi eşleşmesiyle vurgulanacak duvar fiyatı (indeks DEĞİL). */
+  spoofPrice: number | null;
+  spoofAlertTsMs: number;
   tsMs: number;
 }
 
@@ -145,8 +161,11 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
   const viewModeRef = useRef<"2d" | "3d">(viewMode);
   viewModeRef.current = viewMode;
 
-  // TODO-VIS-020: gerçek OBI serisinden türeyen neon süpürme durumu (yeni veri hattı YOK)
-  const prevObiRef = useRef<number | null>(null);
+  // TODO-VIS-020: gerçek OBI serisinden türeyen neon süpürme durumu (yeni veri hattı YOK).
+  // Sembol anahtarı ile tutulur: sembol değişince önceki sembolün OBI'si referans ALINMAZ.
+  const prevObiRef = useRef<{ symbol: string; obi: number } | null>(null);
+  // TODO-VIS-020 (bakım): duvar yaşam döngüsü, aynı fiyat seviyesi anahtarıyla izlenir.
+  const wallTrackerRef = useRef<WallTrackerState>(emptyWallTracker());
   const sweepRef = useRef<ObiSweepState | null>(null);
   const reducedMotionRef = useRef<boolean>(false);
   useEffect(() => {
@@ -167,6 +186,17 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
   // Reset OBI rolling tape cleanly when switching master symbol
   useEffect(() => {
     setObiHistory([]);
+    // Sembol değişimi: OBI referansı, aktif süpürme ve duvar takibi sıfırlanır →
+    // yeni sembolün İLK karesi referans kare olur (semboller arası sahte geçiş üretilmez).
+    prevObiRef.current = null;
+    sweepRef.current = null;
+    wallTrackerRef.current = emptyWallTracker();
+    const el = canvasRef.current;
+    if (el) {
+      el.dataset.obiSweep = "none";
+      el.dataset.obiSweepIntensity = "";
+      el.dataset.obiSweepMode = "";
+    }
     const snap = fundingSnapshots.find((s) => s.symbol === symbol);
     if (snap && !booksRef.current[symbol]) {
       setMeta((prev) => ({ ...prev, obi: snap.imbalance }));
@@ -207,6 +237,8 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
       });
 
       const dec = sym === "SOLUSDT" ? 3 : 2;
+      const bestBid = bids[0]?.price ?? 0;
+      const bestAsk = asks[0]?.price ?? 0;
       const bidShare = bidVol > 0 ? (maxBid.qty / bidVol) * 100 : 0;
       const askShare = askVol > 0 ? (maxAsk.qty / askVol) * 100 : 0;
 
@@ -218,53 +250,66 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
       }
 
       const prev = booksRef.current[sym];
-      let spoofAlert: string | null = prev?.spoofAlert ?? null;
-      let spoofSide: "bid" | "ask" | null = prev?.spoofSide ?? null;
-      let spoofIndex = prev?.spoofIndex ?? -1;
+      const prevAlertFresh = Boolean(prev && now - prev.spoofAlertTsMs <= SPOOF_ALERT_TTL_MS);
+      let spoofAlert: string | null = prevAlertFresh ? prev?.spoofAlert ?? null : null;
+      let spoofPrice: number | null = prevAlertFresh ? prev?.spoofPrice ?? null : null;
+      let spoofAlertTsMs = prevAlertFresh ? prev?.spoofAlertTsMs ?? 0 : 0;
 
-      if (prev && now - prev.tsMs <= 1200) {
-        const bidJump =
-          prev.maxBidQty > 0 ? (maxBid.qty - prev.maxBidQty) / prev.maxBidQty : 0;
-        const askJump =
-          prev.maxAskQty > 0 ? (maxAsk.qty - prev.maxAskQty) / prev.maxAskQty : 0;
+      // TODO-VIS-020 (bakım): spoof kararı, AYNI FİYAT SEVİYESİNDEKİ duvarın yaşam döngüsünden
+      // gelir (advanceWallTracker). En büyük emir miktarının yer değiştirmesi spoof sayılmaz;
+      // kanıt yetersizse etiket "ÇEKİLDİ" olur, "SPOOF" denmez.
+      if (sym === symbolRef.current) {
+        const bidUpdate = advanceWallTracker(wallTrackerRef.current, {
+          side: "bid",
+          levels: bids,
+          sideTotalQty: bidVol,
+          bestPrice: bestBid,
+          tsMs: now,
+        });
+        const askUpdate = advanceWallTracker(bidUpdate.state, {
+          side: "ask",
+          levels: asks,
+          sideTotalQty: askVol,
+          bestPrice: bestAsk,
+          tsMs: now,
+        });
+        wallTrackerRef.current = askUpdate.state;
 
-        if (Math.abs(bidJump) >= 0.45 && bidShare >= 22) {
-          const action: WallLifecycleEvent["action"] =
-            bidJump > 0.75 ? "OLUŞTU" : bidJump > 0 ? "BÜYÜDÜ" : "ÇEKİLDİ / SPOOF";
-          spoofAlert = `BID DUVARI ${action} @ $${maxBid.price.toFixed(dec)}`;
-          spoofSide = "bid";
-          spoofIndex = maxBidIdx;
-          if (sym === symbolRef.current) {
-            wallEventIdRef.current += 1;
-            const evt: WallLifecycleEvent = {
-              id: wallEventIdRef.current,
-              tsMs: now,
-              symbol: sym,
-              side: "BID",
-              action,
-              price: maxBid.price,
-              sharePct: Math.round(bidShare),
-            };
-            setWallEvents((list) => [evt, ...list].slice(0, 6));
-          }
-        } else if (Math.abs(askJump) >= 0.45 && askShare >= 22) {
-          const action: WallLifecycleEvent["action"] =
-            askJump > 0.75 ? "OLUŞTU" : askJump > 0 ? "BÜYÜDÜ" : "ÇEKİLDİ / SPOOF";
-          spoofAlert = `ASK DUVARI ${action} @ $${maxAsk.price.toFixed(dec)}`;
-          spoofSide = "ask";
-          spoofIndex = maxAskIdx;
-          if (sym === symbolRef.current) {
-            wallEventIdRef.current += 1;
-            const evt: WallLifecycleEvent = {
-              id: wallEventIdRef.current,
-              tsMs: now,
-              symbol: sym,
-              side: "ASK",
-              action,
-              price: maxAsk.price,
-              sharePct: Math.round(askShare),
-            };
-            setWallEvents((list) => [evt, ...list].slice(0, 6));
+        const events = [bidUpdate.event, askUpdate.event].filter(
+          (e): e is WallEvent => Boolean(e)
+        );
+        const actionRank = (e: WallEvent) =>
+          e.action === "ÇEKİLDİ / SPOOF"
+            ? 4
+            : e.action === "ÇEKİLDİ"
+            ? 3
+            : e.action === "OLUŞTU"
+            ? 2
+            : 1;
+        events.sort((a, b) => actionRank(b) - actionRank(a) || b.sharePct - a.sharePct);
+        const primary = events[0] ?? null;
+        const el = canvasRef.current;
+
+        if (primary) {
+          wallEventIdRef.current += 1;
+          const evt: WallLifecycleEvent = {
+            id: wallEventIdRef.current,
+            tsMs: now,
+            symbol: sym,
+            side: primary.side === "bid" ? "BID" : "ASK",
+            action: primary.action,
+            price: primary.price,
+            sharePct: primary.sharePct,
+          };
+          setWallEvents((list) => [evt, ...list].slice(0, 6));
+          spoofAlert = `${evt.side} DUVARI ${primary.action} @ $${primary.price.toFixed(dec)}`;
+          spoofPrice = primary.price;
+          spoofAlertTsMs = now;
+          if (el) {
+            el.dataset.wallEvent = primary.action;
+            el.dataset.wallEventPrice = primary.price.toFixed(dec);
+            el.dataset.wallEventEvidence = primary.evidence;
+            el.dataset.wallEventLifetimeMs = String(primary.lifetimeMs);
           }
         }
       }
@@ -275,18 +320,18 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
         obi,
         wallAlert,
         spoofAlert,
-        spoofSide,
-        spoofIndex,
-        maxBidQty: maxBid.qty,
-        maxAskQty: maxAsk.qty,
+        spoofPrice,
+        spoofAlertTsMs,
         tsMs: now,
       };
 
       // TODO-VIS-020: gerçek OBI geçişi → neon süpürme (yalnızca eşik YENİ aşıldığında)
       if (sym === symbolRef.current) {
-        const prevObi = prevObiRef.current;
+        // Sembol-anahtarlı referans: başka sembolün OBI'si ile karşılaştırma yapılmaz.
+        const prevEntry = prevObiRef.current;
+        const prevObi = prevEntry && prevEntry.symbol === sym ? prevEntry.obi : null;
         const crossing = detectObiSweepCrossing(prevObi, obi, now);
-        prevObiRef.current = obi;
+        prevObiRef.current = { symbol: sym, obi };
         if (crossing) {
           sweepRef.current = crossing;
           const el = canvasRef.current;
@@ -305,8 +350,6 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
 
       if (sym === symbolRef.current && now - lastUiSync >= 350) {
         lastUiSync = now;
-        const bestBid = bids[0]?.price ?? 0;
-        const bestAsk = asks[0]?.price ?? 0;
         const spreadBps =
           bestBid > 0 && bestAsk > bestBid
             ? ((bestAsk - bestBid) / bestBid) * 10000
@@ -408,7 +451,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
           bidPoints.forEach((pt, idx) => {
             const x = midX - 6 - idx * stepBid;
             const barH = Math.max(2, (pt.qty / maxSingle) * (chartH * 0.48));
-            const isWall = book.spoofSide === "bid" && book.spoofIndex === idx;
+            const isWall = sameLevelPrice(pt.price, book.spoofPrice);
             ctx.fillStyle = isWall ? "#facc15" : "rgba(52, 211, 153, 0.55)";
             ctx.fillRect(x - stepBid * 0.3, h - padBottom - barH, Math.max(2, stepBid * 0.45), barH);
           });
@@ -434,7 +477,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
           askPoints.forEach((pt, idx) => {
             const x = midX + 6 + idx * stepAsk;
             const barH = Math.max(2, (pt.qty / maxSingle) * (chartH * 0.48));
-            const isWall = book.spoofSide === "ask" && book.spoofIndex === idx;
+            const isWall = sameLevelPrice(pt.price, book.spoofPrice);
             ctx.fillStyle = isWall ? "#facc15" : "rgba(248, 113, 113, 0.55)";
             ctx.fillRect(x, h - padBottom - barH, Math.max(2, stepAsk * 0.45), barH);
           });
@@ -513,7 +556,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
           for (let i = levels - 1; i >= 0; i--) {
             const bid = book.bids[i];
             const bx = midX - 12 - i * slotW - halfW;
-            const isSpoofBid = book.spoofSide === "bid" && book.spoofIndex === i;
+            const isSpoofBid = sameLevelPrice(bid.price, book.spoofPrice);
             drawIsoPillar(
               ctx,
               bx,
@@ -529,7 +572,7 @@ const OrderbookDepthVisualizerInner: React.FC<OrderbookDepthVisualizerProps> = (
 
             const ask = book.asks[i];
             const ax = midX + 12 + i * slotW + halfW;
-            const isSpoofAsk = book.spoofSide === "ask" && book.spoofIndex === i;
+            const isSpoofAsk = sameLevelPrice(ask.price, book.spoofPrice);
             drawIsoPillar(
               ctx,
               ax,

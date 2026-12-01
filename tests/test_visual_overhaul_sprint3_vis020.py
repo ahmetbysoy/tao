@@ -78,6 +78,7 @@ def _ensure_tailwind_css() -> Path | None:
 
 def test_vis020_static_contracts_no_new_data_line():
     util_src = _strip_comments((UTILS / "battleRoomTelemetry.ts").read_text(encoding="utf-8"))
+    wall_src = _strip_comments((UTILS / "wallLifecycle.ts").read_text(encoding="utf-8"))
     depth_src = _strip_comments((COMPONENTS / "OrderbookDepthVisualizer.tsx").read_text(encoding="utf-8"))
     radar_src = _strip_comments((COMPONENTS / "LiquidationRadarVisualizer.tsx").read_text(encoding="utf-8"))
     app_src = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
@@ -97,12 +98,40 @@ def test_vis020_static_contracts_no_new_data_line():
     ):
         assert tok in util_src, f"battleRoomTelemetry.ts missing VIS-020 token: {tok}"
 
+    # 1b. Duvar yaşam döngüsü: aynı fiyat seviyesi anahtarı + kanıta dayalı SPOOF
+    assert "Math.random(" not in wall_src and "Date.now(" not in wall_src, (
+        "wallLifecycle.ts must stay pure/deterministic (no clock, no randomness)"
+    )
+    for tok in (
+        "export const WALL_SHARE_MIN_PCT = 22",
+        "export const WALL_SPOOF_MAX_LIFETIME_MS = 12_000",
+        "export const WALL_MIN_FRAMES_FOR_SPOOF = 2",
+        "export function advanceWallTracker",
+        "export function wallWasConsumed",
+        "export function isSpoofEvent",
+        '"ÇEKİLDİ / SPOOF"',
+        '"ÇEKİLDİ"',
+        "evidence",
+    ):
+        assert tok in wall_src, f"wallLifecycle.ts missing VIS-020 maintenance token: {tok}"
+    assert "maxBidQty" not in wall_src
+
     # 2. Depth visualiser reuses the EXISTING real subscription and canvas loop only
     assert "binanceStreamHub.subscribeDepth(" in depth_src, (
         "Depth sweep must derive from the existing real depth20 subscription"
     )
     assert "useCanvasLifecycle(" in depth_src
     assert "detectObiSweepCrossing(" in depth_src
+    assert "advanceWallTracker(" in depth_src, (
+        "Wall/spoof decisions must come from the price-level lifecycle tracker"
+    )
+    assert "maxBidQty" not in depth_src and "spoofIndex" not in depth_src, (
+        "The old max-order-quantity comparison (spoof false positives) must be gone"
+    )
+    assert "prevObiRef.current = { symbol: sym, obi }" in depth_src, (
+        "OBI reference must be symbol-keyed so a symbol switch cannot fake a crossing"
+    )
+    assert "sameLevelPrice(" in depth_src
     assert "resolveBattleRoomEffectMode(" in depth_src
     for forbidden in ("setInterval(", "requestAnimationFrame(", "Math.random(", "Math.pow("):
         assert forbidden not in depth_src, f"OrderbookDepthVisualizer must not add {forbidden}"
@@ -180,14 +209,25 @@ const afterMount = selectFreshSonarPunches(
   now
 );
 const freshBig = selectFreshSonarPunches(
-  [liq({{ id: "new", notionalUsdt: 120_000, timestampMs: now + 100 }}), liq({{ id: "old", notionalUsdt: 200_000, timestampMs: now - 30_000 }})],
+  [liq({{ id: "new", notionalUsdt: 120_000, timestampMs: now - 100 }}), liq({{ id: "old", notionalUsdt: 200_000, timestampMs: now - 30_000 }})],
   mountPass.watermarkMs,
-  now + 200
+  now
 );
 const freshSmall = selectFreshSonarPunches(
-  [liq({{ id: "small", notionalUsdt: 20_000, timestampMs: now + 500 }})],
+  [liq({{ id: "small", notionalUsdt: 20_000, timestampMs: now - 400 }})],
   freshBig.watermarkMs,
-  now + 600
+  now
+);
+// GELECEK zaman damgası: yeni likidasyon SAYILMAZ, watermark'ı da ileri taşımaz
+const futureBig = selectFreshSonarPunches(
+  [liq({{ id: "future", notionalUsdt: 900_000, timestampMs: now + 5_000 }})],
+  freshBig.watermarkMs,
+  now
+);
+const afterFutureReal = selectFreshSonarPunches(
+  [liq({{ id: "real", notionalUsdt: 150_000, timestampMs: now - 50 }})],
+  futureBig.watermarkMs,
+  now
 );
 const staleBig = selectFreshSonarPunches(
   [liq({{ id: "stale", notionalUsdt: 900_000, timestampMs: now - 20_000 }})],
@@ -196,19 +236,19 @@ const staleBig = selectFreshSonarPunches(
 );
 const manyBig = selectFreshSonarPunches(
   [
-    liq({{ id: "a", notionalUsdt: 60_000, timestampMs: now + 10 }}),
-    liq({{ id: "b", notionalUsdt: 70_000, timestampMs: now + 20 }}),
-    liq({{ id: "c", notionalUsdt: 80_000, timestampMs: now + 30 }}),
-    liq({{ id: "d", notionalUsdt: 90_000, timestampMs: now + 40 }}),
-    liq({{ id: "e", notionalUsdt: 95_000, timestampMs: now + 50 }}),
+    liq({{ id: "a", notionalUsdt: 60_000, timestampMs: now - 90 }}),
+    liq({{ id: "b", notionalUsdt: 70_000, timestampMs: now - 80 }}),
+    liq({{ id: "c", notionalUsdt: 80_000, timestampMs: now - 70 }}),
+    liq({{ id: "d", notionalUsdt: 90_000, timestampMs: now - 60 }}),
+    liq({{ id: "e", notionalUsdt: 95_000, timestampMs: now - 50 }}),
   ],
-  now,
-  now + 100
+  now - 1_000,
+  now
 );
 const noReplay = selectFreshSonarPunches(
-  [liq({{ id: "e", notionalUsdt: 95_000, timestampMs: now + 50 }})],
+  [liq({{ id: "e", notionalUsdt: 95_000, timestampMs: now - 50 }})],
   manyBig.watermarkMs,
-  now + 200
+  now
 );
 
 console.log(
@@ -228,6 +268,8 @@ console.log(
     afterMount,
     freshBig,
     freshSmall,
+    futureBig,
+    afterFutureReal,
     staleBig,
     manyBig,
     noReplay,
@@ -297,8 +339,19 @@ console.log(
     assert data["freshSmall"]["punches"] == [], "$50K altı likidasyon dalga üretmemeli"
     assert data["staleBig"]["punches"] == [], "5 saniyeden eski olay dalga üretmemeli"
     assert len(data["manyBig"]["punches"]) == 3, "Aynı anda en fazla 3 dalga"
+    assert data["manyBig"]["punches"][0]["id"] == "e", "En yeni olay önce gelmeli"
     assert data["noReplay"]["punches"] == [], "Tüketilen olay watermark ile tekrar etmemeli"
-    assert data["manyBig"]["watermarkMs"] == data["now"] + 50
+    assert data["manyBig"]["watermarkMs"] == data["now"] - 50
+
+    # Gelecek zaman damgası: ne vuruş üretir ne de watermark'ı ileri taşır
+    assert data["futureBig"]["punches"] == [], "Gelecek damgalı olay yeni likidasyon sayılamaz"
+    assert data["futureBig"]["watermarkMs"] == data["now"] - 100, (
+        "Gelecek damgalı olay watermark'ı ileri taşımamalı"
+    )
+    assert len(data["afterFutureReal"]["punches"]) == 1, (
+        "Gelecek damgalı olay sonraki GERÇEK likidasyonu susturmamalı"
+    )
+    assert data["afterFutureReal"]["punches"][0]["id"] == "real"
 
     assert 0.4 < data["waveAt400"] < 0.6 and data["waveAfter"] == 1
     assert data["intensitySmall"] == 0
@@ -307,6 +360,176 @@ console.log(
     assert data["modeSweep"] == "sweep"
     assert data["modeReduced"] == "static"
     assert data["modeLowPower"] == "static"
+
+
+def test_vis020_wall_lifecycle_price_level_tracking():
+    """Spoof kararı AYNI fiyat seviyesinin yaşam döngüsünden gelir; kanıt yoksa SPOOF denmez."""
+    esbuild_bin = str(require_esbuild_and_playwright(ROOT))
+
+    script_ts = f"""
+import {{
+  advanceWallTracker,
+  emptyWallTracker,
+  isSpoofEvent,
+  WALL_SHARE_MIN_PCT,
+  WALL_SPOOF_MAX_LIFETIME_MS,
+}} from {json.dumps(str(UTILS / "wallLifecycle.ts"))};
+
+const t0 = 1_760_000_000_000;
+const lvl = (price: number, qty: number) => ({{ price, qty }});
+
+// --- A) En büyük emir BAŞKA seviyeye taşınır: spoof üretilmemeli ---
+const a1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "bid", levels: [lvl(61000, 300), lvl(60999, 100), lvl(60998, 100)], sideTotalQty: 500, bestPrice: 61000, tsMs: t0,
+}});
+const a2 = advanceWallTracker(a1.state, {{
+  side: "bid", levels: [lvl(61000, 300), lvl(60999, 100), lvl(60997, 700)], sideTotalQty: 1100, bestPrice: 61000, tsMs: t0 + 1000,
+}});
+const a3 = advanceWallTracker(a2.state, {{
+  side: "bid", levels: [lvl(61000, 300), lvl(60997, 700)], sideTotalQty: 1000, bestPrice: 61000, tsMs: t0 + 2000,
+}});
+
+// --- B) Aynı seviyede duvar oluşup GERİ ÇEKİLDİ (seviye hâlâ geçerli) → kanıtlı SPOOF ---
+const b1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "bid", levels: [lvl(61000, 600), lvl(60999, 100)], sideTotalQty: 800, bestPrice: 61000, tsMs: t0,
+}});
+const b2 = advanceWallTracker(b1.state, {{
+  side: "bid", levels: [lvl(61000, 600), lvl(60999, 100)], sideTotalQty: 800, bestPrice: 61000, tsMs: t0 + 700,
+}});
+const b3 = advanceWallTracker(b2.state, {{
+  side: "bid", levels: [lvl(61000, 40), lvl(60999, 100)], sideTotalQty: 300, bestPrice: 61000, tsMs: t0 + 1500,
+}});
+
+// --- C) Seviye tamamen kayboldu (tükendi/gerçekleşti olabilir) → SPOOF DEĞİL ---
+const c1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "bid", levels: [lvl(61000, 600), lvl(60999, 100)], sideTotalQty: 800, bestPrice: 61000, tsMs: t0,
+}});
+const c2 = advanceWallTracker(c1.state, {{
+  side: "bid", levels: [lvl(60999, 100), lvl(60998, 90)], sideTotalQty: 400, bestPrice: 60999, tsMs: t0 + 800,
+}});
+
+// --- D) Tek karede görünen duvar (kanıt yetersiz: 2 kare gerekli) ---
+const d1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "ask", levels: [lvl(61010, 500), lvl(61011, 100)], sideTotalQty: 700, bestPrice: 61010, tsMs: t0,
+}});
+const d2 = advanceWallTracker(d1.state, {{
+  side: "ask", levels: [lvl(61010, 30), lvl(61011, 100)], sideTotalQty: 200, bestPrice: 61010, tsMs: t0 + 300,
+}});
+
+// --- E) Uzun ömürlü duvar (sabırlı emir) → spoof değil ---
+const e1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "bid", levels: [lvl(61000, 900), lvl(60999, 100)], sideTotalQty: 1200, bestPrice: 61000, tsMs: t0,
+}});
+const e2 = advanceWallTracker(e1.state, {{
+  side: "bid", levels: [lvl(61000, 900), lvl(60999, 100)], sideTotalQty: 1200, bestPrice: 61000, tsMs: t0 + 4000,
+}});
+const e3 = advanceWallTracker(e2.state, {{
+  side: "bid", levels: [lvl(61000, 50), lvl(60999, 100)], sideTotalQty: 300, bestPrice: 61000, tsMs: t0 + WALL_SPOOF_MAX_LIFETIME_MS + 5_000,
+}});
+
+// --- F) Aynı seviyede BÜYÜME ---
+const f1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "ask", levels: [lvl(61010, 300), lvl(61011, 100)], sideTotalQty: 600, bestPrice: 61010, tsMs: t0,
+}});
+const f2 = advanceWallTracker(f1.state, {{
+  side: "ask", levels: [lvl(61010, 600), lvl(61011, 100)], sideTotalQty: 900, bestPrice: 61010, tsMs: t0 + 600,
+}});
+
+// --- G) Kayan nokta toleransı: aynı seviye mikro farkla eşleşmeli (yeni duvar sanılmamalı) ---
+const g1 = advanceWallTracker(emptyWallTracker(), {{
+  side: "bid", levels: [lvl(61000.00000000001, 400), lvl(60999, 100)], sideTotalQty: 600, bestPrice: 61000, tsMs: t0,
+}});
+const g2 = advanceWallTracker(g1.state, {{
+  side: "bid", levels: [lvl(61000.00000000002, 400), lvl(60999, 100)], sideTotalQty: 600, bestPrice: 61000, tsMs: t0 + 500,
+}});
+
+console.log(JSON.stringify({{
+  a1: a1.event, a2: a2.event, a3: a3.event,
+  b1: b1.event, b2: b2.event, b3: b3.event,
+  c1: c1.event, c2: c2.event,
+  d1: d1.event, d2: d2.event,
+  e1: e1.event, e2: e2.event, e3: e3.event,
+  f1: f1.event, f2: f2.event,
+  g1: g1.event, g2: g2.event,
+  spoofB: isSpoofEvent(b3.event),
+  spoofC: isSpoofEvent(c2.event),
+  spoofD: isSpoofEvent(d2.event),
+  spoofE: isSpoofEvent(e3.event),
+  spoofA: isSpoofEvent(a2.event) || isSpoofEvent(a3.event),
+  wallsAfterA: a3.state.walls.length,
+  minShare: WALL_SHARE_MIN_PCT,
+}}));
+"""
+
+    with tempfile.TemporaryDirectory(prefix="vis020_wall_") as tmp:
+        tmp_path = Path(tmp)
+        entry = tmp_path / "check.ts"
+        out_js = tmp_path / "check.mjs"
+        entry.write_text(script_ts, encoding="utf-8")
+        env = {**os.environ, "NODE_PATH": str(ROOT / "node_modules")}
+        subprocess.run(
+            [
+                esbuild_bin,
+                str(entry),
+                "--bundle",
+                "--format=esm",
+                "--platform=node",
+                "--define:import.meta.env={}",
+                f"--outfile={out_js}",
+            ],
+            check=True,
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        proc = subprocess.run(
+            ["node", str(out_js)], check=True, cwd=str(ROOT), capture_output=True, text=True
+        )
+        data = json.loads(proc.stdout.strip())
+
+    # A) 300/500 = %60 duvar oluşur; en büyük emir 60997'ye taşındığında SPOOF üretilmez
+    assert data["a1"]["action"] == "OLUŞTU"
+    assert data["a1"]["price"] == 61000
+    assert data["a1"]["sharePct"] == 60
+    # 60997'de YENİ bir duvar oluşur (bu meşru bir "OLUŞTU" olayıdır) — ama 61000 duvarı
+    # hâlâ yerinde olduğu için "çekildi/spoof" ASLA üretilmemeli.
+    assert data["a2"]["action"] == "OLUŞTU", data["a2"]
+    assert data["a2"]["price"] == 60997
+    assert data["a3"] is None, "Değişmeyen defter yeni olay üretmemeli"
+    assert data["spoofA"] is False, "Yer değiştiren en büyük emir spoof etiketi üretmemeli"
+
+    # B) Aynı seviyede çökme + fiyat seviyeye ulaşmamış → kanıtlı SPOOF
+    assert data["b1"]["action"] == "OLUŞTU"
+    assert data["b2"] is None
+    assert data["b3"]["action"] == "ÇEKİLDİ / SPOOF", data["b3"]
+    assert data["b3"]["evidence"] == "pull"
+    assert data["b3"]["price"] == 61000
+    assert data["spoofB"] is True
+
+    # C) Seviye tamamen kayboldu → yalnızca ÇEKİLDİ (spoof kanıtı yok)
+    assert data["c2"]["action"] == "ÇEKİLDİ", data["c2"]
+    assert data["c2"]["evidence"] == "consumed"
+    assert data["spoofC"] is False, "Tükenmiş olabilecek duvar spoof sayılmamalı"
+
+    # D) Tek karede görünen duvar spoof sayılmaz (kanıt eşiği 2 kare)
+    assert data["d2"]["action"] == "ÇEKİLDİ", data["d2"]
+    assert data["spoofD"] is False
+
+    # E) 12 saniyeden uzun yaşayan duvar spoof değil
+    assert data["e3"]["action"] == "ÇEKİLDİ", data["e3"]
+    assert data["spoofE"] is False
+
+    # F) Aynı seviyede büyüme
+    assert data["f1"]["action"] == "OLUŞTU"
+    assert data["f2"]["action"] == "BÜYÜDÜ"
+    assert data["f2"]["price"] == 61010
+
+    # G) Kayan nokta toleransı: aynı seviye yeniden "oluştu" sanılmamalı
+    assert data["g1"]["action"] == "OLUŞTU"
+    assert data["g2"] is None
+    assert data["wallsAfterA"] == 2  # 61000 + 60997 (yeni duvar) — hareket takip edilir
+    assert data["minShare"] == 22
 
 
 def test_vis020_chromium_e2e_sweep_sonar_and_touch_scrub():
@@ -327,6 +550,11 @@ const NOW = Date.now();
 (window as any).__taoPushDepth = (frame: any) => {{
   (binanceStreamHub as any).depthListeners.forEach((fn: any) => fn(frame));
 }};
+// Test köprüsü: açık fiyat seviyeleriyle kare iter (duvar yaşam döngüsü senaryoları için).
+(window as any).__taoPushLevels = (symbol: string, bids: number[][], asks: number[][], tsMs: number) => {{
+  const mk = (rows: number[][]) => rows.map(([price, qty]) => ({{ price, qty }}));
+  (window as any).__taoPushDepth({{ symbol, bids: mk(bids), asks: mk(asks), tsMs }});
+}};
 
 function depthFrame(bidVol: number, askVol: number, tsMs: number) {{
   const mk = (total: number, base: number) => {{
@@ -346,6 +574,7 @@ function depthFrame(bidVol: number, askVol: number, tsMs: number) {{
 (window as any).__taoDepthFrame = depthFrame;
 
 function Harness() {{
+  const [symbol, setSymbol] = useState<"BTCUSDT" | "ETHUSDT">("BTCUSDT");
   // Açılışta 30 saniye ÖNCEKİ gerçek şekilli $200K olay var → sonar bunu yeniden oynatmamalı
   const [items, setItems] = useState<any[]>([
     {{ id: "old-whale", symbol: "ETHUSDT", liquidatedSide: "LONG", notionalUsdt: 200_000, price: 3200, tier: "impact", timestampMs: NOW - 30_000 }},
@@ -366,9 +595,12 @@ function Harness() {{
             <button data-testid="push-liq-120k" onClick={{() => pushLiq("new-120k", 120_000)}}>120K</button>
             <button data-testid="push-liq-20k" onClick={{() => pushLiq("new-20k", 20_000)}}>20K</button>
             <button data-testid="push-liq-400k" onClick={{() => pushLiq("new-400k", 400_000)}}>400K</button>
+            <button data-testid="switch-symbol" onClick={{() => setSymbol((s) => (s === "BTCUSDT" ? "ETHUSDT" : "BTCUSDT"))}}>
+              SYMBOL
+            </button>
           </div>
 
-          <OrderbookDepthVisualizer symbol="BTCUSDT" fundingSnapshots={{[]}} openPositions={{[]}} />
+          <OrderbookDepthVisualizer symbol={{symbol}} fundingSnapshots={{[]}} openPositions={{[]}} />
 
           <LiquidationRadarVisualizer items={{items}} binanceConnected={{true}} cumulativeUsdt={{1_450_000}} />
         </div>
@@ -545,9 +777,12 @@ createRoot(document.getElementById("root")!).render(<Harness />);
                     # --- 4. Depth: OBI eşik geçişi → neon süpürme (yalnızca YENİ geçişte) ---
                     push_frame(page, 100, 100)  # dengeli (OBI 0) — ilk kare
                     page.wait_for_timeout(120)
-                    assert page.evaluate(
+                    first_sweep = page.evaluate(
                         """() => document.querySelector('[data-testid="orderbook-depth-canvas"]').dataset.obiSweep ?? "" """
-                    ) == "", "İlk karede süpürme tetiklenmemeli"
+                    )
+                    assert first_sweep in ("", "none"), (
+                        f"İlk karede süpürme tetiklenmemeli, gelen: {first_sweep}"
+                    )
 
                     push_frame(page, 614.29, 100)  # OBI +0.72 → BID baskın
                     page.wait_for_timeout(120)
@@ -586,6 +821,90 @@ createRoot(document.getElementById("root")!).render(<Harness />);
                     assert page.evaluate(
                         """() => document.querySelector('[data-testid="orderbook-depth-canvas"]').dataset.obiSweep"""
                     ) == "ask"
+
+                    # --- 4b. Sembol değişimi: başka sembolün OBI'si referans ALINMAZ ---
+                    page.wait_for_timeout(700)  # BTC ask süpürmesi bitsin
+                    page.click('[data-testid="switch-symbol"]')  # → ETHUSDT
+                    page.wait_for_timeout(200)
+                    page.evaluate(
+                        """() => window.__taoPushDepth(window.__taoDepthFrame(100, 700, Date.now()))"""
+                    )
+                    page.evaluate(
+                        """() => { const f = window.__taoDepthFrame(100, 700, Date.now()); f.symbol = "ETHUSDT"; window.__taoPushDepth(f); }"""
+                    )
+                    page.wait_for_timeout(200)
+                    cross = page.evaluate(
+                        """() => document.querySelector('[data-testid="orderbook-depth-canvas"]').dataset.obiSweep"""
+                    )
+                    assert cross in ("", "none"), (
+                        f"Sembol değişiminde önceki sembolün OBI'si sahte süpürme üretmemeli: {cross}"
+                    )
+                    # Aynı sembol içinde (ETH) önce dengeli kare, sonra ask baskınlığı →
+                    # geçiş tespiti hâlâ çalışıyor (referans sıfırlama tespiti öldürmüyor)
+                    page.evaluate(
+                        """() => { const f = window.__taoDepthFrame(100, 100, Date.now()); f.symbol = "ETHUSDT"; window.__taoPushDepth(f); }"""
+                    )
+                    page.wait_for_timeout(120)
+                    page.evaluate(
+                        """() => { const f = window.__taoDepthFrame(100, 617, Date.now()); f.symbol = "ETHUSDT"; window.__taoPushDepth(f); }"""
+                    )
+                    page.wait_for_timeout(150)
+                    assert page.evaluate(
+                        """() => document.querySelector('[data-testid="orderbook-depth-canvas"]').dataset.obiSweep"""
+                    ) == "ask"
+
+                    # --- 4c. Duvar yaşam döngüsü: aynı fiyat seviyesi + kanıta dayalı spoof ---
+                    push_levels = lambda bids, asks: page.evaluate(
+                        """([bids, asks]) => window.__taoPushLevels("ETHUSDT", bids, asks, Date.now())""",
+                        [bids, asks],
+                    )
+
+                    # W1: 3000 seviyesinde %85 pay ile duvar oluşur
+                    push_levels([[3000, 600], [2999, 100]], [[3010, 100], [3011, 100]])
+                    page.wait_for_timeout(160)
+                    w1 = page.evaluate(
+                        """() => {
+                            const el = document.querySelector('[data-testid="orderbook-depth-canvas"]');
+                            return { action: el.dataset.wallEvent, price: el.dataset.wallEventPrice, evidence: el.dataset.wallEventEvidence };
+                        }"""
+                    )
+                    assert w1["action"] == "OLUŞTU", w1
+                    assert w1["price"] == "3000.00" or float(w1["price"]) == 3000.0, w1
+
+                    # W2: en büyük emir BAŞKA seviyeye taşınır → "ÇEKİLDİ / SPOOF" üretilmemeli
+                    push_levels([[3000, 600], [2997, 900]], [[3010, 100], [3011, 100]])
+                    page.wait_for_timeout(160)
+                    w2 = page.evaluate(
+                        """() => document.querySelector('[data-testid="orderbook-depth-canvas"]').dataset.wallEvent"""
+                    )
+                    assert w2 != "ÇEKİLDİ / SPOOF", (
+                        "Yer değiştiren en büyük emir spoof etiketi üretmemeli"
+                    )
+
+                    # W3: AYNI seviyede (3000) miktar çöker, fiyat seviyeye ulaşmamış → kanıtlı SPOOF
+                    push_levels([[3000, 40], [2997, 900]], [[3010, 100], [3011, 100]])
+                    page.wait_for_timeout(160)
+                    w3 = page.evaluate(
+                        """() => {
+                            const el = document.querySelector('[data-testid="orderbook-depth-canvas"]');
+                            return { action: el.dataset.wallEvent, price: el.dataset.wallEventPrice, evidence: el.dataset.wallEventEvidence, lifeMs: el.dataset.wallEventLifetimeMs };
+                        }"""
+                    )
+                    assert w3["action"] == "ÇEKİLDİ / SPOOF", w3
+                    assert w3["evidence"] == "pull", w3
+                    assert float(w3["price"]) == 3000.0, w3
+
+                    # W4: seviye TAMAMEN kaybolur (tükendi olabilir) → yalnızca "ÇEKİLDİ"
+                    push_levels([[2996, 900]], [[3010, 100], [3011, 100]])
+                    page.wait_for_timeout(160)
+                    w4 = page.evaluate(
+                        """() => {
+                            const el = document.querySelector('[data-testid="orderbook-depth-canvas"]');
+                            return { action: el.dataset.wallEvent, evidence: el.dataset.wallEventEvidence };
+                        }"""
+                    )
+                    assert w4["action"] == "ÇEKİLDİ", w4
+                    assert w4["evidence"] == "consumed", w4
 
                     # --- 5. Touch-scrub: gerçek derinlikten fiyat/derinlik okuma ---
                     box = page.locator('[data-testid="orderbook-depth-canvas"]').bounding_box()

@@ -108,7 +108,11 @@ export function selectFreshSonarPunches(
 ): { punches: SonarPunch[]; watermarkMs: number } {
   let maxTs = watermarkMs ?? 0;
   for (const item of items) {
-    if (Number.isFinite(item.timestampMs) && item.timestampMs > maxTs) maxTs = item.timestampMs;
+    // Watermark yalnız GERÇEK (gelecekte olmayan) olaylarla ilerler; gelecek damgalı bozuk bir
+    // olay watermark'ı ileri taşıyıp sonraki gerçek likidasyonları susturamaz.
+    if (!Number.isFinite(item.timestampMs)) continue;
+    if (item.timestampMs > nowMs) continue;
+    if (item.timestampMs > maxTs) maxTs = item.timestampMs;
   }
 
   if (watermarkMs === null) {
@@ -118,6 +122,8 @@ export function selectFreshSonarPunches(
   const punches: SonarPunch[] = [];
   for (const item of items) {
     if (!(item.timestampMs > watermarkMs)) continue;
+    // Gelecek zaman damgası reddedilir: saat kayması/hatalı olay "yeni likidasyon" sayılamaz.
+    if (!(item.timestampMs <= nowMs)) continue;
     if (nowMs - item.timestampMs > SONAR_FRESH_WINDOW_MS) continue;
     if (!Number.isFinite(item.notionalUsdt) || item.notionalUsdt < SONAR_MIN_NOTIONAL_USDT) continue;
     punches.push({
