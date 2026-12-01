@@ -1,7 +1,7 @@
 # AUTH-003 — Yerel oyuncu verisinin hesaba taşınması: HEDEF VERİ MODELİ
 
-> Durum: **ÖNERİ — onay bekliyor.** Bu dosyada kod yok; AUTH-003'e başlamadan önce veri modelini
-> netleştirmek için yazıldı. Onaylanan hâli uygulanacak.
+> Durum: **ONAYLANDI (2026-12-01).** Veri modeli kilitlendi; dört açık karar da öneri yönünde
+> verildi. Uygulama bu dosyaya göre yapılacak. Kod henüz yazılmadı.
 
 ## 1. Neden ayrı bir model gerekiyor
 
@@ -127,15 +127,24 @@ tablo düzeyi `grant select` **verilmez**.
    sessizce üzerine yazmaz.
 6. **E-posta eşleşmesiyle otomatik birleştirme yok**; kullanıcı onayı olmadan tek bayt taşınmaz.
 
-## 4. Açık kararlar (senin onayın gerekiyor)
+## 4. Kararlar — ONAYLANDI (2026-12-01)
 
-| # | Soru | Önerim | Alternatif |
-|---|---|---|---|
-| K1 | İlk taşımada çakışma: hesapta zaten veri varsa? | **Hesap kazanır**; cihaz verisi taşınmaz, kullanıcıya "yeni cihaz verisi taşınmadı" denir | Cihaz kazanır / ikisini topla (reddedilir: ekonomi bozulur) |
-| K2 | Taşıma sonrası cihaz kaydı silinsin mi? | **Silinmez**, `migrated: true` damgalanır (kanıt/geri izleme) | Anında silinir |
-| K3 | İkinci cihazdan gelen taşıma (aynı hesap)? | **Reddedilir** (`already_migrated`), cihaz verisi yerelde kalır | İkinci cihaz verisi hesaba eklenir |
-| K4 | Bakiye para birimi/simge | `USDT` etiketi, kurgusal; tabloda `double precision` | `numeric(18,4)` (daha doğru yuvarlama) |
-| K5 | `player_progress` adı AUTH-004 için ayrı tablo mu? | **Hayır**: AUTH-004 aynı `player_accounts` + `player_positions`'ı kullanır, yalnızca yazma yolu (RPC) ve cihazlar arası senkron eklenir | Ayrı tablo (veri iki yere dağılır, reddedilir) |
+| # | Soru | Karar |
+|---|---|---|
+| K1 | Hesapta veri varken yeni cihazdan taşıma | **Hesap kazanır.** Cihaz verisi taşınmaz; RPC `already_has_progress` döner, arayüz "bu hesapta ilerleme zaten var, bu cihazdaki veri taşınmadı" der. Sessizce ezme yok. |
+| K2 | Taşıma sonrası cihaz kaydı | **Silinmez**, `migrated: true` + `migratedToUserId` damgalanır (geri izleme/kanıt). |
+| K3 | Aynı hesap, ikinci cihaz | **Reddedilir** (`already_migrated`); o cihazın verisi **yerelde kalır** ve misafir gibi kullanılmaya devam eder. Veri kaybı yok, çift kazanç yok. |
+| K4 | Bakiye tipi | **`double precision`** (mevcut istemci matematiğiyle birebir). |
+| K5 | AUTH-004 tabloları | **Aynı tablolar** (`player_accounts` + `player_positions`). AUTH-004 yalnız yazma yolu ve cihazlar arası senkron ekler; ayrı `player_progress` tablosu **yok**. |
+
+Bu kararların testlere yansıması:
+
+- K1 → `already_has_progress` senaryosu: cihaz payload'ı gönderilir, hesap satırı **değişmez**
+  (bakiye/pozisyon/checksum aynı), dönen durum `already_has_progress`.
+- K3 → aynı payload ikinci kez: `already_migrated`; iki farklı payload: ikincisi
+  `already_migrated`, veri ezilmez; cihazdaki yerel kayıt **okunabilir kalır**.
+- K2 → `migrated: true` damgası yazılır ama `localStorage` kaydı silinmez.
+- K5 → şemada `player_progress` adlı tablo **yok**; test bunu bekçiler.
 
 ## 5. Kabul kriterleri (AUTH-003 için yazılacak testler)
 
