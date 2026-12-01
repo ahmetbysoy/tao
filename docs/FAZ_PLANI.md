@@ -145,3 +145,23 @@ Ayrıntı: [`docs/review_paketi_faz_b.md`](review_paketi_faz_b.md).
 
 **Faz B sonucu:** `181 passed`, ana paket **70,556 B** / 72,000 B, Visual QA gate **PASS**
 (Hero 900/900, ilk yük 248,1 kB).
+
+## 8. Drive paketi (2. zip) — A2, D1 ve canlı kanıt
+
+Drive `tao/tao-github-repo.zip` (raporların 663/646 satırlık **güncel** sürümü) okundu.
+Getirdiği üç yeni madde kabul edildi:
+
+1. **A1 ve Faz B yalnız Python'da** → canlı worker TS. Kanıt: `events` tablosunda
+   `REPAY_DEBT` / `STRATEGY_ADAPTATION` / `COMPOUND` satırı **yok**; `CLOSE_POSITION`
+   2026-12-01 22:37'de yazılmış. Yani D1 artık temizlik değil, **ön koşul**.
+2. **A2 = S1 + K1–K4.** Kod ve migration yazıldı; canlıya uygulanmadı çünkü
+   `POST /auth/v1/signup` → `422 anonymous_provider_disabled`. Dashboard'da anonim
+   giriş açılana kadar sıkılaştırma misafir komutlarını kırardı.
+3. **`_auto_repay` özkaynak hatası** düzeltildi (`_trader_equity`: serbest + kilitli
+   marj + unrealized); ödeme tavanı serbest bakiyede kaldı.
+
+Ayrıntı ve kanıtlar: [`docs/A2_KOMUT_SAHIPLIGI.md`](A2_KOMUT_SAHIPLIGI.md).
+
+**Durum:** 194 passed, 1 skipped; ana paket 70,963 B / 72,000 B.
+Sıradaki iş raporun yeni sırasına göre: **A2 canlıya alma (anonim giriş açıldıktan
+sonra)** → **D1-parity → D1 → A1-TS** → A4/A5 → C1-C2 → D2 → B6.

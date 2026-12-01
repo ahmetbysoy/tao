@@ -474,6 +474,23 @@ class TefeciWorker:
     # ------------------------------------------------------------------
     # B5: borç baskısı → trader parametreleri (geri besleme)
     # ------------------------------------------------------------------
+    def _trader_equity(self, trader_id: str) -> float:
+        """Trader'ın GERÇEK özkaynağı: serbest bakiye + kilitli marj + unrealized PnL.
+
+        `balance` yalnız serbest bakiyedir; açık pozisyonların marjı orada değildir.
+        Baskıyı yalnız serbest bakiyeyle ölçmek `debt_to_equity`'yi sistematik olarak
+        şişirip agresif modu gereğinden sık tetikliyordu (rapor: A1 denetimi).
+        """
+        equity = float(self.balances.get(trader_id, 0.0))
+        for pos in self.positions.values():
+            if pos.trader_id != trader_id:
+                continue
+            equity += pos.isolated_margin
+            book = self.feed.latest_book.get(pos.symbol)
+            px = ((book.bid_price + book.ask_price) / 2.0) if book else pos.entry_price
+            equity += pos.unrealized_pnl(px)
+        return round(equity, 4)
+
     def _debt_pressure_for(self, trader_id: str) -> int:
         """Aktif borcun pressure_pct değeri (0-100); borç yoksa 0."""
         debt = self._active_debt(trader_id)
@@ -487,7 +504,7 @@ class TefeciWorker:
             created_at_ms=debt.created_at_ms,
             due_date_ms=debt.due_date_ms,
             now_ms=int(time.time() * 1000),
-            trader_equity=float(self.balances.get(trader_id, 0.0)),
+            trader_equity=self._trader_equity(trader_id),
             enforcer_count=debt.enforcer_count,
             status=debt.status,
         )
@@ -557,7 +574,9 @@ class TefeciWorker:
             created_at_ms=debt.created_at_ms,
             due_date_ms=debt.due_date_ms,
             now_ms=int(time.time() * 1000),
-            trader_equity=balance,
+            # Baskı gerçek özkaynakla ölçülür (kilitli marj + unrealized dahil);
+            # ödeme tavanı ise serbest bakiye (locked margin borç ödeyemez).
+            trader_equity=self._trader_equity(trader_id),
             enforcer_count=debt.enforcer_count,
             status=debt.status,
         )

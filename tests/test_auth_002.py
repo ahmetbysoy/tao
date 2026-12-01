@@ -101,11 +101,18 @@ def test_auth002_static_contracts():
         assert f"grant select ({closed}" not in lower, f"{closed} istemciye açılmamalı"
         assert f"select ({closed}" not in lower
 
-    # 1.4 Ortak simülasyon tabloları DEĞİŞMEZ (kullanıcıya bağlanmaz)
-    for table in ("traders", "debts", "positions", "events", "equity_snapshots"):
+    # 1.4 Ortak simülasyon tabloları DEĞİŞMEZ (kullanıcıya bağlanmaz).
+    #     TEK istisna A2 ile bilinçli: `events.user_id` komut sahipliğini taşır
+    #     (auth.users'a bağlanır, profiles'a değil). AUTH-002 "auth katmanı" bekçisi
+    #     bu satırı A2 kararına göre güncellendi.
+    for table in ("traders", "debts", "positions", "equity_snapshots"):
         block = lower.split(f"create table if not exists public.{table}", 1)[1].split(");", 1)[0]
         assert "user_id" not in block, f"{table} kullanıcıya bağlanmamalı"
         assert "profile" not in block, f"{table} profil tablosuna bağlanmamalı"
+    events_block = lower.split("create table if not exists public.events", 1)[1].split(");", 1)[0]
+    assert events_block.count("user_id") == 1, "events yalnız tek sahiplik kolonu taşır"
+    assert "user_id uuid references auth.users(id) on delete set null" in events_block
+    assert "profile" not in events_block, "events profil tablosuna bağlanmamalı"
     assert "references public.profiles" not in lower
 
     # 1.5 Saf karar katmanı

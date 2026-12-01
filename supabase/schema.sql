@@ -61,11 +61,15 @@ create table if not exists public.events (
   id bigint generated always as identity primary key,
   type text not null,
   trader_id text,
+  -- A2: komut sahibi. Eski satırlarda null kalabilir (K1).
+  user_id uuid references auth.users(id) on delete set null,
   payload jsonb not null default '{}'::jsonb,
   message text not null,
   processed boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+create index if not exists events_user_id_idx on public.events (user_id);
 
 create table if not exists public.equity_snapshots (
   id bigint generated always as identity primary key,
@@ -99,10 +103,12 @@ create policy "public_read_positions" on public.positions for select to anon, au
 create policy "public_read_events" on public.events for select to anon, authenticated using (true);
 create policy "public_read_equity_snapshots" on public.equity_snapshots for select to anon, authenticated using (true);
 
-create policy "public_insert_commands" on public.events
-  for insert to anon, authenticated
+-- A2 (S1): kimliksiz komut yok. Misafir de anonim oturumla gerçek uid taşır.
+create policy "authenticated_insert_commands" on public.events
+  for insert to authenticated
   with check (
-    type in (
+    user_id = auth.uid()
+    and type in (
       'DOUBLE_INTEREST',
       'SEND_ENFORCER',
       'COLLECT_DEBT',
@@ -110,6 +116,10 @@ create policy "public_insert_commands" on public.events
       'FORCE_CLOSE'
     )
   );
+
+-- K2: sistem olayları service_role ile yazılır (RLS bypass) — açık policy belge amaçlı.
+create policy "system_events_insert" on public.events
+  for insert to service_role with check (true);
 
 -- Enable Supabase Realtime on all 5 tables
 alter table public.traders replica identity full;

@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { TraderVoiceId } from "./tts";
+import { ensureCommandIdentity, flushQueuedCommands, queueCommand } from "./commandIdentity";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? "";
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -225,12 +226,25 @@ export async function pushCommand(
 ): Promise<boolean> {
   const sb = getSupabase();
   if (!sb) return false;
+
+  // A2 (S1): komut kimliksiz atılamaz. Misafir anonim oturumla gerçek uid alır.
+  const userId = await ensureCommandIdentity();
+  const entry = { type, trader_id: traderId, message, payload, queued_ms: Date.now() };
+  if (!userId) {
+    // K3: oturum kurulamadı → komut kaybolmaz, kuyruğa girer.
+    queueCommand(entry);
+    return false;
+  }
+
+  await flushQueuedCommands(userId);
   const { error } = await sb.from("events").insert({
     type,
     trader_id: traderId,
+    user_id: userId,
     message,
     payload,
     processed: false,
   });
+  if (error) queueCommand(entry);
   return !error;
 }

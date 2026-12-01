@@ -53,8 +53,16 @@ def test_kaldirilan_tipler_kaynakta_yok():
 
 
 def test_anon_insert_policy_sadece_gercek_komutlari_kabul_ediyor():
+    """A2 sonrası: kimliksiz `public_insert_commands` politikası kaldırıldı.
+
+    A3'ün sözleşmesi (yalnız 5 gerçek komut) korunuyor, ama artık yalnız
+    kimlikli kullanıcı insert atabildiği için politika `authenticated_insert_commands`
+    adını taşıyor. Anon insert yolu tekrar açılmamalı.
+    """
     schema = (ROOT / "supabase" / "schema.sql").read_text(encoding="utf-8")
-    policy = schema.split('create policy "public_insert_commands"', 1)[1].split(");", 1)[0]
+    assert "public_insert_commands" not in schema
+    policy = schema.split('create policy "authenticated_insert_commands"', 1)[1].split(");", 1)[0]
+    assert "to authenticated" in policy
     allowed = set(re.findall(r"'([A-Z_]+)'", policy))
     assert allowed == {
         "DOUBLE_INTEREST",
