@@ -1,0 +1,140 @@
+name: TEFECI ENGINE (Python 7/24)
+
+# ---------------------------------------------------------------------------
+# Neden bu var?
+# Python motoru 7/24 açık kalan bir süreç olmak zorunda (borsa bağlantısı + borç
+# faizi + adaptasyon). Ücretli bir host yerine GitHub Actions kullanıyoruz:
+#
+#   • Public repo'da GitHub-hosted runner dakikaları SINIRSIZ ve ÜCRETSİZ.
+#   • Tek sınır: bir job en fazla 6 saat (360 dk) yaşar.
+#   • Çözüm: 5s40d'lik dilimler + dilim bitince kendini yeniden başlatma (zincir).
+#     Zincir `workflow_dispatch` ile kurulur; bu olay GITHUB_TOKEN'a izinli olan
+#     iki istisnadan biridir (push/tag gibi değil) → PAT gerekmez.
+#   • Kilit (engine_lease) sayesinde dilimler çakışsa bile TEK motor yazar;
+#     Python ölürse kilit 45 sn'de düşer ve Supabase edge function oyunu devralır.
+#
+# Gereken secret'lar: SUPABASE_URL, SUPABASE_KEY (service_role).
+# ---------------------------------------------------------------------------
+
+on:
+  schedule:
+    # Yedek/watchdog: 6 saatte bir. Normalde zincir kendini besler.
+    - cron: "11 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Bu dilim kaç dakika çalışsın (1-340)"
+        required: false
+        default: "340"
+
+concurrency:
+  group: tefeci-engine
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  engine:
+    name: Python motor dilimi
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Bağımlılıkları kur
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Kilit kontrolü (canlı motor varsa boşuna başlama)
+        id: lease
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          from datetime import datetime, timezone
+          url = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_KEY"]
+          req = urllib.request.Request(
+              f"{url}/rest/v1/engine_lease?select=owner,expires_at&id=eq.1",
+              headers={"apikey": key, "Authorization": f"Bearer {key}"},
+          )
+          try:
+              rows = json.loads(urllib.request.urlopen(req, timeout=15).read().decode() or "[]")
+          except Exception as exc:
+              print(f"[LEASE] okunamadı ({exc}) → devam")
+              rows = []
+          live = False
+          if rows:
+              row = rows[0]
+              exp = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+              live = exp > datetime.now(timezone.utc)
+              print(f"[LEASE] sahip={row['owner']} bitiş={row['expires_at']} canlı={live}")
+          else:
+              print("[LEASE] kilit boş → bu dilim motoru devralacak")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"skip={str(live).lower()}\n")
+          PY
+
+      - name: Motoru çalıştır
+        if: steps.lease.outputs.skip != 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          TAO_ENGINE_OWNER: python-ci
+          PORT: "8080"
+          MINUTES: ${{ github.event.inputs.minutes || '340' }}
+        run: |
+          export WORKER_MAX_RUNTIME_S=$(( MINUTES * 60 ))
+          echo "[ENGINE] dilim: ${MINUTES} dk (${WORKER_MAX_RUNTIME_S} sn)"
+          python -m src.backend.worker
+
+      - name: Dilim özeti (kaç olay yazıldı)
+        if: always() && steps.lease.outputs.skip != 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          url = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_KEY"]
+          req = urllib.request.Request(
+              f"{url}/rest/v1/events?select=type,created_at&order=created_at.desc&limit=12",
+              headers={"apikey": key, "Authorization": f"Bearer {key}"},
+          )
+          rows = json.loads(urllib.request.urlopen(req, timeout=15).read().decode() or "[]")
+          print("[ENGINE] son olaylar:")
+          for r in rows:
+              print(f"   {r['created_at']}  {r['type']}")
+          lease = urllib.request.Request(
+              f"{url}/rest/v1/engine_lease?select=owner,expires_at&id=eq.1",
+              headers={"apikey": key, "Authorization": f"Bearer {key}"},
+          )
+          body = urllib.request.urlopen(lease, timeout=15).read().decode()
+          print(f"[ENGINE] kilit durumu: {body}")
+          PY
+
+      - name: Zinciri devam ettir (sonraki dilim)
+        if: always() && steps.lease.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          # workflow_dispatch, GITHUB_TOKEN'ın tetiklemesine izin verilen iki
+          # olaydan biri — bu yüzden PAT saklamaya gerek yok.
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/engine.yml/dispatches" \
+            -d '{"ref":"main"}' \
+            && echo "[CHAIN] sonraki dilim sıraya alındı" \
+            || echo "[CHAIN] dispatch başarısız — watchdog cron (6 saatte bir) devralacak"

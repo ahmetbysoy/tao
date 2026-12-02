@@ -150,6 +150,41 @@ class SupabaseSync:
         except Exception:
             logger.exception("Supabase insert failed on %s", table)
 
+    # ---------------------------------------------------------------- D1 kilit
+    async def claim_engine_lease(self, owner: str, ttl_s: int = 45) -> bool:
+        """Motor kilidini atomik olarak al/yenile.
+
+        Kilit boşsa ya da süresi dolmuşsa sahibi olunur. Başkası tutuyorsa False.
+        İstemci yoksa (yerel geliştirme) True döner — kilit yalnız canlıda anlamlı.
+        """
+        if self._client is None:
+            return True
+        try:
+            res = await asyncio.to_thread(
+                lambda: self._client.rpc(
+                    "claim_engine_lease", {"p_owner": owner, "p_ttl_s": ttl_s}
+                ).execute()
+            )
+        except Exception:
+            logger.exception("claim_engine_lease çağrısı başarısız")
+            return False
+        data = getattr(res, "data", None)
+        if isinstance(data, list):
+            data = data[0] if data else None
+        return data == owner
+
+    async def release_engine_lease(self, owner: str) -> None:
+        if self._client is None:
+            return
+        try:
+            await asyncio.to_thread(
+                lambda: self._client.rpc(
+                    "release_engine_lease", {"p_owner": owner}
+                ).execute()
+            )
+        except Exception:
+            logger.exception("release_engine_lease çağrısı başarısız")
+
     async def insert_event(
         self,
         event_type: str,

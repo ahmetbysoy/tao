@@ -1088,6 +1088,27 @@ async function persistLiveFundingSnapshots(
   }
 }
 
+// ---------------------------------------------------------------------------
+// D1 — motor kilidi. Python motoru (GitHub Actions, 7/24) canlıyken bu fonksiyon
+// oyun mantığını ÇALIŞTIRMAZ; yalnız /candles + /tts proxy'si yapar.
+// Kilit 45 sn TTL'lidir ve Python her 15 sn'de yeniler: Python ölürse kilit
+// kendiliğinden düşer, oyunu bu fonksiyon devralır. Yani devir TEK YÖNLÜ değil,
+// kendini iyileştiren bir mekanizma (tek yönlü switch ölürse oyun tamamen dururdu).
+// ---------------------------------------------------------------------------
+type EngineLease = { owner: string; expires_at: string } | null;
+
+async function readEngineLease(db: RestDb): Promise<EngineLease> {
+  try {
+    const rows = await db.select("engine_lease", "select=owner,expires_at&id=eq.1");
+    const row = rows[0];
+    if (!row?.owner || !row?.expires_at) return null;
+    if (new Date(row.expires_at).getTime() <= Date.now()) return null;
+    return { owner: String(row.owner), expires_at: String(row.expires_at) };
+  } catch (_err) {
+    return null; // tablo yoksa/okunamazsa eski davranış korunur
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -1099,6 +1120,10 @@ Deno.serve(async (req: Request) => {
 
   const url = new URL(req.url);
   const action = url.searchParams.get("action") || "";
+
+  // D1.3: canlı Python motoru varsa oyun mantığı çalışmaz.
+  const lease = supabaseUrl && serviceKey ? await readEngineLease(db) : null;
+  const pythonEngineLive = Boolean(lease && lease.owner.startsWith("python"));
 
   // ---------------------------------------------------------------------------
   // D1 — Tek motor: Python. `RENDER_WORKER_URL` ayarlıysa bu fonksiyon OYUN
@@ -1236,7 +1261,9 @@ Deno.serve(async (req: Request) => {
       return new Response(
         JSON.stringify({
           status: "ok",
-          engine: "tefeci-cloud-worker",
+          engine: pythonEngineLive ? "python-ci" : "tefeci-cloud-worker",
+          engine_lease: lease,
+          delegated_to_python: pythonEngineLive,
           region: "eu-central-1",
           feed_source: source,
           prices: {
@@ -1272,6 +1299,23 @@ Deno.serve(async (req: Request) => {
       }
     } catch {
       // default tick
+    }
+
+    if (pythonEngineLive) {
+      // Komutlar ve pozisyon/borç döngüsü Python motorunda. Burada hiçbir yazma yok.
+      return new Response(
+        JSON.stringify({
+          status: "ok",
+          mode,
+          engine: "python-ci",
+          delegated_to_python: true,
+          skipped: "engine_lease held by python worker",
+          feed_source: source,
+          commands_processed: 0,
+          timestamp: new Date().toISOString(),
+        }),
+        { status: 200, headers: CORS_HEADERS }
+      );
     }
 
     const commandsProcessed = await processPendingCommands(db, tickers);

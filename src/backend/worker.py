@@ -122,6 +122,11 @@ class TefeciWorker:
     ) -> None:
         self.symbols = symbols
         self.health_port = health_port
+        # D1: canlı motor kilidi. Boşsa (yerel geliştirme) kilit kullanılmaz.
+        # GitHub Actions'ta TAO_ENGINE_OWNER=python-ci verilir → edge function
+        # oyun mantığını bırakır, iki motor asla aynı anda yazmaz.
+        self.engine_owner = os.getenv("TAO_ENGINE_OWNER", "").strip() or None
+        self._lease_task: Optional[asyncio.Task] = None
         self.feed = BinanceFuturesFeed(symbols=symbols)
         self.rest = BinanceRestClient()
         self.ledger = DebtLedger()
@@ -1118,7 +1123,37 @@ class TefeciWorker:
         for t in self.traders:
             await self._sync_trader(t.trader_id)
 
+    async def _engine_lease_loop(self) -> None:
+        """Kilidi 15 sn'de bir yenile (TTL 45 sn).
+
+        Yenileme başarısız olursa (kilit başkasına geçti / DB hatası) motor
+        YAZMAYI BIRAKIR: bileşik faizin ikinci bir yazıcıyla çakışmasındansa
+        oyunun birkaç saniye durması yeğdir.
+        """
+        assert self.engine_owner is not None
+        while not self._stop_event.is_set():
+            await asyncio.sleep(15)
+            if self._stop_event.is_set():
+                return
+            if not await self.ledger.sync.claim_engine_lease(self.engine_owner):
+                logger.error(
+                    "[LEASE] Kilit yenilenemedi — motor durduruluyor (çift yazma koruması)."
+                )
+                self._stop_event.set()
+                return
+
     async def run(self, max_runtime_s: Optional[float] = None) -> None:
+        if self.engine_owner and not await self.ledger.sync.claim_engine_lease(self.engine_owner):
+            logger.warning(
+                "[LEASE] Motor kilidi başkasında — bu run oyun mantığını BAŞLATMIYOR. "
+                "Diğer motor çalışıyor; çift bileşik faiz riski yok."
+            )
+            await self.ledger.sync.close()
+            return
+
+        if self.engine_owner:
+            logger.info("[LEASE] Motor kilidi alındı: %s", self.engine_owner)
+
         await self._bootstrap_state()
 
         app = web.Application()
@@ -1139,6 +1174,8 @@ class TefeciWorker:
 
         try:
             async with asyncio.TaskGroup() as tg:
+                if self.engine_owner:
+                    tg.create_task(self._engine_lease_loop())
                 tg.create_task(self.feed.run())
                 tg.create_task(self._oi_and_ledger_loop())
                 tg.create_task(self._command_consumer_loop())
@@ -1158,6 +1195,9 @@ class TefeciWorker:
             pass
         finally:
             await self._checkpoint_state()
+            if self.engine_owner:
+                await self.ledger.sync.release_engine_lease(self.engine_owner)
+                logger.info("[LEASE] Motor kilidi bırakıldı: %s", self.engine_owner)
             await runner.cleanup()
             await self.rest.close()
             await self.ledger.sync.close()
