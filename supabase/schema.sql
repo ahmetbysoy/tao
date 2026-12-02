@@ -164,6 +164,11 @@ create table if not exists public.tefeci_ledger (
   default_loss double precision not null default 0,
   updated_at timestamptz not null default now()
 );
+-- NOT: kısmi index olmamalı — PostgREST `on_conflict=user_id` çıkarımı kısmi
+-- index'i kabul etmez (canlı 42P10 hatası, migration 20261203095000).
+create unique index if not exists tefeci_ledger_user_uidx
+  on public.tefeci_ledger (user_id);
+
 alter table public.tefeci_ledger enable row level security;
 
 create policy "tefeci_ledger_select_own" on public.tefeci_ledger

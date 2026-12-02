@@ -236,3 +236,21 @@ def test_league_nickname_has_stable_guest_fallback():
     # Yine salt okunur
     assert "grant select on public.tefeci_league to anon, authenticated" in flat
     assert "revoke all on public.tefeci_league from public" in flat
+
+
+def test_personal_ledger_upsert_has_plain_unique_index():
+    """CANLI HATA (12:16): `on_conflict=user_id` 42P10 verdi.
+
+    Kısmi (WHERE user_id IS NOT NULL) unique index PostgREST'in ON CONFLICT
+    çıkarımına uymuyor → motor kişisel defteri sessizce yazamıyordu. Çözüm:
+    tam (kısmi olmayan) unique index; ev satırları NULL olduğu için çakışmaz.
+    """
+    path = MIGRATIONS / "20261203095000_tefeci_ledger_unique_user.sql"
+    assert path.exists(), "unique index düzeltme migration'ı yok"
+    # Yorumlar ayıklanır: açıklama metni kuralı yanlışlıkla düşürmemeli.
+    sql = "\n".join(line.split("--")[0] for line in _read(path).splitlines())
+    flat = _flat(sql)
+    assert "drop index if exists public.tefeci_ledger_user_uidx" in flat
+    assert "create unique index if not exists tefeci_ledger_user_uidx" in flat
+    # Kısmi index tekrar gelmemeli
+    assert "where user_id is not null" not in flat
