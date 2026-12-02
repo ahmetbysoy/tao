@@ -54,6 +54,13 @@ export default function RoomReplay(props: RoomReplayProps) {
         />
       </Suspense>
       {liquidationBanner}
+      {/* TODO-VIS-024 mobil rötuşu: sayfa sonunda sabit ActiveSpeakerHud
+          (`bottom-[72px]`, 50px yüksek → 722..772px bandı) odanın son kartının
+          alt 26px'ini örtüyordu (390x844'te 9.333 px²). Kabuk `pb-24` payı
+          yalnız alt nav şeridini (63px) hesaplıyor. Bu spacer mobilde HUD
+          bandını + alt nav payını rezerve eder; masaüstünde HUD sağ altta ve
+          içerik kısa olduğu için gizlenir. */}
+      <div aria-hidden="true" data-testid="replay-hud-reserve" className="h-[88px] sm:hidden" />
     </>
   );
 }
