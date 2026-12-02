@@ -110,3 +110,15 @@ Bu tek satır **kesme anahtarı**:
      mümkünse ekran görüntüsü. Oyunun kendisi 27 Kasım'da 393×852 mobil emülasyonda
      hatasız açıldı (konsol/sayfa hatası 0), yani o ekran büyük olasılıkla başka bir
      uygulama/panel ya da o an indirilemeyen JS.
+
+---
+
+## GÜNCEL DURUM (2 Aralık 2026) — Supabase geçişi TAMAM
+
+- Yeni proje: **`vetyuatoejllvzycaqfj`** (`https://vetyuatoejllvzycaqfj.supabase.co`), eu-central-1.
+- Anonim giriş **açıldı** (API'den) — kanıt: `POST /auth/v1/signup {}` → 200, `is_anonymous: true`.
+- 3 edge function repodan deploy edildi; `tefeci-worker` tick 200 veriyor.
+- `pg_cron` 15 sn'lik iş **açık** → oyun şu an TS worker ile dönüyor (D1 köprüsü).
+- Vercel + GitHub CI secret'ları yeni projeye çevrildi; canlı site yeni DB'yi okuyor.
+- **Senin yapacağın tek şey değişmedi:** Render'da Python worker'ı açmak (D1). Ayrıntı: `docs/D1_TEK_WORKER.md`.
+- A2 (`command_ownership`) migration'ı artık uygulanabilir durumda; sırası D1'den bağımsız.
