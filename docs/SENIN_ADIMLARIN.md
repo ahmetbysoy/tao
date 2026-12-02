@@ -120,5 +120,8 @@ Bu tek satır **kesme anahtarı**:
 - 3 edge function repodan deploy edildi; `tefeci-worker` tick 200 veriyor.
 - `pg_cron` 15 sn'lik iş **açık** → oyun şu an TS worker ile dönüyor (D1 köprüsü).
 - Vercel + GitHub CI secret'ları yeni projeye çevrildi; canlı site yeni DB'yi okuyor.
-- **Senin yapacağın tek şey değişmedi:** Render'da Python worker'ı açmak (D1). Ayrıntı: `docs/D1_TEK_WORKER.md`.
-- A2 (`command_ownership`) migration'ı artık uygulanabilir durumda; sırası D1'den bağımsız.
+- ~~Render'da Python worker'ı açmak~~ → **GEREKMİYOR.** D1 ücretsiz çözüldü: Python motoru
+  GitHub Actions'ta 7/24 çalışıyor (`engine.yml`), edge function kilit nedeniyle oyun
+  mantığını çalıştırmıyor. Kart/ödeme yok. Kanıt: `docs/D1_TEK_WORKER.md` §0b.
+- A2 (`command_ownership`) migration'ı **uygulandı** (canlı RLS kanıtı: `docs/A2_KOMUT_SAHIPLIGI.md` §3).
+- D1 **tamam**: motor GitHub Actions'ta, maliyet 0 $.

@@ -44,14 +44,25 @@ motor yazıyor. Yani o işler üretimde etkisiz; D1 (tek motor) onların yaşama
 - CI: her push'ta "A2 Live RLS Proof" adımı (12 test, skip yok).
 - Detay: `docs/A2_KOMUT_SAHIPLIGI.md` §3.
 
-### D1 — ⛔ engel: Render hesabı
+### D1 — ✅ TAMAM (ücretsiz, Render'sız)
 
-Kod tarafı hazır (parity testi, `MAX_COMPOUND_MULTIPLIER`, geri alınabilir kesme
-anahtarı). Eksik olan **senin Render hesabında servis açman**; ben oraya
-erişemiyorum. Talimat: `docs/SENIN_ADIMLARIN.md`.
+**Raporun ve benim önerdiğim ücretli host gerekmedi.** Public repolarda GitHub
+Actions dakikaları sınırsız ve ücretsiz; tek sınır job ömrü 6 saat. Çözüm:
 
-D1 bitmeden **A4.1, C1-C2 ve B6'ya başlanmaz** (incelemenin kuralı; gerekçesi
-"aynı motoru iki dilde yazmak = 3. drift").
+- `engine.yml` → 340 dakikalık dilim, bitince `workflow_dispatch` ile kendini
+  zincirler (PAT gerekmez), 6 saatlik watchdog cron yedek, `concurrency` grubu.
+- `engine_lease` tablosu → **atomik kilit**; Python 15 sn'de bir yeniler (TTL 45 sn).
+  Edge function tick'ten ÖNCE kilidi sorar: Python canlıysa **hiç yazmaz**.
+  Python ölürse kilit 45 sn'de düşer, edge oyunu devralır (kendini iyileştiren devir).
+- Canlı kanıt: dilim→dilim devir **2 saniye**; edge tick yanıtı
+  `delegated_to_python:true`; misafir `COLLECT_DEBT` komutu **5 saniyede** Python
+  tarafından işlendi (`debts.total_repaid = 25.0`).
+- **Maliyet: 0 $/ay** (Render Starter 7 $/ay yerine).
+
+**Bilinçli sapma:** TS oyun mantığı silinmedi — kilit çift yazmayı imkânsız kıldığı
+için uyuyan yedek olarak duruyor. İstenirse sonradan silinir (o zaman yedek de gider).
+
+D1 bittiği için **A4.1, C1-C2 ve B6 artık açık** (raporun sırası korunuyor).
 
 ---
 
@@ -81,10 +92,10 @@ bir "temizlik" değil, o panellerin **engelleyicisi**.
 
 | # | İş | Engel | Durum |
 |---|---|---|---|
-| 1 | **D1 cutover** (Render → secret → doğrula → TS mantığını sil → cron'u kaldır) | **senin Render hesabın** | ⛔ bekliyor |
-| 2 | **D2** — App.tsx → odalar + lazy, bütçe boşluğu ≥ 8.000 B | yok (paralel yapılabilir) | ⏳ yapılabilir |
-| 3 | **A4.1** — `pg_net` anlık komut tetiği | D1 | ⏸ |
-| 4 | **C1-C2** — tefeci sermayesi/itibar + maliyetli komutlar | D1 | ⏸ |
+| 1 | **D1 cutover** (GitHub Actions motoru + kilit) | — | ✅ **bitti** |
+| 2 | **D2** — App.tsx → odalar + lazy, bütçe boşluğu ≥ 8.000 B | yok (paralel yapılabilir) | ⏳ sıradaki |
+| 3 | **A4.1** — `pg_net` anlık komut tetiği (komut 10 sn beklemek yerine anında) | — (D1 bitti) | ⏳ |
+| 4 | **C1-C2** — tefeci sermayesi/itibar + maliyetli komutlar | — (D1 bitti) | ⏳ |
 | 5 | **B6** — adaptasyon günlüğü paneli | D2 | ⏸ |
 | 6 | **D4/D5 + D3** — test oranı, medya sıkıştırma | paralel | ⏳ |
 | 7 | **A2.7** — eski Supabase projesini kapat | eski hesabın paneli | ⛔ sende |
