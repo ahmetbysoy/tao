@@ -55,6 +55,11 @@ from src.backend.feed import (
     MarketEvent,
 )
 from src.backend.confidence import score_signal
+from src.backend.exit_ladder import (
+    TIME_STOP_MS,
+    atr_from_prices,
+    plan_exit,
+)
 from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
 from src.backend.traders import BaseTrader, TradeSignal
@@ -292,6 +297,40 @@ class TefeciWorker:
                     )
                     if hit_tp:
                         await self._close_position(pos, mid, "Take-Profit alındı")
+                        continue
+                # T-ILH-05: R-kademeli çıkış merdiveni (başabaş → ATR takibi → zaman stopu)
+                await self._manage_position(pos, mid)
+
+    async def _manage_position(self, pos: Position, price: float) -> None:
+        """T-ILH-05: pozisyonu çıkış merdivenine göre yönetir.
+
+        Karar `exit_ladder.plan_exit()` içinde (saf); burada yalnız uygulanır.
+        ATR, rejim için zaten tutulan fiyat penceresinden türetilir — ek veri
+        kaynağı yok, ekstra ağ çağrısı yok.
+        """
+        window = self._price_window.get(pos.symbol)
+        atr = atr_from_prices([px for _, px in window]) if window else 0.0
+        hold_ms = int(time.time() * 1000) - int(pos.opened_at_ms or 0)
+
+        plan = plan_exit(pos.side, pos.entry_price, pos.stop_loss, price, atr, hold_ms)
+
+        if plan.action == "exit":
+            await self._close_position(pos, price, plan.reason.capitalize())
+            return
+        if plan.action == "move_stop" and plan.stop_loss is not None:
+            previous = pos.stop_loss
+            pos.stop_loss = plan.stop_loss
+            logger.info(
+                "[EXIT-LADDER] %s %s stop %.4f → %.4f (%s)",
+                pos.trader_id,
+                pos.symbol,
+                previous if previous is not None else 0.0,
+                pos.stop_loss,
+                plan.reason,
+            )
+            await self.ledger.sync.upsert_table(
+                "positions", self._position_to_db_row(pos, status="open")
+            )
 
     # ------------------------------------------------------------------
     # B4: piyasa rejimi (gerçek fiyat penceresinden, deterministik)
