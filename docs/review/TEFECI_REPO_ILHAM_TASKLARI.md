@@ -1,6 +1,6 @@
 # `ahmetbysoy/tefeci` — Satır Satır İnceleme ve TAO İçin İlham Görevleri
 
-**Durum:** **ONAYLANDI** (2 Aralık 2026) — uygulama sürüyor.
+**Durum:** **UYGULANDI** (2 Aralık 2026) — 10 görev tamam, T-ILH-09 iptal.
 
 ### Onay kaydı (kullanıcı kararları)
 | Karar | Sonuç |
@@ -9,6 +9,49 @@
 | T-ILH-06 pazarlık | **Yeni event tipleri + migration ONAYLI** (`LOAN_COUNTER_OFFER`, `LOAN_AGREED`) |
 | T-ILH-03 kalibrasyon | **Muhafazakâr:** puan üretilir + loglanır, giriş eşikleri ilk turda DEĞİŞMEZ |
 | T-ILH-09 ses | **Yapılmayacak** — mevcut dosya tabanlı sesler kalıyor |
+
+### Uygulama kaydı (kanıt defteri)
+
+Her satır: commit · eklenen test · ölçüm. Mevcut hiçbir test silinmedi; süit
+**284 → 437** teste çıktı (2 skip sabit).
+
+| Görev | Durum | Commit | Yeni test | Ölçüm |
+|---|---|---|---|---|
+| T-ILH-08 veri sağlığı (3 durum + bayat veride emir kilidi) | VERIFIED | `66751fd` | 14 | `pytest 298` · bundle 58,86 kB |
+| T-ILH-03 teyit puanı + danışman vetolar (muhafazakâr) | VERIFIED | `b7662b6` | 14 | `pytest 312` |
+| T-ILH-05 çıkış merdiveni (+1R başabaş, +1,6R ATR takip, 8 dk) | VERIFIED | `1863025` | 17 | `pytest 329` · bundle PASS |
+| T-ILH-01 kredi notu AAA→D + tahsilat beklentisi | VERIFIED | `39e1776` | 20 | `pytest 349` |
+| T-ILH-07 sicil: R-katı, MFE/MAE, "niye girdi/ne oldu/öneri" | VERIFIED | `b46942f` | 18 | `pytest 367` |
+| T-ILH-04 CVD + likidasyon patlaması, Kemal/Selo akış teyidi | VERIFIED | `4cd7c82` | 15 | `pytest 382` |
+| T-ILH-02 risk hafızası NORMAL/TEMKİNLİ/BUZDA + 60 sn cooldown | VERIFIED | `5b008a9` | 19 | `pytest 401` |
+| T-ILH-06 pazarlık motoru + `LOAN_COUNTER_OFFER`/`LOAN_AGREED` + migration | VERIFIED | `ac81547` | 21 | `pytest 422` · tsc temiz · bundle PASS |
+| T-ILH-10 replik havuzu + jargon anahtarı | VERIFIED | `e685091` | 9 | `pytest 437` · bundle 58,87 kB |
+| T-ILH-11 TradingView derin bağlantısı | VERIFIED | `887f711` | 6 | `pytest 437` · tsc temiz |
+| ~~T-ILH-09 prosedürel ses~~ | **İPTAL** | — | — | kullanıcı kararı |
+
+**Uygulama sırasında alınan kararlar (belgeden sapmalar):**
+
+1. **T-ILH-03:** "çelişki" vetosu yerine ölçülebilir üç veto uygulandı — spoofing
+   (defter ↔ CVD zıt), makas > %0,08, aşırı bölgede kovalama (LONG'da RSI ≥ 80 /
+   SHORT'ta RSI ≤ 20). Gerekçe: genel "çelişki" kuralı bu bileşenlerle gerçekten
+   tetiklenmiyordu; tetiklenmeyen kural test edilemez. Puan + veto **danışman**
+   (girişi kesmiyor) — onaylı muhafazakâr mod.
+2. **T-ILH-01:** `traders` tablosuna kolon eklenmedi. Not `/api/credit` ucundan ve
+   olay payload'larından okunuyor; şema değişikliği T-ILH-06 migration'ında da
+   yapılmadı çünkü **kolon gerekmedi** (tek migration prensibi korundu).
+3. **T-ILH-02:** kalıcılık yeni tablo yerine `events.payload` (jsonb) `RISK_MEMORY`
+   anlık görüntüsüyle sağlandı; açılışta `_restore_risk_memory()` geri yüklüyor.
+4. **T-ILH-06:** politikaya yalnız `NEGOTIATE_LOAN` girdi; `LOAN_COUNTER_OFFER` /
+   `LOAN_AGREED` **motorun yazdığı** çıktı olaylarıdır, oyuncuya kapalıdır (A2 kuralı).
+   `test_command_ownership.py` ve `test_a3_fake_commands_removed.py` yeni komutla
+   güncellendi (silinmedi).
+5. **T-ILH-08:** bayat veri kapısı "hiç veri almamış taze süreç"i engellemiyor
+   (`allows_trading()`); çünkü `execute_order` zaten book/depth olmadan emir açamıyor.
+   İlk uygulamada 6 mevcut test bu yüzden kırıldı; kapı zayıflatılmadı, kural
+   "veri aldıktan sonra bayat/kopuk" olarak netleştirildi.
+6. **T-ILH-10:** havuzlar 8 türün tamamını kapsıyor ama her karakter 4-5 havuz
+   taşıyor (karaktere yakışmayan havuz zorlanmadı). Temiz seviyede her havuzda en az
+   2 replik garantisi testlidir.
 
 **İnceleme tarihi:** 2 Aralık 2026
 **Kaynak repo:** `github.com/ahmetbysoy/tefeci` — `main` @ `cb292b2` ("feat: add SicilTab and track trading performance")
