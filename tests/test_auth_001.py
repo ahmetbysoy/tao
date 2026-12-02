@@ -38,6 +38,7 @@ import threading
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright
+from tests.app_shell_source import read_app_shell  # D2.2: state + kabuk modülleri
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -96,7 +97,7 @@ def test_auth001_static_contracts():
     gate_src = _strip_comments((COMPONENTS / "AuthGate.tsx").read_text(encoding="utf-8"))
     strip_src = _strip_comments((COMPONENTS / "HeroAccountStrip.tsx").read_text(encoding="utf-8"))
     hero_src = _strip_comments((COMPONENTS / "HeroGate.tsx").read_text(encoding="utf-8"))
-    app_src = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app_src = _strip_comments(read_app_shell())
     header_src = _strip_comments((COMPONENTS / "TerminalHeader.tsx").read_text(encoding="utf-8"))
     schema_src = (ROOT / "supabase" / "schema.sql").read_text(encoding="utf-8")
 
@@ -146,7 +147,7 @@ def test_auth001_static_contracts():
     assert "hero-account" not in hero_src  # şerit lazy chunk'ta
     assert 'import("./HeroAccountStrip")' in hero_src
     assert "if (!authIdentity) return" not in hero_src
-    assert "if (!entered)" in app_src  # asıl kapı hâlâ risk onayına bağlı
+    assert "if (!game.entered)" in app_src  # D2.2: kapı GameState üzerinden aynı risk onayına bağlı
 
     # 1.6 Uygulama entegrasyonu
     assert "useAuthSession()" in app_src

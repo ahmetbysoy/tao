@@ -137,6 +137,7 @@ export const FundingOIMatrix = React.lazy(() =>
   }))
 );
 
+export const GameShell = React.lazy(() => import("../components/GameShell"));
 export const RoomPiyasa = React.lazy(() => import("../rooms/RoomPiyasa"));
 export const RoomReplay = React.lazy(() => import("../rooms/RoomReplay"));
 export const RoomBorcDefteri = React.lazy(() => import("../rooms/RoomBorcDefteri"));

@@ -230,7 +230,7 @@ def test_qa_app_lazy_loading_and_canvas_lifecycle_non_regression() -> None:
     }
     missing_lazy = sorted(required_lazy - set(lazy_matches))
     assert missing_lazy == [], f"Required heavy panels regressed to eager imports: {missing_lazy}"
-    assert 'import("./utils/ambientAudio")' in app_src, "ambientAudio must remain dynamically imported"
+    assert 'import("../utils/ambientAudio")' in app_src, "ambientAudio must remain dynamically imported"
     assert 'from "lightweight-charts"' not in app_src, "lightweight-charts must never be eagerly imported in App.tsx"
     assert 'from "canvas-confetti"' not in app_src, "canvas-confetti must never be eagerly imported in App.tsx"
 

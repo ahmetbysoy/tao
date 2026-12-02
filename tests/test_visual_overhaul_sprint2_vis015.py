@@ -28,6 +28,7 @@ import tempfile
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright
+from tests.app_shell_source import read_app_shell  # D2.2: state + kabuk modülleri
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -46,7 +47,7 @@ def test_vis015_structure_foley_deduplication_and_zero_assets():
     amb = _strip_comments(amb_raw)
     sfx_raw = (UTILS / "sfx.ts").read_text(encoding="utf-8")
     sfx = _strip_comments(sfx_raw)
-    app = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app = _strip_comments(read_app_shell())
     fitil = _strip_comments((COMPONENTS / "FitilAvi.tsx").read_text(encoding="utf-8"))
     replay = _strip_comments((COMPONENTS / "CandleReplay.tsx").read_text(encoding="utf-8"))
     studio = _strip_comments((COMPONENTS / "AudioVisualSettingsSheet.tsx").read_text(encoding="utf-8"))
@@ -94,7 +95,7 @@ def test_vis015_structure_foley_deduplication_and_zero_assets():
     assert "document.hidden" in sfx, "sfx.ts should guard/suspend on document.hidden"
 
     # 3. App, FitilAvi, CandleReplay, AudioVisualSettingsSheet wiring
-    assert 'import("./utils/ambientAudio")' in app, "App.tsx must lazy-split ambientAudio out of entry chunk"
+    assert 'import("../utils/ambientAudio")' in app, "App.tsx must lazy-split ambientAudio out of entry chunk"
     assert 'from "./utils/ambientAudio"' not in app, "App.tsx must not statically import ambientAudio eagerly"
     assert "setRoom(" in app
     assert "playRoomTransition(" in app

@@ -8,7 +8,9 @@ Validates:
 5. TODO-018: Full-app visual invariants (zero animate-pulse in components, zero Math.random in frontend, zero hooks after <HeroGate).
 """
 
+import re
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.2: state + kabuk modülleri
 
 REPO = Path(__file__).resolve().parent.parent
 FRONTEND = REPO / "src" / "frontend"
@@ -16,7 +18,7 @@ COMPONENTS = FRONTEND / "components"
 
 
 def test_todo014_keyboard_shortcuts_and_keycap_badges():
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app = read_app_shell()
     hero_idx = app.index("<HeroGate")
     hotkey_idx = app.index('key === "1"')
     assert hotkey_idx < hero_idx, "Keyboard shortcut useEffect must stay strictly above <HeroGate!"
@@ -35,8 +37,8 @@ def test_todo015_active_speaker_hud_dossier_jump():
     assert "meta.accentHex" in hud
     assert "Dosya" in hud
 
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
-    assert "<ActiveSpeakerHud\n        onOpenDossier" in app
+    app = read_app_shell()
+    assert re.search(r"<ActiveSpeakerHud\s+onOpenDossier", app)  # D2.2: kabuk modülüne taşındı, girinti değişti
 
 
 def test_todo016_studio_drawer_live_fps_and_shortcuts():

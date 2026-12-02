@@ -1,6 +1,6 @@
 {
-  "url": "http://127.0.0.1:37705/",
-  "generated_at": "2026-12-02T08:38:32Z",
+  "url": "http://127.0.0.1:33759/",
+  "generated_at": "2026-12-02T09:00:40Z",
   "scans": [
     {
       "label": "hero-mobile",
@@ -18,7 +18,7 @@
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
           "standard": "wcag",
-          "nodes": 21,
+          "nodes": 19,
           "targets": [
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(2)",
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(3)",
@@ -88,13 +88,13 @@
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
           "standard": "wcag",
-          "nodes": 10,
+          "nodes": 6,
           "targets": [
-            ".p-2.bg-black\\/60.rounded:nth-child(1) > .text-\\[9px\\].text-zinc-500",
-            ".p-2.bg-black\\/60.rounded:nth-child(2) > .text-\\[9px\\].text-zinc-500",
-            ".p-2.bg-black\\/60.rounded:nth-child(3) > .text-\\[9px\\].text-zinc-500"
+            ".text-zinc-500.text-\\[10px\\]:nth-child(1)",
+            ".disabled\\:opacity-40.text-zinc-500.min-h-\\[30px\\]:nth-child(2)",
+            ".disabled\\:opacity-40.text-zinc-500.min-h-\\[30px\\]:nth-child(4)"
           ],
-          "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.25 (foreground color: #71717b, background color: #030405, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+          "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.1 (foreground color: #71717b, background color: #090a0d, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
         }
       ]
     },
@@ -171,13 +171,13 @@
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
           "standard": "wcag",
-          "nodes": 11,
+          "nodes": 5,
           "targets": [
-            ".p-2.bg-black\\/60.rounded:nth-child(1) > .text-\\[9px\\].text-zinc-500",
-            ".p-2.bg-black\\/60.rounded:nth-child(2) > .text-\\[9px\\].text-zinc-500",
-            ".p-2.bg-black\\/60.rounded:nth-child(3) > .text-\\[9px\\].text-zinc-500"
+            ".text-zinc-500.text-\\[10px\\]:nth-child(1)",
+            ".disabled\\:opacity-40.text-zinc-500.rounded:nth-child(2)",
+            ".disabled\\:opacity-40.text-zinc-500.rounded:nth-child(4)"
           ],
-          "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.25 (foreground color: #71717b, background color: #030405, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
+          "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.1 (foreground color: #71717b, background color: #090a0d, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
         }
       ]
     }
@@ -188,7 +188,7 @@
       "impact": "serious",
       "standard": "wcag",
       "help": "Elements must meet minimum color contrast ratio thresholds",
-      "nodes": 84,
+      "nodes": 72,
       "seen_in": [
         "room-market-mobile",
         "room-traders-mobile",

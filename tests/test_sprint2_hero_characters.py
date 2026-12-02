@@ -8,6 +8,7 @@ Validates:
 """
 
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.2: state + kabuk modülleri
 
 REPO = Path(__file__).resolve().parent.parent
 PUBLIC = REPO / "public"
@@ -80,7 +81,7 @@ def test_todo007_interactive_trader_dossier_sheet_wired():
     assert "onOpenLoanFor" in dossier_tsx
     assert "onCollectFromTrader" in dossier_tsx
 
-    app_tsx = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_tsx = read_app_shell()
     assert "<TraderDossierSheet" in app_tsx
     assert "dossierTraderId" in app_tsx
 

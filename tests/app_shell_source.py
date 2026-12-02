@@ -19,7 +19,7 @@ FRONTEND = Path(__file__).resolve().parents[1] / "src" / "frontend"
 
 
 def read_app_shell() -> str:
-    """App.tsx + lazy panel kayıt defteri + tüm oda modüllerinin birleşimi."""
+    """App.tsx + lazy panel kayıt defteri + oda modülleri + state/kabuk modüllerinin birleşimi."""
     parts: list[str] = []
     app = FRONTEND / "App.tsx"
     parts.append(f"// ==== {app.name} ====\n{app.read_text(encoding='utf-8')}")
@@ -28,4 +28,12 @@ def read_app_shell() -> str:
         parts.append(f"// ==== state/lazyPanels.tsx ====\n{registry.read_text(encoding='utf-8')}")
     for room in sorted((FRONTEND / "rooms").glob("*.tsx")):
         parts.append(f"// ==== rooms/{room.name} ====\n{room.read_text(encoding='utf-8')}")
+    # D2.2: state katmanı ve oyun kabuğu App.tsx'ten çıktı ama "App kabuğu" hâlâ bunlar.
+    for extra in (
+        FRONTEND / "state" / "useGameState.tsx",
+        FRONTEND / "components" / "GameShell.tsx",
+        FRONTEND / "components" / "HeroScreen.tsx",
+    ):
+        if extra.exists():
+            parts.append(f"// ==== {extra.relative_to(FRONTEND).as_posix()} ====\n{extra.read_text(encoding='utf-8')}")
     return "\n".join(parts)

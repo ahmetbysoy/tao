@@ -6,7 +6,8 @@ bloğunun App.tsx kapsamındaki değişkenlerini tipleriyle listeler, sonra blo�
 oda çağrısını bırakır. Kalan eksik import'lar `tsc` çıktısından otomatik eklenir.
 
 Kullanım:  python scripts/d2_extract_room.py   (build_room(...) çağrılarıyla)
-"""import json, re, subprocess, sys, os
+"""
+import json, re, subprocess, sys, os
 
 APP='src/frontend/App.tsx'
 LAZY='src/frontend/state/lazyPanels.tsx'

@@ -16,6 +16,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.2: state + kabuk modülleri
 
 REPO = Path(__file__).resolve().parents[1]
 FRONTEND = REPO / "src" / "frontend"
@@ -92,7 +93,7 @@ def test_loan_modal_and_dark_pattern_alerts_structure_and_invariants():
     assert "Math.random(" not in alerts_code
     assert "animate-pulse" not in alerts_code
 
-    app_code = _strip_js_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app_code = _strip_js_comments(read_app_shell())
     assert 'const ok = await pushCommand(\n                "ISSUE_DEBT"' in app_code or (
         'await pushCommand(' in app_code and '"ISSUE_DEBT"' in app_code and "return false;" in app_code
     )

@@ -528,3 +528,32 @@ KALAN D2 İŞİ (kabul: App.tsx ≤ 400 satır, boşluk ≥ 8.000 B):
 2. Şerit/overlay JSX'i (`toasts`, `vault`/`settings`/`dossier`/`loan` sheets) ayrı
    modüle al — boşluğu ~8.000 B'ye taşır.
 3. `activeSymbol`/`activeTab` gibi odalara özgü state'i odalara indir.
+
+### D2.2 — STATE + KABUK AYRIMI (2 Aralık 2026)
+
+D2.1'in devamı: App.tsx artık yalnızca "hangi ekran" sorusunu yanıtlıyor.
+
+| Dosya | Satır | Ne |
+|---|---|---|
+| `src/frontend/App.tsx` | **27** | `useGameState()` + `<HeroScreen>` / `<GameShell>` seçimi |
+| `src/frontend/state/useGameState.tsx` | 1.852 | tüm state/effect/handler + türetilmiş JSX + `GameState` tipi (132 alan) |
+| `src/frontend/components/GameShell.tsx` | 640 | oyun içi kabuk — `React.lazy` → ayrı chunk (giriş yükünü şişirmez) |
+| `src/frontend/components/HeroScreen.tsx` | 102 | `!entered` giriş ekranı (index chunk, ilk boyama) |
+
+**Kabul kriterleri (D2):**
+
+| Kriter | Hedef | Sonuç |
+|---|---|---|
+| `App.tsx` satır | ≤ 400 | ✅ **27** |
+| Bütçe boşluğu | ≥ 8.000 B | ✅ **14.206 B** (65.411 → **57.794 B** gzip) |
+| Ağır bileşenler lazy | evet | ✅ 35 panel + 5 oda + `GameShell` ayrı chunk |
+| `npm run build` + bütçe | PASS | ✅ |
+| Visual QA / a11y kapısı | PASS | ✅ 14 taramada yalnız `color-contrast` (onay bekliyor) |
+| pytest | yeşil | ✅ 227 passed, 2 skipped |
+
+Testler silinmedi: D2.1'de eklenen `tests/app_shell_source.py` bu turda
+`state/useGameState.tsx` + `components/GameShell.tsx` + `components/HeroScreen.tsx`
+ile genişletildi; 6 dosyada okuma `read_app_shell()`'e çevrildi, 3 iddia taşınan
+yola/girintiye göre güncellendi (hepsi yorumla işaretli).
+
+**B6 ve C1-C2 artık bütçe engeli olmadan başlayabilir.**

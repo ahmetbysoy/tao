@@ -106,7 +106,7 @@ bir "temizlik" değil, o panellerin **engelleyicisi**.
 | # | İş | Engel | Durum |
 |---|---|---|---|
 | 1 | **D1 cutover** (GitHub Actions motoru + kilit) | — | ✅ **bitti** |
-| 2 | **D2** — App.tsx → odalar + lazy, bütçe boşluğu ≥ 8.000 B | yok (paralel yapılabilir) | 🟡 **D2.1 oda bölmesi bitti** (App 3.053 → 2.210 satır, boşluk 971 → **6.589 B**); kalan: state hook + şerit çıkarma |
+| 2 | **D2** — App.tsx → odalar + lazy, bütçe boşluğu ≥ 8.000 B | — | ✅ **bitti** (App 3.053 → **27 satır**, boşluk **14.206 B**; D2.1 odalar + D2.2 state/kabuk) |
 | 3 | **A4.1** — `pg_net` anlık komut tetiği (komut 10 sn beklemek yerine anında) | — (D1 bitti) | ⏳ |
 | 4 | **C1-C2** — tefeci sermayesi/itibar + maliyetli komutlar | — (D1 bitti) | ⏳ |
 | 5 | **B6** — adaptasyon günlüğü paneli | D2 | ⏸ |
