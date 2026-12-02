@@ -136,8 +136,10 @@ export default function GameShell({ game }: { game: GameState }) {
     closeTefeciMasasi,
     handleTefeciCommand,
     openTefeciMasasi,
+    tefeciCapital,
     tefeciLedger,
     tefeciMasasiOpen,
+    tefeciRoe,
     setAdaptationFocusTraderId,
     setAdaptationLogOpen,
     setLoanModalOpen,
@@ -480,7 +482,9 @@ return (
             playerSeatTotals={playerSeatTotals}
             setVaultDrawer={setVaultDrawer}
             snapshots={snapshots}
+            tefeciCapital={tefeciCapital}
             tefeciProfit={tefeciProfit}
+            tefeciRoe={tefeciRoe}
             totalCollected={totalCollected}
             totalOwed={totalOwed}
             traders={traders}
@@ -618,6 +622,7 @@ return (
           debts={debtRows}
           traders={traders}
           ledger={tefeciLedger}
+          myUserId={authSession?.identity?.id ?? null}
           onClose={closeTefeciMasasi}
           onCommand={handleTefeciCommand}
         />

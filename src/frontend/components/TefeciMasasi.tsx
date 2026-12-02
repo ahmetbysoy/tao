@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   BadgeDollarSign,
   Coins,
@@ -12,6 +12,8 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { CommandType, DebtRow, TraderRow } from "../utils/supabase";
 import { TefeciLedgerRow, computeRoe } from "../utils/tefeciLedger";
+import { TefeciLeagueRow, fetchTefeciLeague } from "../utils/tefeciLeague";
+import { resolveTefeciStage } from "../utils/patronCareer";
 
 /**
  * FAZ C2.1 — Tefeci Masası.
@@ -29,6 +31,8 @@ interface TefeciMasasiProps {
   debts: DebtRow[];
   traders: TraderRow[];
   ledger: TefeciLedgerRow | null;
+  /** C3.1 — kendi satırını sıralamada işaretlemek için oturum sahibinin uid'i. */
+  myUserId?: string | null;
   onClose: () => void;
   onCommand: (
     type: CommandType,
@@ -128,6 +132,7 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
   debts,
   traders,
   ledger,
+  myUserId = null,
   onClose,
   onCommand,
 }) => {
@@ -137,6 +142,26 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
   );
   const [selectedId, setSelectedId] = useState<string>("");
   const [busy, setBusy] = useState<string>("");
+  // C3.1: mahalle sıralaması (ROE) — panel açılınca bir kez okunur.
+  const [league, setLeague] = useState<TefeciLeagueRow[]>([]);
+  const [leagueError, setLeagueError] = useState<string>("");
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void fetchTefeciLeague(8)
+      .then((rows) => {
+        if (!alive) return;
+        setLeague(rows);
+        setLeagueError(rows.length === 0 ? "Sıralama henüz boş — ilk hafta verisi bekleniyor." : "");
+      })
+      .catch(() => {
+        if (alive) setLeagueError("Sıralama okunamadı.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   // Seçim borç üzerinden yapılır ama koçluk/denetim borçsuz da çalışır.
   const selectedDebt = active.find((d) => d.id === selectedId) ?? active[0] ?? null;
@@ -145,6 +170,14 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
     traders.find((t) => t.id === selectedTraderId)?.nickname ?? selectedTraderId;
 
   const roe = useMemo(() => computeRoe(ledger), [ledger]);
+  const stage = useMemo(
+    () =>
+      resolveTefeciStage({
+        capital: ledger?.capital ?? 0,
+        reputation: ledger?.reputation ?? 0,
+      }),
+    [ledger]
+  );
 
   const run = async (spec: CommandSpec) => {
     if (!selectedTraderId || busy) return;
@@ -169,9 +202,9 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
     <BottomSheet
       open={open}
       title="Tefeci Masası"
-      subtitle={`${nickname} · sermaye ${ledger ? money(ledger.capital) : "—"} · itibar ${
-        ledger ? Math.round(ledger.reputation) : "—"
-      }/100`}
+      subtitle={`${nickname} · ${stage.current.title} · sermaye ${
+        ledger ? money(ledger.capital) : "—"
+      } · itibar ${ledger ? Math.round(ledger.reputation) : "—"}/100`}
       icon={<BadgeDollarSign className="h-5 w-5 text-amber-400" />}
       accentClass="border-amber-500/40"
       onClose={onClose}
@@ -201,6 +234,76 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
               {ledger ? `${roe >= 0 ? "+" : ""}${roe.toFixed(1)}%` : "—"}
             </p>
           </div>
+        </div>
+
+        {/* C3.1/C3.2: MAHALLE SIRALAMASI — sermaye getirisi (ROE) bazlı lig. */}
+        <div className="rounded-xl border border-zinc-800 bg-black/40 p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-[10px] font-black tracking-wider text-zinc-400 uppercase">
+              Mahalle Sıralaması
+            </p>
+            <span
+              className={`rounded border px-1.5 py-0.5 text-[9px] font-black tracking-wide uppercase ${stage.current.badgeCls}`}
+            >
+              {stage.current.title}
+            </span>
+          </div>
+
+          {leagueError ? (
+            <p className="text-[11px] text-zinc-500">{leagueError}</p>
+          ) : (
+            <ol className="space-y-1">
+              {league.map((row, index) => {
+                const isMe = Boolean(myUserId && row.user_id === myUserId);
+                return (
+                  <li
+                    key={`${row.user_id ?? row.nickname}-${index}`}
+                    className={`flex items-center gap-2 rounded px-1.5 py-1 text-[11px] ${
+                      isMe ? "bg-amber-500/10 text-amber-200" : "text-zinc-300"
+                    }`}
+                  >
+                    <span className="w-4 shrink-0 font-mono text-[10px] font-black tabular-nums text-zinc-500">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-bold">
+                      {row.nickname}
+                      {isMe ? " (sen)" : ""}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+                      {money(row.capital)}
+                    </span>
+                    <span
+                      className={`w-12 shrink-0 text-right font-mono text-[10px] font-black tabular-nums ${
+                        row.roe >= 0 ? "text-emerald-300" : "text-rose-300"
+                      }`}
+                    >
+                      {row.roe >= 0 ? "+" : ""}
+                      {row.roe.toFixed(1)}%
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          {stage.next ? (
+            <div className="mt-2">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-amber-500"
+                  style={{ width: `${stage.progressPct}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[10px] text-zinc-500">
+                Sıradaki basamak: {stage.next.title} · {money(stage.next.minCapital)} sermaye +{" "}
+                {stage.next.minReputation} itibar ({stage.progressPct}%)
+              </p>
+            </div>
+          ) : (
+            <p className="mt-2 text-[10px] text-amber-300">
+              En üst basamak: {stage.current.title}. Artık efsanesin.
+            </p>
+          )}
         </div>
 
         {active.length === 0 ? (

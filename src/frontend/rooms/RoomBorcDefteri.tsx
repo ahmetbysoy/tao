@@ -39,6 +39,9 @@ export interface RoomBorcDefteriProps {
   debtRows: DebtRow[];
   events: EventRow[];
   fitilStats: FitilStats;
+  /** C3.2 — tefeci sermaye getirisi (yüzde) ve sermaye; lig skoruna girer. */
+  tefeciRoe: number;
+  tefeciCapital: number;
   handleExportLedgerJson: (rows: LedgerEntry[]) => void;
   handleExportLedgerMd: (rows: LedgerEntry[]) => void;
   handleFocusChartTimestamp: (timeSec: number, targetSymbol?: ReplaySymbol) => void;
@@ -70,6 +73,8 @@ export default function RoomBorcDefteri(props: RoomBorcDefteriProps) {
   debtRows,
   events,
   fitilStats,
+  tefeciRoe,
+  tefeciCapital,
   handleExportLedgerJson,
   handleExportLedgerMd,
   handleFocusChartTimestamp,
@@ -236,6 +241,8 @@ export default function RoomBorcDefteri(props: RoomBorcDefteriProps) {
               seatRealizedPnl={playerSeat.realizedPnl + playerSeatTotals.openPnl}
               fitilPoints={fitilStats.points}
               fitilBestStreak={fitilStats.bestStreak}
+              tefeciRoe={tefeciRoe}
+              tefeciCapital={tefeciCapital}
               onNotify={(title, msg, tone) => addToast(title, msg, tone ?? "gold")}
             />
 

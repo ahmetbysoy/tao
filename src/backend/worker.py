@@ -143,8 +143,11 @@ class TefeciWorker:
         self.feed = BinanceFuturesFeed(symbols=symbols)
         self.rest = BinanceRestClient()
         self.ledger = DebtLedger()
-        # FAZ C1: tefeci ekonomisi — sermaye/itibar defteri (Supabase'deki ev satırı).
+        # FAZ C1/C3: tefeci ekonomisi — ev defteri + oyuncu bazlı defterler.
+        # `self.tefeci_state` ev defterinin (user_id IS NULL) aynasıdır; kişisel
+        # defterler `self.tefeci_cache` içinde user_id → TefeciState olarak tutulur.
         self.tefeci_state: TefeciState = TefeciState()
+        self.tefeci_cache: Dict[str, TefeciState] = {}
 
         self.traders: List[BaseTrader] = [
             FitilciMehmet(),
@@ -814,16 +817,37 @@ class TefeciWorker:
             self.tefeci_state.default_loss,
         )
 
-    async def _persist_tefeci_state(self) -> None:
+    @staticmethod
+    def _ledger_fields(state: TefeciState) -> Dict[str, float]:
+        return {
+            "capital": round(state.capital, 4),
+            "reputation": round(state.reputation, 4),
+            "total_lent": round(state.total_lent, 4),
+            "total_collected": round(state.total_collected, 4),
+            "default_loss": round(state.default_loss, 4),
+        }
+
+    async def _persist_tefeci_state(self, user_id: str = "") -> None:
+        """C3.1 — komutu atan oyuncunun defterini yazar (yoksa ev defterini)."""
+        key = user_id or ""
+        state = self.tefeci_cache.get(key, self.tefeci_state)
+        if not key:
+            self.tefeci_state = state
         await self.ledger.sync.save_tefeci_ledger(
-            {
-                "capital": round(self.tefeci_state.capital, 4),
-                "reputation": round(self.tefeci_state.reputation, 4),
-                "total_lent": round(self.tefeci_state.total_lent, 4),
-                "total_collected": round(self.tefeci_state.total_collected, 4),
-                "default_loss": round(self.tefeci_state.default_loss, 4),
-            }
+            self._ledger_fields(state), user_id=user_id or None
         )
+
+    async def _state_for(self, user_id: str = "") -> TefeciState:
+        """Oyuncunun defterini (yoksa ev defterini) döndürür; sonucu önbelleğe alır."""
+        key = user_id or ""
+        if key in self.tefeci_cache:
+            return self.tefeci_cache[key]
+        row = await self.ledger.sync.load_tefeci_ledger(user_id or None)
+        state = parse_state(row)
+        self.tefeci_cache[key] = state
+        if not key:
+            self.tefeci_state = state
+        return state
 
     async def _charge(
         self,
@@ -832,9 +856,15 @@ class TefeciWorker:
         amount: float = 0.0,
         overdue: bool = False,
         trader_id: str = "",
+        user_id: str = "",
     ) -> bool:
-        """Komut maliyetini uygular. False → komut REDDEDİLDİ, oyun durumu değişmez."""
-        result = apply_command(self.tefeci_state, command, amount=amount, overdue=overdue)
+        """Komut maliyetini uygular. False → komut REDDEDİLDİ, oyun durumu değişmez.
+
+        C3.1: maliyet komutu ATAN oyuncunun defterine yazılır (`events.user_id`).
+        Misafir/legacy olaylarda (user_id yok) ev defteri kullanılır.
+        """
+        state = await self._state_for(user_id)
+        result = apply_command(state, command, amount=amount, overdue=overdue)
         if not result.ok:
             logger.warning("[ECONOMY] %s reddedildi (%s): %s", command, trader_id, result.error)
             await self.ledger.sync.insert_event(
@@ -844,11 +874,14 @@ class TefeciWorker:
                 payload={"command": command, "reason": result.error},
             )
             return False
-        self.tefeci_state = result.state
-        await self._persist_tefeci_state()
+        self.tefeci_cache[user_id or ""] = result.state
+        if not user_id:
+            self.tefeci_state = result.state
+        await self._persist_tefeci_state(user_id)
         logger.info(
-            "[ECONOMY] %s uygulandı → sermaye $%.2f (%+.2f), itibar %.1f (%+.1f)",
+            "[ECONOMY] %s uygulandı (%s) → sermaye $%.2f (%+.2f), itibar %.1f (%+.1f)",
             command,
+            user_id or "ev",
             result.state.capital,
             result.delta_capital,
             result.state.reputation,
@@ -856,9 +889,11 @@ class TefeciWorker:
         )
         return True
 
-    def _roe(self) -> float:
-        profit = self.tefeci_state.total_collected - self.tefeci_state.default_loss
-        return compute_roe(profit, self.tefeci_state.capital)
+    @staticmethod
+    def _roe(state: TefeciState) -> float:
+        """C1.3 — ROE = kâr / sermaye (kâr = toplam tahsilat − silinen zarar)."""
+        profit = state.total_collected - state.default_loss
+        return compute_roe(profit, state.capital)
 
     async def _find_active_debt(self, debt_id: Optional[str], trader_id: Optional[str]) -> Optional[DebtRecord]:
         if debt_id and debt_id in self.ledger.debts:
@@ -873,6 +908,8 @@ class TefeciWorker:
         ev_id = cmd["id"]
         ev_type = str(cmd.get("type", ""))
         trader_id = str(cmd.get("trader_id") or "")
+        # C3.1: komutun sahibi (A2 kimliği). Ekonomik maliyet bu deftere yazılır.
+        user_id = str(cmd.get("user_id") or "")
         payload = cmd.get("payload") or {}
         if not isinstance(payload, dict):
             payload = {}
@@ -884,7 +921,10 @@ class TefeciWorker:
                 debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
                 if debt:
                     if not await self._charge(
-                        ev_type, overdue=debt.status == "gecikti", trader_id=debt.trader_id
+                        ev_type,
+                        overdue=debt.status == "gecikti",
+                        trader_id=debt.trader_id,
+                        user_id=user_id,
                     ):
                         return
                     await self.ledger.double_interest(debt.debt_id)
@@ -902,7 +942,7 @@ class TefeciWorker:
 
             elif ev_type == "SEND_ENFORCER":
                 target_id = trader_id or str(payload.get("trader_id") or "")
-                if not await self._charge("SEND_ENFORCER", trader_id=target_id):
+                if not await self._charge("SEND_ENFORCER", trader_id=target_id, user_id=user_id):
                     return
                 trader = self.trader_map.get(target_id)
                 debt = await self._find_active_debt(payload.get("debt_id"), target_id)
@@ -934,7 +974,10 @@ class TefeciWorker:
                     collect_amt = round(min(bal, owed, max(0.0, requested)), 2)
                     if collect_amt > 0:
                         if not await self._charge(
-                            "COLLECT_DEBT", amount=collect_amt, trader_id=debt.trader_id
+                            "COLLECT_DEBT",
+                            amount=collect_amt,
+                            trader_id=debt.trader_id,
+                            user_id=user_id,
                         ):
                             return
                         self.balances[debt.trader_id] = round(bal - collect_amt, 4)
@@ -955,7 +998,7 @@ class TefeciWorker:
                     principal = max(100.0, min(25_000.0, float(payload.get("principal") or 1000.0)))
                     rate = max(0.02, min(0.50, float(payload.get("interest_rate") or 0.10)))
                     duration_s = max(60, min(7200, int(payload.get("duration_s") or 600)))
-                    if not await self._charge("ISSUE_DEBT", amount=principal, trader_id=target_id):
+                    if not await self._charge("ISSUE_DEBT", amount=principal, trader_id=target_id, user_id=user_id):
                         return
                     debt = await self.ledger.issue_debt(
                         trader_id=target_id,
@@ -983,7 +1026,7 @@ class TefeciWorker:
                 if pos is None and trader_id:
                     pos = next((p for p in self.positions.values() if p.trader_id == trader_id), None)
                 if pos is not None:
-                    if not await self._charge("FORCE_CLOSE", trader_id=pos.trader_id):
+                    if not await self._charge("FORCE_CLOSE", trader_id=pos.trader_id, user_id=user_id):
                         return
                     book = self.feed.latest_book.get(pos.symbol)
                     exit_px = ((book.bid_price + book.ask_price) / 2.0) if book else pos.entry_price
@@ -1002,7 +1045,10 @@ class TefeciWorker:
                         trader_balance=self.balances.get(debt.trader_id, 0.0),
                     )
                     if not await self._charge(
-                        "RESTRUCTURE", amount=terms.collateral, trader_id=debt.trader_id
+                        "RESTRUCTURE",
+                        amount=terms.collateral,
+                        trader_id=debt.trader_id,
+                        user_id=user_id,
                     ):
                         return
                     if terms.collateral > 0:
@@ -1044,7 +1090,7 @@ class TefeciWorker:
                 requested = float(payload.get("amount") or 0.0)
                 amount = round(max(0.0, min(bal, requested or max(0.0, owed - 1.0))), 2)
                 if target_id in self.balances and amount > 0:
-                    if not await self._charge("SEIZE_COLLATERAL", amount=amount, trader_id=target_id):
+                    if not await self._charge("SEIZE_COLLATERAL", amount=amount, trader_id=target_id, user_id=user_id):
                         return
                     if debt:
                         await self.ledger.repay(debt.debt_id, amount)
@@ -1068,7 +1114,7 @@ class TefeciWorker:
                 if debt:
                     owed = round(debt.current_owed(), 2)
                     proceeds = round(owed * RESELL_DISCOUNT, 2)
-                    if not await self._charge("RESELL_DEBT", amount=proceeds, trader_id=debt.trader_id):
+                    if not await self._charge("RESELL_DEBT", amount=proceeds, trader_id=debt.trader_id, user_id=user_id):
                         return
                     await self.ledger.resell(debt.debt_id)
                     await self.ledger.sync.insert_event(
@@ -1089,7 +1135,7 @@ class TefeciWorker:
                 debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
                 if debt:
                     amount = round(debt.current_owed(), 2)
-                    if not await self._charge("FORGIVE", amount=amount, trader_id=debt.trader_id):
+                    if not await self._charge("FORGIVE", amount=amount, trader_id=debt.trader_id, user_id=user_id):
                         return
                     await self.ledger.forgive(debt.debt_id)
                     trader = self.trader_map.get(debt.trader_id)
@@ -1109,7 +1155,7 @@ class TefeciWorker:
                 target_id = trader_id or str(payload.get("trader_id") or "")
                 trader = self.trader_map.get(target_id)
                 if trader:
-                    if not await self._charge("COACH_LIMIT", trader_id=target_id):
+                    if not await self._charge("COACH_LIMIT", trader_id=target_id, user_id=user_id):
                         return
                     ceiling = trader.apply_lev_ceiling(pct_of_max=COACH_CEILING_PCT, trades=3)
                     self.last_signals[target_id] = (
@@ -1131,7 +1177,8 @@ class TefeciWorker:
                 # C2.1/C1.3: strateji denetimi — ücretsiz, ROE raporu üretir.
                 target_id = trader_id or str(payload.get("trader_id") or "")
                 trader = self.trader_map.get(target_id)
-                roe_pct = round(self._roe() * 100, 2)
+                audit_state = await self._state_for(user_id)
+                roe_pct = round(self._roe(audit_state) * 100, 2)
                 hint = command_cost_hint("AUDIT_STRATEGY")
                 if trader:
                     self.last_signals[target_id] = (
@@ -1142,7 +1189,7 @@ class TefeciWorker:
                     "SYSTEM",
                     target_id,
                     f"Strateji denetimi — ROE %{roe_pct:.2f} | sermaye "
-                    f"${self.tefeci_state.capital:,.2f} | itibar {self.tefeci_state.reputation:.0f}/100 "
+                    f"${audit_state.capital:,.2f} | itibar {audit_state.reputation:.0f}/100 "
                     f"({hint})",
                     payload={
                         "roe": roe_pct,

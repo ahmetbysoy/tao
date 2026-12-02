@@ -249,45 +249,54 @@ class SupabaseSync:
 
     # --- FAZ C1.1: tefeci sermaye/itibar defteri -----------------------------
 
-    async def load_tefeci_ledger(self) -> Optional[Dict[str, Any]]:
-        """Ev defterini (user_id IS NULL) döndürür; yoksa None."""
+    async def load_tefeci_ledger(self, user_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """C1.1/C3.1 — defter satırı: `user_id` verilirse o oyuncunun, yoksa ev defteri."""
         if self._client is None:
             return None
         try:
-            res = await asyncio.to_thread(
-                lambda: self._client.table("tefeci_ledger")
-                .select("*")
-                .is_("user_id", "null")
-                .limit(1)
-                .execute()
-            )
+            if user_id:
+                query = self._client.table("tefeci_ledger").select("*").eq("user_id", user_id)
+            else:
+                query = self._client.table("tefeci_ledger").select("*").is_("user_id", "null")
+            res = await asyncio.to_thread(lambda: query.limit(1).execute())
             rows = list(res.data or [])
             return rows[0] if rows else None
         except Exception:
             logger.exception("Failed loading tefeci_ledger")
             return None
 
-    async def save_tefeci_ledger(self, fields: Dict[str, Any]) -> None:
-        """Ev defterini upsert eder (tek satır: user_id NULL)."""
+    async def save_tefeci_ledger(
+        self, fields: Dict[str, Any], user_id: Optional[str] = None
+    ) -> None:
+        """Defteri upsert eder.
+
+        * `user_id` yok → ev defteri (sabit kimlik, tek satır).
+        * `user_id` var → oyuncunun kişisel defteri (unique index: tefeci_ledger_user_uidx).
+          Kişisel satır lig sıralamasına (tefeci_league) girdi olur.
+        """
+        updated_at = datetime.now(timezone.utc).isoformat()
+        if user_id:
+            payload: Dict[str, Any] = {"user_id": user_id, **fields, "updated_at": updated_at}
+            on_conflict = "user_id"
+        else:
+            payload = {
+                "id": HOUSE_LEDGER_ID,
+                "user_id": None,
+                **fields,
+                "updated_at": updated_at,
+            }
+            on_conflict = "id"
         if self._client is None:
-            logger.debug("Supabase tefeci_ledger save: %s", fields)
+            logger.debug("Supabase tefeci_ledger save (%s): %s", user_id or "ev", payload)
             return
         try:
             await asyncio.to_thread(
                 lambda: self._client.table("tefeci_ledger")
-                .upsert(
-                    {
-                        "id": HOUSE_LEDGER_ID,
-                        "user_id": None,
-                        **fields,
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                    on_conflict="id",
-                )
+                .upsert(payload, on_conflict=on_conflict)
                 .execute()
             )
         except Exception:
-            logger.exception("Supabase tefeci_ledger save failed")
+            logger.exception("Supabase tefeci_ledger save failed (%s)", user_id or "ev")
             return
 
     async def fetch_all(self, table: str, limit: int = 200) -> List[Dict[str, Any]]:

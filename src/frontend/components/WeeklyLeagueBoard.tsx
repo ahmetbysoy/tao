@@ -42,6 +42,9 @@ interface WeeklyLeagueBoardProps {
   seatRealizedPnl: number;
   fitilPoints: number;
   fitilBestStreak: number;
+  /** C3.2 — tefeci sermaye getirisi (yüzde) ve sermaye; lig skoruna girer. */
+  tefeciRoe?: number;
+  tefeciCapital?: number;
   onNotify?: (
     title: string,
     message: string,
@@ -61,6 +64,8 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
   seatRealizedPnl,
   fitilPoints,
   fitilBestStreak,
+  tefeciRoe = 0,
+  tefeciCapital = 0,
   onNotify,
 }) => {
   const weekKey = useMemo(() => getIsoWeekKey(), []);
@@ -81,8 +86,16 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
         seatEquity,
         fitilPoints,
         contractsCompleted: Math.max(completedCount, career.totalMissionsCompleted),
+        tefeciRoe,
       }),
-    [career.xp, career.totalMissionsCompleted, completedCount, seatEquity, fitilPoints]
+    [
+      career.xp,
+      career.totalMissionsCompleted,
+      completedCount,
+      seatEquity,
+      fitilPoints,
+      tefeciRoe,
+    ]
   );
 
   useEffect(() => {
@@ -104,6 +117,8 @@ export const WeeklyLeagueBoard: React.FC<WeeklyLeagueBoardProps> = ({
       seatRealizedPnl,
       fitilPoints,
       fitilBestStreak,
+      tefeciRoe,
+      tefeciCapital,
     });
     setSyncing(false);
 

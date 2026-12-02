@@ -21,23 +21,48 @@ const num = (value: unknown): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const toRow = (row: Record<string, unknown>): TefeciLedgerRow => ({
+  capital: num(row.capital),
+  reputation: num(row.reputation),
+  total_lent: num(row.total_lent),
+  total_collected: num(row.total_collected),
+  default_loss: num(row.default_loss),
+});
+
+const COLUMNS = "capital,reputation,total_lent,total_collected,default_loss";
+
+/**
+ * C3.1 — oyuncunun KENDİ defteri varsa onu, yoksa ev defterini döndürür.
+ *
+ * Öncelik sırası:
+ *   1. oturum sahibinin satırı (RLS: `auth.uid() = user_id`), motor komutları
+ *      `events.user_id` ile bu satıra yazar,
+ *   2. misafir/anon oyuncu için ev defteri (salt okunur, `user_id IS NULL`).
+ */
 export async function fetchTefeciLedger(): Promise<TefeciLedgerRow | null> {
   const sb = getSupabase();
   if (!sb) return null;
-  const { data, error } = await sb
-    .from("tefeci_ledger")
-    .select("capital,reputation,total_lent,total_collected,default_loss")
-    .is("user_id", null)
-    .limit(1);
+
+  try {
+    const { data: session } = await sb.auth.getSession();
+    const uid = session?.session?.user?.id ?? null;
+    if (uid) {
+      const { data } = await sb
+        .from("tefeci_ledger")
+        .select(COLUMNS)
+        .eq("user_id", uid)
+        .limit(1);
+      if (data && data.length > 0) {
+        return toRow(data[0] as Record<string, unknown>);
+      }
+    }
+  } catch {
+    // Oturum okunamazsa ev defterine düşeriz; oyun kilitlenmez.
+  }
+
+  const { data, error } = await sb.from("tefeci_ledger").select(COLUMNS).is("user_id", null).limit(1);
   if (error || !data || data.length === 0) return null;
-  const row = data[0] as Record<string, unknown>;
-  return {
-    capital: num(row.capital),
-    reputation: num(row.reputation),
-    total_lent: num(row.total_lent),
-    total_collected: num(row.total_collected),
-    default_loss: num(row.default_loss),
-  };
+  return toRow(data[0] as Record<string, unknown>);
 }
 
 /** C1.3 — ROE = (tahsilat − silinen zarar) / sermaye. */

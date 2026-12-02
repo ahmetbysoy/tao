@@ -22,6 +22,10 @@ export interface WeeklyLeagueRow {
   fitil_best_streak: number;
   contracts_completed: number;
   league_score: number;
+  /** C3.2 — tefeci sermaye getirisi (yüzde). Eski satırlarda 0. */
+  tefeci_roe?: number;
+  /** C3.2 — puanlamanın dayandığı sermaye (0 ise ROE 0 sayılır). */
+  tefeci_capital?: number;
   updated_at?: string;
 }
 
@@ -136,18 +140,45 @@ export function evaluateDailyContracts(career: PatronCareerState): {
   };
 }
 
-/** Deterministic weekly league score combining Patron XP, 6th Seat gains, Fitil points & contracts. */
+/**
+ * C3.2 — tefeci sermaye getirisinin (ROE, yüzde) haftalık skordaki ağırlığı.
+ *
+ * Neden ROE? Sermaye mutlak büyüklüğü oyunun geç aşamasını kayırır; oyuncunun
+ * KENDİ parasını ne kadar verimli çevirdiği ise ligde adil tek ölçü.
+ * Örn. ROE %25 → 25 × 40 = 1.000 puan.
+ */
+export const TEFECI_ROE_WEIGHT = 40;
+/** ROE üstten kırpılır: tek haftalık şanslı seri sıralamayı kilitlemesin. */
+export const TEFECI_ROE_CAP = 200;
+/** ROE alttan kırpılır: batık oyuncu ligden kopmasın, ama ceza da sürsün. */
+export const TEFECI_ROE_FLOOR = -50;
+
+export function clampTefeciRoe(roe: number): number {
+  if (!Number.isFinite(roe)) return 0;
+  return Math.max(TEFECI_ROE_FLOOR, Math.min(TEFECI_ROE_CAP, roe));
+}
+
+/**
+ * Deterministic weekly league score: Patron XP, 6th Seat gains, Fitil points,
+ * contracts and (C3.2) the tefeci capital return (ROE).
+ */
 export function computeWeeklyLeagueScore(params: {
   patronXp: number;
   seatEquity: number;
   fitilPoints: number;
   contractsCompleted: number;
+  tefeciRoe?: number;
 }): number {
   const xpPart = Math.max(0, Math.round(params.patronXp));
   const seatBonus = Math.max(0, Math.round((params.seatEquity - 1000) * 0.6));
   const fitilBonus = Math.max(0, Math.round((params.fitilPoints - 1000) * 0.25));
   const contractBonus = Math.max(0, Math.round(params.contractsCompleted)) * 75;
-  return Math.min(1_000_000, xpPart + seatBonus + fitilBonus + contractBonus);
+  // Negatif ROE bonus üretmez; ceza XP'de değil, kazanılmayan puanda yaşar.
+  const roePart = Math.max(
+    0,
+    Math.round(clampTefeciRoe(params.tefeciRoe ?? 0) * TEFECI_ROE_WEIGHT)
+  );
+  return Math.min(1_000_000, xpPart + seatBonus + fitilBonus + contractBonus + roePart);
 }
 
 export async function syncMyWeeklyLeagueEntry(params: {
@@ -158,6 +189,9 @@ export async function syncMyWeeklyLeagueEntry(params: {
   seatRealizedPnl: number;
   fitilPoints: number;
   fitilBestStreak: number;
+  /** C3.2 — tefeci_ledger'dan gelen sermaye getirisi (yüzde) ve sermaye. */
+  tefeciRoe?: number;
+  tefeciCapital?: number;
 }): Promise<{ ok: boolean; error?: string; row?: WeeklyLeagueRow }> {
   if (!isSupabaseConfigured()) {
     return { ok: false, error: "Supabase yapılandırılmamış." };
@@ -176,11 +210,14 @@ export async function syncMyWeeklyLeagueEntry(params: {
   const clampedXp = Math.max(0, Math.min(500_000, Math.round(params.career.xp)));
   const clampedEquity = Math.max(0, Math.min(1_000_000, Number(params.seatEquity.toFixed(2))));
   const clampedFitil = Math.max(0, Math.min(500_000, Math.round(params.fitilPoints)));
+  const clampedRoe = clampTefeciRoe(Number(params.tefeciRoe ?? 0));
+  const clampedCapital = Math.max(0, Math.min(10_000_000, Number(params.tefeciCapital ?? 0)));
   const leagueScore = computeWeeklyLeagueScore({
     patronXp: clampedXp,
     seatEquity: clampedEquity,
     fitilPoints: clampedFitil,
     contractsCompleted: totalContracts,
+    tefeciRoe: clampedRoe,
   });
 
   const payload: WeeklyLeagueRow = {
@@ -197,6 +234,8 @@ export async function syncMyWeeklyLeagueEntry(params: {
     fitil_best_streak: Math.max(0, Math.round(params.fitilBestStreak)),
     contracts_completed: Math.min(1000, totalContracts),
     league_score: leagueScore,
+    tefeci_roe: Number(clampedRoe.toFixed(2)),
+    tefeci_capital: Number(clampedCapital.toFixed(2)),
     updated_at: new Date().toISOString(),
   };
 

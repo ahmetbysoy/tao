@@ -56,6 +56,7 @@ function loadAmbientAudio(): Promise<AmbientAudioInstance> {
 import { cinematicDirector } from "../utils/cinematicDirector";
 import {
   TefeciLedgerRow,
+  computeRoe,
   fetchTefeciLedger,
 } from "../utils/tefeciLedger";
 import {
@@ -1063,6 +1064,17 @@ export function useGameState() {
     );
   };
 
+  // FAZ C3.2 — lig skoru ve panel için sermaye/itibar başlangıçta bir kez okunur.
+  useEffect(() => {
+    let alive = true;
+    void fetchTefeciLedger().then((row) => {
+      if (alive && row) setTefeciLedger(row);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // FAZ C1-C2 — Tefeci Masası: açılışta ev defterini (sermaye/itibar) oku.
   const openTefeciMasasi = useCallback(() => {
     playClick();
@@ -1107,6 +1119,10 @@ export function useGameState() {
     },
     [traders, addToast]
   );
+
+  /** C3.2 — lig skoruna giren sermaye getirisi (yüzde). */
+  const tefeciRoe = useMemo(() => computeRoe(tefeciLedger), [tefeciLedger]);
+  const tefeciCapital = tefeciLedger?.capital ?? 0;
 
   const handleToggleCrt = () => {
     const next = !crtOn;
@@ -1774,6 +1790,8 @@ export function useGameState() {
     setAdaptationLogOpen,
     tefeciMasasiOpen,
     tefeciLedger,
+    tefeciRoe,
+    tefeciCapital,
     openTefeciMasasi,
     closeTefeciMasasi,
     handleTefeciCommand,

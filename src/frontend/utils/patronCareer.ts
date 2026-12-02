@@ -89,6 +89,105 @@ function getUtcDayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * C3.3 — tefeci kariyer basamakları.
+ *
+ * Patron rütbesi (PATRON_RANKS) XP ile ilerler: "ne kadar oynadın". Tefeci
+ * basamağı ise SERMAYE + İTİBAR ile ilerler: "masada ne kadar ağırlaştın".
+ * İkisi bilinçli olarak ayrı: çok oynayıp sermayeyi eriten oyuncu rütbe atlar
+ * ama basamak atlayamaz.
+ *
+ * `minReputation` kapısı, sermayesi şişmiş ama itibarı dibe vurmuş (herkese
+ * çıkar sağlayan) oyuncunun üst basamağa tırmanmasını engeller.
+ */
+export interface TefeciStage {
+  id: string;
+  title: string;
+  minCapital: number;
+  minReputation: number;
+  accentHex: string;
+  badgeCls: string;
+}
+
+export const TEFECI_STAGES: TefeciStage[] = [
+  {
+    id: "bakkal_ciragi",
+    title: "Bakkal Çırağı",
+    minCapital: 0,
+    minReputation: 0,
+    accentHex: "#a1a1aa",
+    badgeCls: "border-zinc-700 bg-zinc-900 text-zinc-200",
+  },
+  {
+    id: "senet_kesen",
+    title: "Senet Kesen",
+    minCapital: 12_500,
+    minReputation: 35,
+    accentHex: "#34d399",
+    badgeCls: "border-emerald-500/50 bg-emerald-950/50 text-emerald-200",
+  },
+  {
+    id: "mahalle_tefecisi",
+    title: "Mahalle Tefecesi",
+    minCapital: 20_000,
+    minReputation: 55,
+    accentHex: "#38bdf8",
+    badgeCls: "border-sky-500/50 bg-sky-950/50 text-sky-200",
+  },
+  {
+    id: "kasa_agasi",
+    title: "Kasa Ağası",
+    minCapital: 35_000,
+    minReputation: 70,
+    accentHex: "#f59e0b",
+    badgeCls: "border-amber-500/60 bg-amber-950/50 text-amber-200",
+  },
+  {
+    id: "istanbul_tefecisi",
+    title: "İstanbul Tefecesi",
+    minCapital: 60_000,
+    minReputation: 85,
+    accentHex: "#fb7185",
+    badgeCls: "border-rose-500/60 bg-rose-950/50 text-rose-200",
+  },
+];
+
+/**
+ * Saf fonksiyon: her (sermaye, itibar) girdisinde bir basamak döner.
+ * İtibar kapısı tutmayan basamaklar atlanır; en kötü durumda taban basamak
+ * döner, böylece çağıran taraf `undefined` ile uğraşmaz.
+ */
+export function resolveTefeciStage(params: {
+  capital: number;
+  reputation: number;
+}): {
+  current: TefeciStage;
+  next: TefeciStage | null;
+  progressPct: number;
+} {
+  const capital = Number.isFinite(params.capital) ? Math.max(0, params.capital) : 0;
+  const reputation = Number.isFinite(params.reputation) ? params.reputation : 0;
+
+  let current = TEFECI_STAGES[0];
+  let next: TefeciStage | null = TEFECI_STAGES[1] ?? null;
+  for (let i = 0; i < TEFECI_STAGES.length; i += 1) {
+    const stage = TEFECI_STAGES[i];
+    if (capital >= stage.minCapital && reputation >= stage.minReputation) {
+      current = stage;
+      next = TEFECI_STAGES[i + 1] ?? null;
+    }
+  }
+  if (!next) {
+    return { current, next: null, progressPct: 100 };
+  }
+  const span = Math.max(1, next.minCapital - current.minCapital);
+  const pct = Math.max(
+    0,
+    Math.min(100, Math.round(((capital - current.minCapital) / span) * 100))
+  );
+  return { current, next, progressPct: pct };
+}
+
 export function resolvePatronRank(xp: number): {
   current: PatronRank;
   next: PatronRank | null;
