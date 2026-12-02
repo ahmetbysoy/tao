@@ -28,6 +28,8 @@ Değişmezler:
 
 from __future__ import annotations
 
+from src.backend.credit import price_offer
+
 from dataclasses import dataclass, replace
 from typing import Dict, Optional
 
@@ -123,6 +125,15 @@ class RestructureTerms:
     interest_rate: float
     duration_s: int
     collateral: float
+
+
+def quoted_rate(base_rate: float, rating: str) -> float:
+    """T-ILH-01: teklif faizi = kredi notuna göre fiyatlanmış taban faiz.
+
+    İyi not indirim alır (AAA 0,70x), kötü not ceza öder (D 2,00x). Tablo
+    `src/backend/credit.py` içinde tek kaynak; burada yalnız uygulanır.
+    """
+    return price_offer(base_rate, rating)
 
 
 def clamp_reputation(value: float) -> float:

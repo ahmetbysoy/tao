@@ -37,6 +37,7 @@ RESELL_DISCOUNT = 0.80
 COACH_CEILING_PCT = 0.80
 
 from src.backend.tefeci_economy import (
+    quoted_rate,
     TefeciState,
     apply_command,
     command_cost_hint,
@@ -55,6 +56,7 @@ from src.backend.feed import (
     MarketEvent,
 )
 from src.backend.confidence import score_signal
+from src.backend.credit import consecutive_losses, describe_credit, evaluate_credit
 from src.backend.exit_ladder import (
     TIME_STOP_MS,
     atr_from_prices,
@@ -1069,7 +1071,10 @@ class TefeciWorker:
                 target_id = trader_id or str(payload.get("trader_id") or "")
                 if target_id in self.trader_map:
                     principal = max(100.0, min(25_000.0, float(payload.get("principal") or 1000.0)))
-                    rate = max(0.02, min(0.50, float(payload.get("interest_rate") or 0.10)))
+                    requested_rate = max(0.02, min(0.50, float(payload.get("interest_rate") or 0.10)))
+                    # T-ILH-01: faiz, trader'ın kredi notuna göre fiyatlanır
+                    credit = self._credit_for(target_id)
+                    rate = quoted_rate(requested_rate, credit.rating)
                     duration_s = max(60, min(7200, int(payload.get("duration_s") or 600)))
                     if not await self._charge("ISSUE_DEBT", amount=principal, trader_id=target_id, user_id=user_id):
                         return
@@ -1090,7 +1095,14 @@ class TefeciWorker:
                         "SYSTEM",
                         target_id,
                         f"{trader.nickname}'e ${principal:,.0f} yeni borç verildi (%{rate*100:.0f} bileşik faiz).",
-                        payload={"debt_id": debt.debt_id, "principal": principal, "rate": rate},
+                        payload={
+                            "debt_id": debt.debt_id,
+                            "principal": principal,
+                            "rate": rate,
+                            "requested_rate": requested_rate,
+                            "credit_rating": credit.rating,
+                            "collection_rate_pct": credit.collection_rate_pct,
+                        },
                     )
 
             elif ev_type == "FORCE_CLOSE":
@@ -1419,6 +1431,37 @@ class TefeciWorker:
             headers={"Access-Control-Allow-Origin": "*"},
         )
 
+    def _credit_for(self, trader_id: str):
+        """T-ILH-01: kapanış verisinden kredi notu (tick başına değil, istem anında)."""
+        trader = self.trader_map.get(trader_id)
+        pnls = [t.pnl for t in (trader.trade_history if trader else [])]
+        streak = consecutive_losses(pnls)
+        return evaluate_credit(
+            win_count=self.win_counts.get(trader_id, 0),
+            loss_count=self.loss_counts.get(trader_id, 0),
+            total_pnl=self.realized_pnl.get(trader_id, 0.0),
+            consecutive_losses=streak,
+        )
+
+    async def _credit_handler(self, _request: web.Request) -> web.Response:
+        rows = []
+        for trader in self.traders:
+            credit = self._credit_for(trader.trader_id)
+            rows.append(
+                {
+                    "trader_id": trader.trader_id,
+                    "nickname": trader.nickname,
+                    "rating": credit.rating,
+                    "collection_rate_pct": credit.collection_rate_pct,
+                    "win_rate_pct": credit.win_rate_pct,
+                    "reason": credit.reason,
+                    "label": describe_credit(credit),
+                }
+            )
+        return web.json_response(
+            {"credit": rows}, headers={"Access-Control-Allow-Origin": "*"}
+        )
+
     async def _state_handler(self, _request: web.Request) -> web.Response:
         return web.json_response(
             {
@@ -1538,6 +1581,7 @@ class TefeciWorker:
         app = web.Application()
         app.router.add_get("/health", self._health_handler)
         app.router.add_get("/api/state", self._state_handler)
+        app.router.add_get("/api/credit", self._credit_handler)
         runner = web.AppRunner(app)
         await runner.setup()
         site = web.TCPSite(runner, "0.0.0.0", self.health_port)
