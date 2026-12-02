@@ -60,6 +60,7 @@ export interface RoomPiyasaProps {
   marketSubTab: "flow" | "positions" | "radar";
   navigateToRoom: (tab: NavTab) => void;
   onlineCount: number;
+  onOpenAdaptationLog: () => void;
   openPositions: OpenPosition[];
   overdueCount: number;
   patronRank: PatronRank;
@@ -114,6 +115,7 @@ export default function RoomPiyasa(props: RoomPiyasaProps) {
   marketSubTab,
   navigateToRoom,
   onlineCount,
+  onOpenAdaptationLog,
   openPositions,
   overdueCount,
   patronRank,
@@ -581,7 +583,7 @@ export default function RoomPiyasa(props: RoomPiyasaProps) {
               </div>
               <div className="min-w-0 lg:col-span-4">
                 <Suspense fallback={<LazyPanelFallback variant="market" label="Olay akışı yükleniyor..." />}>
-                  <NotificationFeed events={events} />
+                  <NotificationFeed events={events} onOpenAdaptationLog={onOpenAdaptationLog} />
                 </Suspense>
               </div>
             </div>

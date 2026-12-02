@@ -109,7 +109,7 @@ bir "temizlik" değil, o panellerin **engelleyicisi**.
 | 2 | **D2** — App.tsx → odalar + lazy, bütçe boşluğu ≥ 8.000 B | — | ✅ **bitti** (App 3.053 → **27 satır**, boşluk **14.206 B**; D2.1 odalar + D2.2 state/kabuk) |
 | 3 | **A4.1** — `pg_net` anlık komut tetiği (komut 10 sn beklemek yerine anında) | — (D1 bitti) | ⏳ |
 | 4 | **C1-C2** — tefeci sermayesi/itibar + maliyetli komutlar | — (D1 bitti) | ⏳ |
-| 5 | **B6** — adaptasyon günlüğü paneli | D2 | ⏸ |
+| 5 | **B6** — adaptasyon günlüğü paneli | — | ✅ **bitti** (20 gerçek `STRATEGY_ADAPTATION` kaydıyla canlıda) |
 | 6 | **D4/D5 + D3** — test oranı, medya sıkıştırma | paralel | ⏳ |
 | 7 | **A2.7** — eski Supabase projesini kapat | eski hesabın paneli | ⛔ sende |
 | 8 | **D5.1/D5.2** — ölü kod + erişilebilirlik ölçümü | — | ✅ **ölçüldü**, düzeltme onayı sende |

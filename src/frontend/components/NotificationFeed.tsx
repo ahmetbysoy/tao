@@ -22,6 +22,8 @@ import { CharacterAvatar } from "./CharacterAvatar";
 
 interface NotificationFeedProps {
   events: EventRow[];
+  /** FAZ B6: ADAPTASYON rozeti → Adaptasyon Günlüğü paneli. */
+  onOpenAdaptationLog?: () => void;
 }
 
 type FeedFilter = "ALL" | "TRADES" | "COLLECTIONS" | "LIQUIDATION";
@@ -102,7 +104,7 @@ function eventStyle(type: string) {
   }
 }
 
-export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) => {
+export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events, onOpenAdaptationLog }) => {
   const [filter, setFilter] = useState<FeedFilter>("ALL");
 
   const filtered = useMemo(() => {
@@ -133,6 +135,16 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
           <Bell className="h-4 w-4 text-amber-400" />
           Canlı Bildirim Merkezi
         </h2>
+        {onOpenAdaptationLog ? (
+          <button
+            type="button"
+            onClick={onOpenAdaptationLog}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border border-violet-500/40 bg-violet-500/10 px-2 py-0.5 text-[10px] font-bold text-violet-200 transition hover:bg-violet-500/20"
+            aria-label="Adaptasyon günlüğünü aç"
+          >
+            <Brain className="h-3 w-3" /> Adaptasyon Günlüğü
+          </button>
+        ) : null}
         <div className="flex flex-wrap gap-1">
           {(
             [
@@ -170,7 +182,12 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events }) =>
         </div>
       </div>
 
-      <div className="max-h-60 flex-1 space-y-2 overflow-y-auto pr-1">
+      <div
+        className="max-h-60 flex-1 space-y-2 overflow-y-auto pr-1"
+        tabIndex={0}
+        role="group"
+        aria-label="Bildirim listesi"
+      >
         {filtered.length === 0 ? (
           <div className="flex items-center gap-2 rounded-lg border border-zinc-900 bg-black/40 p-3 text-xs text-zinc-500">
             <AlertTriangle className="h-4 w-4 text-zinc-600" />

@@ -402,6 +402,9 @@ export function useGameState() {
 
   // Drawers & overlays
   const [loanModalOpen, setLoanModalOpen] = useState(false);
+  // FAZ B6: Adaptasyon Günlüğü paneli (mevcut `events` aboneliğini okur, yeni hat açmaz).
+  const [adaptationLogOpen, setAdaptationLogOpen] = useState(false);
+  const [adaptationFocusTraderId, setAdaptationFocusTraderId] = useState<string | null>(null);
   const [loanModalTrader, setLoanModalTrader] = useState<TraderVoiceId>("selo");
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
@@ -1714,6 +1717,10 @@ export function useGameState() {
 
 
   return {
+    setAdaptationFocusTraderId,
+    setAdaptationLogOpen,
+    adaptationFocusTraderId,
+    adaptationLogOpen,
     activeCandles,
     activeDuelBanner,
     activeInterval,

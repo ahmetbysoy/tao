@@ -9,7 +9,7 @@ import { BottomSheet } from "../components/BottomSheet";
 import { DebtLedger } from "../state/lazyPanels";
 import { HeroGate } from "../components/HeroGate";
 import { LazyPanelFallback } from "../state/lazyPanels";
-import { LoanModal } from "../state/lazyPanels";
+import { AdaptationLog, LoanModal } from "../state/lazyPanels";
 import { RoomBorcDefteri } from "../state/lazyPanels";
 import { RoomFitil } from "../state/lazyPanels";
 import { RoomKahvehane } from "../state/lazyPanels";
@@ -131,6 +131,10 @@ export default function GameShell({ game }: { game: GameState }) {
     setEntered,
     setLedgerSheetOpen,
     setLiqPanelTab,
+    adaptationFocusTraderId,
+    adaptationLogOpen,
+    setAdaptationFocusTraderId,
+    setAdaptationLogOpen,
     setLoanModalOpen,
     setLoanModalTrader,
     setMarketSubTab,
@@ -347,6 +351,10 @@ return (
             marketSubTab={marketSubTab}
             navigateToRoom={navigateToRoom}
             onlineCount={onlineCount}
+            onOpenAdaptationLog={() => {
+              setAdaptationFocusTraderId(null);
+              setAdaptationLogOpen(true);
+            }}
             openPositions={openPositions}
             overdueCount={overdueCount}
             patronRank={patronRank}
@@ -586,6 +594,27 @@ return (
           }}
           onCollectFromTrader={handleCollectFromTrader}
           onInspectTrade={(sym, sec) => handleFocusChartTimestamp(sec, sym)}
+          adaptationEvents={events}
+          onOpenAdaptationLog={(traderId) => {
+            setAdaptationFocusTraderId(traderId);
+            setAdaptationLogOpen(true);
+          }}
+        />
+      </Suspense>
+    )}
+
+    {/* FAZ B6: Adaptasyon Günlüğü (Lazy-loaded on open) */}
+    {adaptationLogOpen && (
+      <Suspense fallback={null}>
+        <AdaptationLog
+          open={adaptationLogOpen}
+          events={events}
+          traders={traders}
+          filterTraderId={adaptationFocusTraderId}
+          onClose={() => {
+            setAdaptationLogOpen(false);
+            setAdaptationFocusTraderId(null);
+          }}
         />
       </Suspense>
     )}

@@ -557,3 +557,28 @@ ile genişletildi; 6 dosyada okuma `read_app_shell()`'e çevrildi, 3 iddia taş�
 yola/girintiye göre güncellendi (hepsi yorumla işaretli).
 
 **B6 ve C1-C2 artık bütçe engeli olmadan başlayabilir.**
+
+### B6 — ADAPTASYON GÜNLÜĞÜ (2 Aralık 2026 · BİTTİ)
+
+| Parça | Dosya | Ne |
+|---|---|---|
+| B6.1 panel | `src/frontend/components/AdaptationLog.tsx` | `React.lazy` chunk; rejim filtresi (TÜMÜ/YATAY/FIRTINA…), en yeni önce, saat tr-TR, params çipleri, baskı/win-rate/max-DD/beklenti |
+| B6.2 dossier | `components/TraderDossierSheet.tsx` | "Adaptasyon Geçmişi" bölümü — o trader'ın son 3 kalibrasyonu + "Tüm günlük" köprüsü |
+| B6.3 rozet | `components/NotificationFeed.tsx` | ADAPTASYON rozeti + başlıkta "Adaptasyon Günlüğü" butonu → panel |
+| B6.4 veri | `state/useGameState.tsx` | mevcut `events` aboneliği; **yeni WS/REST yok**, `adaptationLogOpen` + `adaptationFocusTraderId` |
+
+Doğrulama (gerçek veri, canlı DB `vetyuatoejllvzycaqfj`):
+```
+select type, count(*) from events where type='STRATEGY_ADAPTATION'  -> 20 satır (son: 09:18 UTC)
+örnek payload: regime=RANGE, pressure_pct=85, reason="kötü performans (n=54, beklenti=-0.91) …",
+               params={max_lev, margin_scale, sl_tightness}, trades=54, win_rate=0, max_drawdown_pct=4.9
+```
+Panelde görünen: `REJİM: YATAY`, `Borç baskısı: 85/100 (agresif mod)`, `max_lev 74.9871 → 75`, params çipleri.
+
+Kabul: **DB'de kalibrasyon var → panelde görünüyor ✅**, rejim filtresi ✅, bütçe ✅
+(gzip **57.876 B**, boşluk 14.124 B; `AdaptationLog` ayrı chunk), pytest **234 passed / 2 skipped**.
+
+a11y: tarama 14 → **16** (panel mobil + masaüstü). Yeni tarama iki bulgu çıkardı:
+  * `scrollable-region-focusable` (4) — panel + bildirim listesi: **düzeltildi** (tabIndex + grup etiketi).
+  * `label-content-name-mismatch` (16-17) — **LivePnL "ZORLA KAPAT" kill-switch** butonu;
+    önceden beri vardı, yalnız o alt sekme taranmadığı için görünmüyordu. **Karar bekliyor.**

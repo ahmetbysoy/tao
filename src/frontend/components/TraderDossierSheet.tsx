@@ -3,6 +3,7 @@ import { AnimatePresence, m } from "framer-motion";
 import {
   Activity,
   BadgePlus,
+  Brain,
   Banknote,
   Crosshair,
   FileText,
@@ -22,7 +23,8 @@ import { BottomSheet } from "./BottomSheet";
 import { CharacterAvatar } from "./CharacterAvatar";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { GameTooltipInfo } from "./GameTooltip";
-import { DebtRow, PositionRow, TraderRow } from "../utils/supabase";
+import { DebtRow, EventRow, PositionRow, TraderRow } from "../utils/supabase";
+import { AdaptationLogItem, parseAdaptationEvents } from "./AdaptationLog";
 import {
   previewCharacterVoice,
   stopSpeaking,
@@ -63,6 +65,9 @@ interface TraderDossierSheetProps {
   onSendEnforcerTo: (traderId: TraderVoiceId, nickname: string) => void;
   onCollectFromTrader: (trader: TraderRow, debt: DebtRow) => void;
   onInspectTrade?: (symbol: ReplaySymbol, timeSec: number) => void;
+  /** FAZ B6: bu trader'ın STRATEGY_ADAPTATION geçmişi (aynı `events` aboneliği). */
+  adaptationEvents?: EventRow[];
+  onOpenAdaptationLog?: (traderId: string) => void;
 }
 
 const TRADER_DNA: Record<
@@ -129,7 +134,16 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
   onSendEnforcerTo,
   onCollectFromTrader,
   onInspectTrade,
+  adaptationEvents = [],
+  onOpenAdaptationLog,
 }) => {
+  const traderAdaptations = useMemo(
+    () =>
+      trader
+        ? parseAdaptationEvents(adaptationEvents, [trader]).filter((e) => e.traderId === trader.id)
+        : [],
+    [adaptationEvents, trader]
+  );
   const [speakingId, setSpeakingId] = useState<TraderVoiceId | null>(null);
   const [previewExpression, setPreviewExpression] =
     useState<DossierExpressionOption["expression"] | null>(null);
@@ -681,6 +695,41 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
             </div>
           </div>
         )}
+
+        {/* FAZ B6: Adaptasyon Geçmişi — aynı `events` aboneliği, yeni veri hattı yok */}
+        <section aria-label="Adaptasyon geçmişi" className="space-y-2 border-t border-zinc-800 pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-violet-200 uppercase">
+              <Brain className="h-3.5 w-3.5" /> Adaptasyon Geçmişi
+              <span className="ml-1 rounded border border-violet-500/40 bg-violet-500/10 px-1 py-0.5 text-[10px] text-violet-200">
+                {traderAdaptations.length}
+              </span>
+            </h4>
+            {onOpenAdaptationLog && traderAdaptations.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  hapticShort();
+                  onOpenAdaptationLog(trader.id);
+                }}
+                className="cursor-pointer rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10px] font-bold text-zinc-300 transition hover:text-zinc-100"
+              >
+                Tüm günlük
+              </button>
+            ) : null}
+          </div>
+          {traderAdaptations.length === 0 ? (
+            <p className="rounded-lg border border-zinc-900 bg-black/40 p-2.5 text-[11px] text-zinc-400">
+              Bu trader rejim/borç baskısı değişimi görmedi; henüz kalibrasyon kaydı yok.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {traderAdaptations.slice(0, 3).map((entry) => (
+                <AdaptationLogItem key={entry.id} entry={entry} compact />
+              ))}
+            </ul>
+          )}
+        </section>
 
         {/* 1-Click Patron Action Dock */}
         <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-3 sm:grid-cols-4">

@@ -146,6 +146,24 @@ def main() -> int:
                             report["skipped_rooms"] = report.get("skipped_rooms", []) + [
                                 f"{slug}-{name}"
                             ]
+
+                    # FAZ B6: Adaptasyon Günlüğü paneli (rozet → panel) ayrı taranır;
+                    # panel varsayılan olarak kapalı olduğu için oda taraması onu görmez.
+                    try:
+                        # Panel taraması odaların son durağından (replay) ODA 01'e döner.
+                        go_to_room(page, "market", "Piyasa", "Piyasa", vp["is_mobile"])
+                        # Bildirim merkezi ODA 01'in "Pozisyonlar" alt sekmesinde yaşıyor.
+                        sub = page.locator('button:has-text("Pozisyonlar")').first
+                        if sub.is_visible():
+                            sub.click()
+                            page.wait_for_timeout(700)
+                        page.locator('[aria-label="Adaptasyon günlüğünü aç"]').first.click()
+                        page.wait_for_timeout(900)
+                        report["scans"].append(scan(page, f"panel-adaptation-{name}"))
+                        page.keyboard.press("Escape")
+                        page.wait_for_timeout(400)
+                    except Exception:
+                        report.setdefault("skipped_panels", []).append(f"adaptation-{name}")
                 ctx.close()
             browser.close()
     finally:
