@@ -54,6 +54,7 @@ from src.backend.feed import (
     MarkPriceEvent,
     MarketEvent,
 )
+from src.backend.confidence import score_signal
 from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
 from src.backend.traders import BaseTrader, TradeSignal
@@ -397,6 +398,19 @@ class TefeciWorker:
         )
         self.last_signals[signal.trader_id] = f"{signal.symbol} {signal.side} {leverage}x — {signal.reason}"
 
+        # T-ILH-03 (muhafazakâr): teyit puanı + veto kayda geçer, girişi KESMEZ.
+        confidence = score_signal(signal.side, signal.signal_snapshot)
+        entry_reason = f"{signal.reason} (teyit {confidence.score}/100)"
+        if confidence.veto:
+            entry_reason = f"{entry_reason} — VETO: {confidence.veto}"
+            logger.info(
+                "[CONFIDENCE] %s %s %s sinyali veto aldı: %s (emir yine de açılıyor — danışman faz)",
+                signal.trader_id,
+                signal.symbol,
+                signal.side,
+                confidence.veto,
+            )
+
         pos = Position(
             position_id=f"pos_{uuid.uuid4().hex[:10]}",
             trader_id=signal.trader_id,
@@ -411,7 +425,7 @@ class TefeciWorker:
             stop_loss=stop_loss,
             take_profit=signal.take_profit,
             opened_at_ms=int(time.time() * 1000),
-            reason_entry=signal.reason,
+            reason_entry=entry_reason,
             mood=mood,
         )
         self.positions[pos.position_id] = pos
@@ -431,7 +445,15 @@ class TefeciWorker:
             "OPEN_POSITION",
             signal.trader_id,
             f"{trader.nickname if trader else signal.trader_id} {signal.symbol} {signal.side} {leverage}x açtı @ ${fill_price:,.2f}",
-            payload={"position_id": pos.position_id, "symbol": pos.symbol, "side": pos.side, "leverage": pos.leverage},
+            payload={
+                "position_id": pos.position_id,
+                "symbol": pos.symbol,
+                "side": pos.side,
+                "leverage": pos.leverage,
+                "confidence": confidence.score,
+                "confidence_breakdown": dict(confidence.breakdown),
+                "veto": confidence.veto,
+            },
         )
         return pos
 
