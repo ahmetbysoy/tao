@@ -532,7 +532,7 @@ const EconomicSimulationSuiteInner: React.FC<EconomicSimulationSuiteProps> = ({
       </div>
 
       {/* Debt Evolution & Compounding Table */}
-      <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-800/80">
+      <div tabIndex={0} role="group" aria-label="Simülasyon tablosu (yatay kaydırılabilir)" className="mt-3 overflow-x-auto rounded-lg border border-zinc-800/80">
         <table className="w-full min-w-[540px] border-collapse text-left font-mono text-[11px] tabular-nums">
           <thead>
             <tr className="border-b border-zinc-800 bg-zinc-950 text-[10px] text-zinc-400 uppercase">

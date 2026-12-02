@@ -1596,19 +1596,24 @@ export default function App() {
   if (!entered) {
     return (
       <>
-        <HeroGate
-          livePrices={livePrices}
-          binanceConnected={binanceConnected}
-          supabaseReady={isSupabaseConfigured()}
-          inviteCupCode={initialInviteCupCode}
-          onEnter={handleEnterNeighborhood}
-          authIdentity={authSession.identity}
-          authSettings={authSession.settings}
-          authConfigured={authSession.configured}
-          authStatus={authSession.status}
-          onRefreshAuthSettings={authSession.refreshSettings}
-          onSignOut={handleSignOutAccount}
-        />
+        {/* D5.2 (a11y): giriş ekranı da bir "main" landmark'ı taşımalı.
+            axe `landmark-one-main` + `region` ihlallerinin tek kaynağı buydu;
+            oyun içi kabukta (<main> + <header> + <nav>) zaten doğruydu. */}
+        <main aria-label="Giriş ekranı">
+          <HeroGate
+            livePrices={livePrices}
+            binanceConnected={binanceConnected}
+            supabaseReady={isSupabaseConfigured()}
+            inviteCupCode={initialInviteCupCode}
+            onEnter={handleEnterNeighborhood}
+            authIdentity={authSession.identity}
+            authSettings={authSession.settings}
+            authConfigured={authSession.configured}
+            authStatus={authSession.status}
+            onRefreshAuthSettings={authSession.refreshSettings}
+            onSignOut={handleSignOutAccount}
+          />
+        </main>
         <ActiveSpeakerHud />
       </>
     );
@@ -2140,6 +2145,9 @@ export default function App() {
                         setTelemetryOpen((o) => !o);
                       }}
                       aria-expanded={telemetryOpen}
+                      /* D5.2 (a11y): mobilde yazı `hidden sm:inline` ile gizleniyor →
+                         butonun erişilebilir adı kalmıyordu (axe button-name). */
+                      aria-label="Veri Envanteri"
                       className={`inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 font-mono text-[10px] font-bold whitespace-nowrap transition ${
                         telemetryOpen
                           ? "border-sky-400/60 bg-sky-500/15 text-sky-200"

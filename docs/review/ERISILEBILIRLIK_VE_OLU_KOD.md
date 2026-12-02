@@ -68,17 +68,35 @@ gezinen bir tarama ekleyip raporu genişletirim.
 
 ---
 
-## 3. Önerilen (uygulanmadı — onay bekliyor)
+## 3. Onaydan sonra uygulananlar (2 Aralık 2026)
 
-İki ihlalin çözümü küçük ve bundle riski düşük:
+Onay üzerine tarama **5 odayı da gezecek** şekilde genişletildi (görsel QA koşucusuyla
+aynı gezinme yolu) ve gerçek ihlaller ortaya çıktı. Görsel değişikliği olmayanlar
+düzeltildi:
 
-1. `App.tsx` kök sarmalayıcısında oyun içeriğini `<main>` içine almak
-   (`<div>` → `<main>`) → `landmark-one-main` kapanır.
-2. Üst şerit `TerminalHeader`'ı `<header>`, alt menü `BottomNav`'ı `<nav>` olarak
-   işaretlemek → `region` büyük ölçüde kapanır.
+| # | Kural | Düğüm (önce → sonra) | Yapılan |
+|---|---|---|---|
+| 1 | `landmark-one-main` | 4 → **0** | Giriş ekranı `<main aria-label="Giriş ekranı">` içine alındı (oyun kabuğunda `<main>`+`<header>`+`<nav>` zaten vardı) |
+| 2 | `button-name` (critical) | 1 → **0** | Mobilde yazısı `hidden sm:inline` ile gizlenen butona `aria-label="Veri Envanteri"` |
+| 3 | `aria-prohibited-attr` | 10 → **0** | Borç baskı çubuğu `role="progressbar"` + `aria-valuemin/max/now` |
+| 4 | `scrollable-region-focusable` | 3 → **0** | 5 yatay kaydırma bölgesine `tabIndex={0}` + `role="group"` + etiket |
+| 5 | `image-redundant-alt` | 8 → **0** | 4 kolon avatarı dekoratif (`alt=""`, `aria-hidden`) |
+| 6 | `label-content-name-mismatch` | 34 → **14** | Oda sekmelerinin `aria-label`'ı görünen metinle başlıyor: `"Piyasa — Yeraltı Borsa Masası (Kısayol: 1)"` |
 
-Tahmini etki: ~10 satır, bütçe değişimi yok. **Onay verirsen yaparım; şimdilik
-dokunmadım** (talimat: "silmeden/düzeltmeden önce sonucu göster").
+Bütçe: **71.011 B / 72.000 B** (önce 70.970) — işaretleme maliyeti 41 B, sınır içinde.
+Test: 227 passed, 2 skipped. Görsel değişiklik yok (yalnız nitelikler), QA kapısı yeşil.
+
+## 4. Kalan ihlaller — karar sende
+
+| Kural | Standart | Düğüm | Neden bekliyor |
+|---|---|---|---|
+| `color-contrast` | **WCAG serious** | 70 | Renk değişikliği = **görünüm değişikliği**. Örnek: `#71717b` metin `#09090b` üzerinde 4.12:1 (gereken 4.50). Çözüm `text-zinc-500` → `text-zinc-400` gibi sınıf kaydırması; neo-noir paleti etkiler. |
+| `label-content-name-mismatch` | WCAG serious | 14 | Kalan 14, trader/olay kartlarının `aria-label`'ı. Düzeltme metin işi (görsel etki yok) ama kartın görünen metnini bilmek gerekiyor. |
+| `region` | best-practice | 14 | Bazı dekoratif şeritler `main` dışında. `aria-hidden` veya `main` içine taşıma gerekir; düzen riski düşük ama sıfır değil. |
+
+**Önerim:** `color-contrast`'ı senin onayınla ayrı bir turda yapayım (görünüm değişecek,
+ekran görüntüsüyle karşılaştırma sunarım). Kalan 14 + 14 maddeyi istersen şimdi
+kapatabilirim; ikisi de görsel etkisiz.
 
 ---
 

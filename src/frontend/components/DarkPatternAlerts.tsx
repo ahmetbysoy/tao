@@ -146,6 +146,13 @@ export const DarkPatternAlerts: React.FC<DarkPatternAlertsProps> = ({
                   data-testid="debt-pressure-bar"
                   data-critical={isUnder60s ? "true" : "false"}
                   data-pressure-pct={pressurePct}
+                  /* D5.2 (a11y): role'süz div üzerinde aria-label yasak
+                     (axe aria-prohibited-attr). Çubuk bir ölçüm göstergesi →
+                     progressbar rolü hem anlamı hem değeri doğru verir. */
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={pressurePct}
                   aria-label={
                     overdue
                       ? "Vade doldu baskı %100"

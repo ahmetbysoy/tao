@@ -351,7 +351,12 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
           </div>
 
           {/* Full Institutional Performance Ranking Table */}
-          <div className="overflow-x-auto rounded-lg border border-zinc-800/80">
+          <div
+            tabIndex={0}
+            role="group"
+            aria-label="Trader tablosu (yatay kaydırılabilir)"
+            className="overflow-x-auto rounded-lg border border-zinc-800/80"
+          >
             <table className="w-full min-w-[740px] border-collapse text-left font-mono text-xs tabular-nums">
               <thead>
                 <tr className="border-b border-zinc-800 bg-zinc-950 text-[10px] text-zinc-400 uppercase">
@@ -666,7 +671,12 @@ const TraderIntelligenceDashboardInner: React.FC<TraderIntelligenceDashboardProp
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-zinc-800/80">
+          <div
+            tabIndex={0}
+            role="group"
+            aria-label="Trader tablosu (yatay kaydırılabilir)"
+            className="overflow-x-auto rounded-lg border border-zinc-800/80"
+          >
             <table className="w-full min-w-[680px] border-collapse text-left font-mono text-[11px] tabular-nums">
               <thead>
                 <tr className="border-b border-zinc-800 bg-zinc-950 text-[10px] text-zinc-400 uppercase">

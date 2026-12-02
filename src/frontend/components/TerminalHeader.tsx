@@ -328,7 +328,10 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 >
                   <button
                     type="button"
-                    aria-label={`${roomTheme.title} (Kısayol: ${idx + 1})`}
+                    /* D5.2 (a11y): görünen etiket (`shortLabel`) erişilebilir adda
+                       yoktu → axe label-content-name-mismatch (34 düğüm).
+                       Artık görünen metinle başlıyor; sesli komutla eşleşiyor. */
+                    aria-label={`${roomTheme.shortLabel} — ${roomTheme.title} (Kısayol: ${idx + 1})`}
                     onClick={() => {
                       hapticShort();
                       onSelectTab(id);

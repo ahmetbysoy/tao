@@ -707,7 +707,12 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
           </div>
 
           {/* Real-Time Quantitative Telemetry Bar (single scrollable strip on mobile) */}
-          <div className="flex flex-nowrap items-center gap-x-2.5 gap-y-0.5 overflow-x-auto font-mono text-[10px] whitespace-nowrap tabular-nums text-zinc-400 sm:flex-wrap sm:gap-x-3 sm:text-[11px]">
+          <div
+          tabIndex={0}
+          role="group"
+          aria-label="Canlı piyasa göstergeleri"
+          className="flex flex-nowrap items-center gap-x-2.5 gap-y-0.5 overflow-x-auto font-mono text-[10px] whitespace-nowrap tabular-nums text-zinc-400 sm:flex-wrap sm:gap-x-3 sm:text-[11px]"
+        >
             <span>
               {symbol}:{" "}
               <strong className="text-white">
@@ -863,7 +868,12 @@ const LiveCandlestickBoardInner: React.FC<LiveCandlestickBoardProps> = ({
 
       {/* Active Simulation Position Badges (single scrollable pill row on mobile) */}
       {showSimPositions && (
-        <div className="mt-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 font-mono text-[10px] sm:mt-2 sm:flex-wrap">
+        <div
+          tabIndex={0}
+          role="group"
+          aria-label="Mum serisi etiketleri"
+          className="mt-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 font-mono text-[10px] sm:mt-2 sm:flex-wrap"
+        >
           {activePositions.map((p) => (
             <span
               key={p.positionId}

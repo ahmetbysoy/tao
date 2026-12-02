@@ -29,6 +29,15 @@ AXE = ROOT / "node_modules" / "axe-core" / "axe.min.js"
 SCAN_BRIDGE = ROOT / "scripts" / "axe_scan.js"
 OUT = ROOT / "docs" / "qa" / "a11y_report.json"
 
+# Oyun içi odalar (görsel QA koşucusuyla aynı gezinme sözleşmesi: data-room + nav etiketleri).
+ROOMS = [
+    ("market", "Piyasa", "Piyasa"),
+    ("traders", "Kahvehane", "Kahve"),
+    ("fitil", "Fitil & Kupa", "Fitil"),
+    ("debts", "Senetler", "Senet"),
+    ("replay", "Mum Tekrarı", "Tekrar"),
+]
+
 VIEWPORTS = {
     "mobile": {"width": 390, "height": 844, "is_mobile": True, "has_touch": True},
     "desktop": {"width": 1440, "height": 900, "is_mobile": False, "has_touch": False},
@@ -55,6 +64,34 @@ def scan(page, label: str) -> dict:
     page.add_script_tag(path=str(SCAN_BRIDGE))
     result = page.evaluate("() => window.__axeScan()")
     return {"label": label, "violations": result}
+
+
+def enter_game(page, is_mobile: bool) -> bool:
+    """Onay + giriş: görsel QA koşucusuyla birebir aynı yol (deterministik)."""
+    try:
+        page.locator("button:has-text('Sesi Dinle')").first.click()
+        page.wait_for_timeout(250)
+        page.locator("text=OKUDUM VE ONAYLIYORUM").first.click()
+        page.locator("button:has-text('KAHVEHANEYE')").first.click()
+        page.wait_for_selector('[data-room="market"]', timeout=15000)
+        page.wait_for_timeout(700)
+        return True
+    except Exception as exc:  # giriş yolu değişirse rapor bunu dürüstçe söyler
+        print(f"[A11Y] oyuna girilemedi ({type(exc).__name__}) — oda taramaları atlandı")
+        return False
+
+
+def go_to_room(page, slug: str, desktop_label: str, mobile_label: str, is_mobile: bool) -> bool:
+    try:
+        if is_mobile:
+            page.locator(f"nav button:has-text('{mobile_label}')").first.click()
+        else:
+            page.locator(f"header button:has-text('{desktop_label}')").first.click()
+        page.wait_for_selector(f'[data-room="{slug}"]', timeout=15000)
+        page.wait_for_timeout(600)
+        return True
+    except Exception:
+        return False
 
 
 def main() -> int:
@@ -99,6 +136,16 @@ def main() -> int:
                         pass
                 if page.evaluate("document.body.innerText").strip() != "":
                     report["scans"].append(scan(page, f"consent-{name}"))
+
+                # Oyun içi 5 oda (asıl ürün yüzeyi)
+                if enter_game(page, vp["is_mobile"]):
+                    for slug, desktop_label, mobile_label in ROOMS:
+                        if go_to_room(page, slug, desktop_label, mobile_label, vp["is_mobile"]):
+                            report["scans"].append(scan(page, f"room-{slug}-{name}"))
+                        else:
+                            report["skipped_rooms"] = report.get("skipped_rooms", []) + [
+                                f"{slug}-{name}"
+                            ]
                 ctx.close()
             browser.close()
     finally:

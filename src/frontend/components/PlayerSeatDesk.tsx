@@ -281,9 +281,12 @@ export const PlayerSeatDesk: React.FC<PlayerSeatDeskProps> = ({
                     : "border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
                 }`}
               >
+                {/* D5.2 (a11y): görsel, yanındaki metinle aynı adı tekrar ediyordu
+                    (axe image-redundant-alt) → dekoratif işaretlendi. */}
                 <img
                   src={opt.src}
-                  alt={opt.label}
+                  alt=""
+                  aria-hidden="true"
                   className="h-7 w-7 shrink-0 rounded-md object-cover"
                 />
                 <span className="font-mono text-[10px] font-black leading-tight">
