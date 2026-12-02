@@ -1,0 +1,666 @@
+{
+  "generated_at": "2026-12-02T07:20:26.131Z",
+  "scanned_files": 113,
+  "entries": [
+    "src/frontend/main.tsx",
+    "src/frontend/App.tsx"
+  ],
+  "reachable_files": 112,
+  "dead_files": [
+    {
+      "file": "src/frontend/vite-env.d.ts",
+      "bytes": 38,
+      "importedBy": []
+    }
+  ],
+  "unused_exports": [
+    {
+      "file": "src/frontend/components/AuthGate.tsx",
+      "export": "AuthGateProps"
+    },
+    {
+      "file": "src/frontend/components/ChartPrimitives.tsx",
+      "export": "ChartTooltipRow"
+    },
+    {
+      "file": "src/frontend/components/ChartPrimitives.tsx",
+      "export": "ChartLegendItem"
+    },
+    {
+      "file": "src/frontend/components/ConfirmDialog.tsx",
+      "export": "ConfirmDialogTone"
+    },
+    {
+      "file": "src/frontend/components/DataProvenanceBadge.tsx",
+      "export": "DataProvenanceKind"
+    },
+    {
+      "file": "src/frontend/components/GameTooltip.tsx",
+      "export": "GameTooltipSide"
+    },
+    {
+      "file": "src/frontend/components/GameTooltip.tsx",
+      "export": "GameTooltipAlign"
+    },
+    {
+      "file": "src/frontend/components/GameTooltip.tsx",
+      "export": "GameTooltipAccent"
+    },
+    {
+      "file": "src/frontend/components/GameTooltip.tsx",
+      "export": "GameTooltipProps"
+    },
+    {
+      "file": "src/frontend/components/HeroAccountStrip.tsx",
+      "export": "HeroAccountStripProps"
+    },
+    {
+      "file": "src/frontend/components/IsometricKahvehaneCanvas.tsx",
+      "export": "KahvehanePlayerSeatSummary"
+    },
+    {
+      "file": "src/frontend/components/LoanModal.tsx",
+      "export": "LoanSubmitParams"
+    },
+    {
+      "file": "src/frontend/components/PatronCareerPanel.tsx",
+      "export": "PATRON_PROMOTION_BADGE_MS"
+    },
+    {
+      "file": "src/frontend/components/RoomHeaderBanner.tsx",
+      "export": "RoomMetricChip"
+    },
+    {
+      "file": "src/frontend/components/SceneStateCard.tsx",
+      "export": "SceneStateVariant"
+    },
+    {
+      "file": "src/frontend/components/TerminalSkeleton.tsx",
+      "export": "TerminalSkeletonProps"
+    },
+    {
+      "file": "src/frontend/components/TraderRacetrackGauge.tsx",
+      "export": "START_EQUITY"
+    },
+    {
+      "file": "src/frontend/components/TraderRacetrackGauge.tsx",
+      "export": "AdaptiveRacetrackScale"
+    },
+    {
+      "file": "src/frontend/components/TraderRacetrackGauge.tsx",
+      "export": "computeAdaptiveRacetrackScale"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "AMBIENT_CROSSFADE_MS"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "AMBIENT_CROSSFADE_TAU_S"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "DUCK_GAIN_RATIO"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "DUCK_ATTACK_MS"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "DUCK_ATTACK_TAU_S"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "DUCK_RELEASE_MS"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "DUCK_RELEASE_TAU_S"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "RoomAmbientProfile"
+    },
+    {
+      "file": "src/frontend/utils/ambientAudio.ts",
+      "export": "AmbientTelemetrySnapshot"
+    },
+    {
+      "file": "src/frontend/utils/authClient.ts",
+      "export": "AUTH_NOT_CONFIGURED"
+    },
+    {
+      "file": "src/frontend/utils/authClient.ts",
+      "export": "AuthSettingsOptions"
+    },
+    {
+      "file": "src/frontend/utils/authClient.ts",
+      "export": "createAuthApi"
+    },
+    {
+      "file": "src/frontend/utils/authMessages.ts",
+      "export": "AuthFailureInput"
+    },
+    {
+      "file": "src/frontend/utils/authSession.ts",
+      "export": "AUTH_REDIRECT_FALLBACK_PATH"
+    },
+    {
+      "file": "src/frontend/utils/authSession.ts",
+      "export": "AUTH_AVATAR_URL_MAX"
+    },
+    {
+      "file": "src/frontend/utils/authSession.ts",
+      "export": "AuthCallbackKind"
+    },
+    {
+      "file": "src/frontend/utils/authSession.ts",
+      "export": "AuthCallbackInfo"
+    },
+    {
+      "file": "src/frontend/utils/avatars.ts",
+      "export": "CIRAK_RAID_AVATAR_SRC"
+    },
+    {
+      "file": "src/frontend/utils/avatars.ts",
+      "export": "TEFECI_ANGRY_AVATAR_SRC"
+    },
+    {
+      "file": "src/frontend/utils/avatars.ts",
+      "export": "TEFECI_COLLECT_AVATAR_SRC"
+    },
+    {
+      "file": "src/frontend/utils/battleRoomTelemetry.ts",
+      "export": "DominantSide"
+    },
+    {
+      "file": "src/frontend/utils/battleRoomTelemetry.ts",
+      "export": "OBI_SWEEP_THRESHOLD"
+    },
+    {
+      "file": "src/frontend/utils/battleRoomTelemetry.ts",
+      "export": "SONAR_FRESH_WINDOW_MS"
+    },
+    {
+      "file": "src/frontend/utils/battleRoomTelemetry.ts",
+      "export": "SONAR_MAX_PUNCHES"
+    },
+    {
+      "file": "src/frontend/utils/battleRoomTelemetry.ts",
+      "export": "resolveDominantSide"
+    },
+    {
+      "file": "src/frontend/utils/binanceStreamHub.ts",
+      "export": "BookTickerPayload"
+    },
+    {
+      "file": "src/frontend/utils/binanceStreamHub.ts",
+      "export": "DepthFramePayload"
+    },
+    {
+      "file": "src/frontend/utils/binanceStreamHub.ts",
+      "export": "StreamHubTelemetry"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "REPLAY_SYMBOLS"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "REPLAY_LEVERAGES"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "REPLAY_TAKER_FEE"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "REPLAY_MAINT_MARGIN"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "ReplayStepOutcome"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "ReplayTradeRecord"
+    },
+    {
+      "file": "src/frontend/utils/candleReplay.ts",
+      "export": "calcReplayConsistency"
+    },
+    {
+      "file": "src/frontend/utils/cinematicDirector.ts",
+      "export": "MarketRegime"
+    },
+    {
+      "file": "src/frontend/utils/cinematicDirector.ts",
+      "export": "CinematicCueKind"
+    },
+    {
+      "file": "src/frontend/utils/cinematicDirector.ts",
+      "export": "CinematicCue"
+    },
+    {
+      "file": "src/frontend/utils/commandIdentity.ts",
+      "export": "QueuedCommand"
+    },
+    {
+      "file": "src/frontend/utils/commandIdentity.ts",
+      "export": "resetCommandIdentity"
+    },
+    {
+      "file": "src/frontend/utils/commandIdentity.ts",
+      "export": "readQueuedCommands"
+    },
+    {
+      "file": "src/frontend/utils/debtEndurance.ts",
+      "export": "EnduranceBadge"
+    },
+    {
+      "file": "src/frontend/utils/debtInterestFlow.ts",
+      "export": "DebtFlowTier"
+    },
+    {
+      "file": "src/frontend/utils/fitilScoring.ts",
+      "export": "TILT_WINDOW_MS"
+    },
+    {
+      "file": "src/frontend/utils/fitilScoring.ts",
+      "export": "TILT_ROUND_LIMIT"
+    },
+    {
+      "file": "src/frontend/utils/fitilScoring.ts",
+      "export": "ConsistencyRankRow"
+    },
+    {
+      "file": "src/frontend/utils/haptics.ts",
+      "export": "isHapticsSupported"
+    },
+    {
+      "file": "src/frontend/utils/haptics.ts",
+      "export": "HapticPattern"
+    },
+    {
+      "file": "src/frontend/utils/haptics.ts",
+      "export": "triggerHaptic"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneLabelLayout.ts",
+      "export": "SeatStyleConfig"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneLabelLayout.ts",
+      "export": "ResolvedLabel"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneLabelLayout.ts",
+      "export": "BoundsBox"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneLabelLayout.ts",
+      "export": "rectsOverlap"
+    },
+    {
+      "file": "src/frontend/utils/kahvehanePresence.ts",
+      "export": "PresenceSnapshot"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneRoomRenderer.ts",
+      "export": "RoomWindowRect"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneSocial.ts",
+      "export": "ChatMessageKind"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneSocial.ts",
+      "export": "DuelStatus"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneSocial.ts",
+      "export": "fetchRecentChatMessages"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneSocial.ts",
+      "export": "fetchSenetDuels"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneZonePulse.ts",
+      "export": "ZonePulseTier"
+    },
+    {
+      "file": "src/frontend/utils/kahvehaneZonePulse.ts",
+      "export": "ZonePulse"
+    },
+    {
+      "file": "src/frontend/utils/liquidation.ts",
+      "export": "LIQ_EVENT_THRESHOLD_USDT"
+    },
+    {
+      "file": "src/frontend/utils/liquidation.ts",
+      "export": "LIQ_IMPACT_THRESHOLD_USDT"
+    },
+    {
+      "file": "src/frontend/utils/liquidation.ts",
+      "export": "LIQ_WHALE_THRESHOLD_USDT"
+    },
+    {
+      "file": "src/frontend/utils/liquidation.ts",
+      "export": "LiquidationTier"
+    },
+    {
+      "file": "src/frontend/utils/liquidation.ts",
+      "export": "classifyLiquidationTier"
+    },
+    {
+      "file": "src/frontend/utils/liveQuotes.ts",
+      "export": "QUOTE_MOMENTUM_THRESHOLD_PCT"
+    },
+    {
+      "file": "src/frontend/utils/liveQuotes.ts",
+      "export": "QUOTE_DEFAULT_COOLDOWN_MS"
+    },
+    {
+      "file": "src/frontend/utils/liveQuotes.ts",
+      "export": "QUOTE_STALE_FEED_MS"
+    },
+    {
+      "file": "src/frontend/utils/liveQuotes.ts",
+      "export": "QuoteTriggerType"
+    },
+    {
+      "file": "src/frontend/utils/mahalleKupasi.ts",
+      "export": "RankedCupParticipant"
+    },
+    {
+      "file": "src/frontend/utils/mahalleKupasi.ts",
+      "export": "generateInviteCode"
+    },
+    {
+      "file": "src/frontend/utils/mahalleKupasi.ts",
+      "export": "canJoinCup"
+    },
+    {
+      "file": "src/frontend/utils/marketProxy.ts",
+      "export": "buildMarketProxyUrl"
+    },
+    {
+      "file": "src/frontend/utils/motion.ts",
+      "export": "staggerDelay"
+    },
+    {
+      "file": "src/frontend/utils/particlePool.ts",
+      "export": "ParticleKind"
+    },
+    {
+      "file": "src/frontend/utils/patronCareer.ts",
+      "export": "PatronRank"
+    },
+    {
+      "file": "src/frontend/utils/patronCareer.ts",
+      "export": "PatronMissionDef"
+    },
+    {
+      "file": "src/frontend/utils/patronCareer.ts",
+      "export": "CareerUpdateResult"
+    },
+    {
+      "file": "src/frontend/utils/patronCareer.ts",
+      "export": "PatronReportCardInput"
+    },
+    {
+      "file": "src/frontend/utils/playerSeat.ts",
+      "export": "PlayerAvatarOption"
+    },
+    {
+      "file": "src/frontend/utils/playerSeat.ts",
+      "export": "isValidPlayerAvatarId"
+    },
+    {
+      "file": "src/frontend/utils/playerSeat.ts",
+      "export": "PlayerSeatPosition"
+    },
+    {
+      "file": "src/frontend/utils/playerSeat.ts",
+      "export": "TAKER_FEE_RATE"
+    },
+    {
+      "file": "src/frontend/utils/playerSeat.ts",
+      "export": "MAINT_MARGIN_RATE"
+    },
+    {
+      "file": "src/frontend/utils/playerSeat.ts",
+      "export": "calcIsolatedLiquidationPrice"
+    },
+    {
+      "file": "src/frontend/utils/profileClient.ts",
+      "export": "createProfileApi"
+    },
+    {
+      "file": "src/frontend/utils/profileLogic.ts",
+      "export": "PROFILE_NICKNAME_MIN"
+    },
+    {
+      "file": "src/frontend/utils/profileLogic.ts",
+      "export": "NicknameCheck"
+    },
+    {
+      "file": "src/frontend/utils/pwaNotifications.ts",
+      "export": "LocalAlertCategory"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "TimeValuePoint"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "LiquidationPriceBucket"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "TraderIntelligenceMetrics"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "TraderCapitalFlow"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "OiPriceDivergenceResult"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "BollingerPoint"
+    },
+    {
+      "file": "src/frontend/utils/quantAnalytics.ts",
+      "export": "TradeDecisionBucket"
+    },
+    {
+      "file": "src/frontend/utils/roomThemes.ts",
+      "export": "RoomTheme"
+    },
+    {
+      "file": "src/frontend/utils/roomTransition.ts",
+      "export": "ROOM_TRANSITION_OFFSET_PX"
+    },
+    {
+      "file": "src/frontend/utils/roomTransition.ts",
+      "export": "ROOM_TRANSITION_EXIT_OFFSET_PX"
+    },
+    {
+      "file": "src/frontend/utils/roomTransition.ts",
+      "export": "ROOM_TRANSITION_DURATION_S"
+    },
+    {
+      "file": "src/frontend/utils/roomTransition.ts",
+      "export": "ROOM_TRANSITION_EASE"
+    },
+    {
+      "file": "src/frontend/utils/roomTransition.ts",
+      "export": "RunRoomViewTransitionParams"
+    },
+    {
+      "file": "src/frontend/utils/senetDuelBridge.ts",
+      "export": "DuelStageCountdown"
+    },
+    {
+      "file": "src/frontend/utils/streetDialogue.ts",
+      "export": "SPEAKER_DISPLAY_NAMES"
+    },
+    {
+      "file": "src/frontend/utils/supabase.ts",
+      "export": "TableName"
+    },
+    {
+      "file": "src/frontend/utils/supabase.ts",
+      "export": "CommandType"
+    },
+    {
+      "file": "src/frontend/utils/tickHistoryRing.ts",
+      "export": "SPARKLINE_MIN_INTERVAL_MS"
+    },
+    {
+      "file": "src/frontend/utils/tickHistoryRing.ts",
+      "export": "TRACKED_TICK_SYMBOLS"
+    },
+    {
+      "file": "src/frontend/utils/tickHistoryRing.ts",
+      "export": "TrackedTickSymbol"
+    },
+    {
+      "file": "src/frontend/utils/traderDnaMetrics.ts",
+      "export": "DnaMetricId"
+    },
+    {
+      "file": "src/frontend/utils/traderDnaMetrics.ts",
+      "export": "TraderDnaMetric"
+    },
+    {
+      "file": "src/frontend/utils/tts.ts",
+      "export": "isAudioUnlocked"
+    },
+    {
+      "file": "src/frontend/utils/ttsAdapters.ts",
+      "export": "DynamicTtsResult"
+    },
+    {
+      "file": "src/frontend/utils/ttsAdapters.ts",
+      "export": "TtsProviderAdapter"
+    },
+    {
+      "file": "src/frontend/utils/useAuthSession.ts",
+      "export": "AuthStatus"
+    },
+    {
+      "file": "src/frontend/utils/useAuthSession.ts",
+      "export": "AuthSessionState"
+    },
+    {
+      "file": "src/frontend/utils/useCanvasLifecycle.ts",
+      "export": "CanvasSize"
+    },
+    {
+      "file": "src/frontend/utils/useCanvasLifecycle.ts",
+      "export": "CanvasLifecycleOptions"
+    },
+    {
+      "file": "src/frontend/utils/useCanvasLifecycle.ts",
+      "export": "CanvasLifecycleState"
+    },
+    {
+      "file": "src/frontend/utils/usePlayerProfile.ts",
+      "export": "ProfileStatus"
+    },
+    {
+      "file": "src/frontend/utils/usePlayerProfile.ts",
+      "export": "PlayerProfileState"
+    },
+    {
+      "file": "src/frontend/utils/voiceBus.ts",
+      "export": "resolveMouthStateFromAmplitude"
+    },
+    {
+      "file": "src/frontend/utils/voiceManifest.ts",
+      "export": "VoiceClipEntry"
+    },
+    {
+      "file": "src/frontend/utils/voiceOrchestrator.ts",
+      "export": "VoiceRequest"
+    },
+    {
+      "file": "src/frontend/utils/voiceOrchestrator.ts",
+      "export": "TtsAdapterResult"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WallSide"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WallEvidence"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WALL_SHARE_MIN_PCT"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WALL_GROWTH_RATIO"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WALL_PULL_RATIO"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WALL_SPOOF_MAX_LIFETIME_MS"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WALL_MIN_FRAMES_FOR_SPOOF"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WALL_MAX_TRACKED"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WallLevelInput"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WallFrameInput"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "TrackedWall"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "WallUpdate"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "wallWasConsumed"
+    },
+    {
+      "file": "src/frontend/utils/wallLifecycle.ts",
+      "export": "isSpoofEvent"
+    },
+    {
+      "file": "src/frontend/utils/weeklyLeague.ts",
+      "export": "DailyContractDef"
+    },
+    {
+      "file": "src/frontend/utils/weeklyLeague.ts",
+      "export": "selectDailyContracts"
+    },
+    {
+      "file": "src/frontend/utils/weeklyLeague.ts",
+      "export": "fetchWeeklyLeague"
+    }
+  ]
+}

@@ -76,6 +76,23 @@ jobs:
       - name: Enforce Main Entry JS Gzip Budget (<= 72.00 kB)
         run: node scripts/check_bundle_budget.mjs
 
+      # D5.1/D5.2 — bilgilendirici: ihlal CI'yı BLOKLAMAZ (rapor üretir, artifact'a yükler).
+      - name: Ölü kod + erişilebilirlik raporu (bilgilendirici)
+        continue-on-error: true
+        run: |
+          node scripts/audit_dead_code.mjs
+          python scripts/a11y_audit.py
+
+      - name: A11y & ölü kod raporlarını yükle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-dead-code-reports
+          path: |
+            docs/qa/a11y_report.json
+            docs/qa/dead_code_report.json
+          if-no-files-found: warn
+
       - name: Run Automated Visual, Layout, Overlap & Performance QA Gate (5 Rooms × Desktop/Mobile/Reduced-Motion)
         env:
           TAO_REQUIRE_RUNTIME_TESTS: "1"

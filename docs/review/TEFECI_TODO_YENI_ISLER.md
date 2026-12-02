@@ -73,9 +73,13 @@ Yukarıdaki "durum" 2026-12-02 anına ait. Uygulamadan ÖNCE canlı doğrula:
 
 0.2  pg_cron gerçekte ne sıklıkla çalışıyor?
        select jobname, schedule from cron.job;
-     ⚠️ pg_cron'ın EN KÜÇÜK çözünürlüğü 1 DAKİKADIR. İşin adı
-     "tefeci-cloud-worker-15s" olsa bile cron expression'u `* * * * *`
-     olabilir. Adına ALANMA.
+     ⚠️ DÜZELTME: pg_cron konusundaki önceki iddiam YANLIŞTI.
+     Klasik 5 alanlı cron syntax'ında taban 1 dakikadır — ama pg_cron 1.5+
+     aralık biçimli schedule destekler ('15 seconds', '30 seconds').
+     Bu projede iş gerçekten 15 sn'de bir çalışıyor (doğrulandı).
+     Yani "pg_cron 15 sn yapamaz" deme — YANLIŞ OLUR.
+     Yine de Adına ALANMA: gerçek schedule'u cron.job'dan oku:
+       select jobname, schedule from cron.job;
      Ölç: select date_trunc('minute',created_at), count(*) from public.events
           where type='CLOSE_POSITION' group by 1 order by 1 desc limit 5;
      Dakikada ~1 → 60 sn tick. Dakikada ~6 → 10 sn tick.
@@ -382,7 +386,13 @@ D4.2  docs/ taşınır, SİLİNMEZ:
         VISUAL_EXPERIENCE_OVERHAUL_TODO.md (138 kB) → issue'lara taşı
         (bu ikisi karar izi değil, sprint scratch'i)
 
-D5.1  Ölü kod: kahvehaneZonePulse.ts (3.833 B) — erişilemez. Sil.
+D5.1  Ölü kod taraması — ⚠️ ÖNCEKİ TALİMAT GERİ ÇEKİLDİ:
+      `kahvehaneZonePulse.ts` (3.833 B) SİLİNMEZ.
+      Şu an `src/frontend/components/YeraltiKahvehaneMap.tsx` içinde 5 kez
+      referans veriliyor → erişilebilir. Önceki rapordaki "erişilemez" bulgusu
+      artık geçersiz; silmek build'i kırardı.
+      D5.2'deki erişilebilirlik analizini YENİDEN çalıştır ve sonucu raporla;
+      bu kez "sil" demeden ÖNCE sonucu bana göster.
 D5.2  Erişilebilirlik analizini tekrar çalıştır, listeyi raporla.
 
 ================================================================
@@ -451,7 +461,8 @@ YAPMAYACAKLARIN
   ❌ App.tsx'e YENİ kod ekleme
   ❌ D1'i atlayıp C1-C2 veya A4 başlama
   ❌ D2'yi atlayıp B6/C1-C2 paneli ekleme (bütçe)
-  ❌ pg_cron'un 15 sn yapabildiğini VARSAYMA (en küçük 1 dakika)
+  ❌ pg_cron'u 1 dakika ile SINIRLI say (1.5+ aralık biçiminde 15 sn mümkün)
+  ❌ kahvehaneZonePulse.ts'i SİL (YeraltiKahvehaneMap.tsx kullanıyor)
   ❌ jsonb_build_list() KULLANMA (fonksiyon yok, migration patlar)
 
 COMMIT STİLİ — Conventional commits, Türkçe:

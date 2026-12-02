@@ -272,8 +272,15 @@ def test_qa_locked_npm_dependencies_and_ci_qa_gate_integration() -> None:
         "react",
         "react-dom",
     }
+    # GEREKÇELİ GÜNCELLEME (D5.2, 2 Aralık 2026): "axe-core" eklendi.
+    # Neden: inceleme raporu erişilebilirlik denetiminin YENİDEN çalıştırılmasını
+    # istedi. axe-core yalnız `scripts/a11y_audit.py` tarafından devDependency
+    # olarak kullanılıyor; üretim paketine girmiyor (bütçe ölçümü değişmedi:
+    # 70.97 kB / 72.00 kB) ve çalışma zamanı bağımlılığı değil. Kilit, çalışma
+    # zamanı bağımlılıkları için aynen korunuyor (yukarıdaki expected_deps).
     expected_dev_deps = {
         "@tailwindcss/vite",
+        "axe-core",
         "@types/canvas-confetti",
         "@types/react",
         "@types/react-dom",

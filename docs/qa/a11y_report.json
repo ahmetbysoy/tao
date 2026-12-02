@@ -1,0 +1,160 @@
+{
+  "url": "http://127.0.0.1:45505/",
+  "generated_at": "2026-12-02T07:22:07Z",
+  "scans": [
+    {
+      "label": "hero-mobile",
+      "violations": [
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "help": "Document should have one main landmark",
+          "standard": "best-practice",
+          "nodes": 1,
+          "targets": [
+            "html"
+          ],
+          "sample": "Fix all of the following: —   Document does not have a main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "standard": "best-practice",
+          "nodes": 7,
+          "targets": [
+            ".border-amber-500\\/35",
+            ".space-y-1\\.5",
+            ".h-14 > .duration-75[src$=\"tefeci.webp\"][alt=\"Tefeci Reis\"]"
+          ],
+          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
+        }
+      ]
+    },
+    {
+      "label": "consent-mobile",
+      "violations": [
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "help": "Document should have one main landmark",
+          "standard": "best-practice",
+          "nodes": 1,
+          "targets": [
+            "html"
+          ],
+          "sample": "Fix all of the following: —   Document does not have a main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "standard": "best-practice",
+          "nodes": 7,
+          "targets": [
+            ".border-amber-500\\/35",
+            ".space-y-1\\.5",
+            ".h-14 > .duration-75[src$=\"tefeci.webp\"][alt=\"Tefeci Reis\"]"
+          ],
+          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
+        }
+      ]
+    },
+    {
+      "label": "hero-desktop",
+      "violations": [
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "help": "Document should have one main landmark",
+          "standard": "best-practice",
+          "nodes": 1,
+          "targets": [
+            "html"
+          ],
+          "sample": "Fix all of the following: —   Document does not have a main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "standard": "best-practice",
+          "nodes": 8,
+          "targets": [
+            ".border-amber-500\\/35",
+            ".space-y-1\\.5",
+            ".h-14 > .duration-75[src$=\"tefeci.webp\"][alt=\"Tefeci Reis\"]"
+          ],
+          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
+        }
+      ]
+    },
+    {
+      "label": "consent-desktop",
+      "violations": [
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "help": "Document should have one main landmark",
+          "standard": "best-practice",
+          "nodes": 1,
+          "targets": [
+            "html"
+          ],
+          "sample": "Fix all of the following: —   Document does not have a main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "help": "All page content should be contained by landmarks",
+          "standard": "best-practice",
+          "nodes": 8,
+          "targets": [
+            ".border-amber-500\\/35",
+            ".space-y-1\\.5",
+            ".h-14 > .duration-75[src$=\"tefeci.webp\"][alt=\"Tefeci Reis\"]"
+          ],
+          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
+        }
+      ]
+    }
+  ],
+  "summary": [
+    {
+      "id": "landmark-one-main",
+      "impact": "moderate",
+      "standard": "best-practice",
+      "help": "Document should have one main landmark",
+      "nodes": 4,
+      "seen_in": [
+        "hero-mobile",
+        "consent-mobile",
+        "hero-desktop",
+        "consent-desktop"
+      ],
+      "targets": [
+        "html"
+      ],
+      "sample": "Fix all of the following: —   Document does not have a main landmark"
+    },
+    {
+      "id": "region",
+      "impact": "moderate",
+      "standard": "best-practice",
+      "help": "All page content should be contained by landmarks",
+      "nodes": 30,
+      "seen_in": [
+        "hero-mobile",
+        "consent-mobile",
+        "hero-desktop",
+        "consent-desktop"
+      ],
+      "targets": [
+        ".border-amber-500\\/35",
+        ".space-y-1\\.5",
+        ".h-14 > .duration-75[src$=\"tefeci.webp\"][alt=\"Tefeci Reis\"]"
+      ],
+      "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
+    }
+  ]
+}

@@ -66,7 +66,20 @@ D1 bittiği için **A4.1, C1-C2 ve B6 artık açık** (raporun sırası korunuyo
 
 ---
 
-## 2. İncelemenin yanlış çıkan maddesi
+## 2. İncelemenin yanlış çıkan maddeleri — rapor bunları KABUL ETTİ
+
+Yeni paket (`tao-github-repository-review(7).zip`, 07:17) iki düzeltmeyi metnine işledi:
+
+| Konu | Raporun yeni hali |
+|---|---|
+| `pg_cron` sıklığı | "Önceki iddiam YANLIŞTI; pg_cron 1.5+ aralık biçiminde 15 sn destekler" |
+| `kahvehaneZonePulse.ts` | "ÖNCEKİ TALİMAT GERİ ÇEKİLDİ — silinmez, `YeraltiKahvehaneMap.tsx` kullanıyor" |
+
+Ayrıca yeni talimat: *"erişilebilirlik analizini yeniden çalıştır, silmeden ÖNCE sonucu göster."*
+Ölçüm ve sonuç: **`docs/review/ERISILEBILIRLIK_VE_OLU_KOD.md`** — gerçek ölü dosya **0**,
+WCAG A/AA ihlali **0**, iki best-practice maddesi (landmark) onay bekliyor.
+
+## 2b. İncelemenin ilk sürümde yanlış çıkan maddesi (kayıt)
 
 **D5.1 — "`kahvehaneZonePulse.ts` ölü kod, sil":** ❌ yanlış.
 Dosya `components/YeraltiKahvehaneMap.tsx` tarafından import ediliyor
@@ -99,6 +112,7 @@ bir "temizlik" değil, o panellerin **engelleyicisi**.
 | 5 | **B6** — adaptasyon günlüğü paneli | D2 | ⏸ |
 | 6 | **D4/D5 + D3** — test oranı, medya sıkıştırma | paralel | ⏳ |
 | 7 | **A2.7** — eski Supabase projesini kapat | eski hesabın paneli | ⛔ sende |
+| 8 | **D5.1/D5.2** — ölü kod + erişilebilirlik ölçümü | — | ✅ **ölçüldü**, düzeltme onayı sende |
 
 ### Onay bekleyen kararlar (incelemenin Q'ları)
 
