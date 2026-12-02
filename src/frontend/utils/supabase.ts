@@ -223,7 +223,9 @@ export type CommandType =
   | "RESELL_DEBT"
   | "FORGIVE"
   | "COACH_LIMIT"
-  | "AUDIT_STRATEGY";
+  | "AUDIT_STRATEGY"
+  // T-ILH-06 — pazarlık girişi (karşı teklif/anlaşma olaylarını motor yazar)
+  | "NEGOTIATE_LOAN";
 
 export async function pushCommand(
   type: CommandType,

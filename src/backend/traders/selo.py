@@ -18,6 +18,10 @@ class SeloRoket(BaseTrader):
     nickname = "Selo Roket"
     archetype = "75x Hacim Patlaması & Momentum Manyağı"
     base_leverage = 75
+    # T-ILH-06: Selo pazarlık etmez — parayı görünce imzayı atar (repo karakteri).
+    bargain_stubbornness = 0.2
+    urgency = 0.9
+    no_bargain = True
 
     def __init__(self, min_trade_usdt: float = 10_000.0, streak_count: int = 5) -> None:
         super().__init__()

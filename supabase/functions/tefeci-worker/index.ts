@@ -512,6 +512,10 @@ const PYTHON_ONLY_COMMANDS = new Set([
   "FORGIVE",
   "COACH_LIMIT",
   "AUDIT_STRATEGY",
+  // T-ILH-06: pazarlık akışı — karşı teklif/anlaşma yalnız motorda üretilir
+  "NEGOTIATE_LOAN",
+  "LOAN_COUNTER_OFFER",
+  "LOAN_AGREED",
 ]);
 
 async function processPendingCommands(

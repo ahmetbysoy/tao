@@ -120,7 +120,9 @@ create policy "authenticated_insert_commands" on public.events
       'RESELL_DEBT',
       'FORGIVE',
       'COACH_LIMIT',
-      'AUDIT_STRATEGY'
+      'AUDIT_STRATEGY',
+      -- T-ILH-06: pazarlık girişi (python-only komut; çıktı olayları motor yazar)
+      'NEGOTIATE_LOAN'
     )
   );
 

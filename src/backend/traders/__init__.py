@@ -45,6 +45,14 @@ class BaseTrader:
     archetype: str = "Algoritmik Trader"
     base_leverage: int = 20
 
+    # --- T-ILH-06: pazarlık profili -------------------------------------
+    #: 0 = yumuşak (çok taviz verir), 2 = inatçı (az taviz verir).
+    bargain_stubbornness: float = 1.0
+    #: 0-1: nakit aciliyeti; yüksekse daha kolay anlaşır (metin tonunu da etkiler).
+    urgency: float = 0.5
+    #: True → hiç pazarlık etmez, ilk teklifi kabul eder.
+    no_bargain: bool = False
+
     #: Pozisyon büyüklüğü için izin verilen üst marj (execute_order ile aynı sınır).
     max_margin_fraction: float = 0.50
     min_margin_fraction: float = 0.05

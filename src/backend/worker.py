@@ -67,6 +67,7 @@ from src.backend.exit_ladder import (
 from src.backend.flow import FlowTracker
 from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
+from src.backend.negotiation import counter_offer
 from src.backend.risk_memory import RiskMemory
 from src.backend.logexport import (
     classify_exit,
@@ -1209,6 +1210,75 @@ class TefeciWorker:
                             debt.trader_id,
                             f"{trader.nickname if trader else debt.trader_id} kasasından ${collect_amt:,.2f} tahsil edildi! Kalan borç: ${debt.current_owed():,.2f}",
                             payload={"collected": collect_amt, "remaining": round(debt.current_owed(), 2)},
+                        )
+
+            elif ev_type == "NEGOTIATE_LOAN":
+                # T-ILH-06: teklif → karşı teklif → anlaşma (deterministik, 2-3 tur)
+                target_id = trader_id or str(payload.get("trader_id") or "")
+                trader = self.trader_map.get(target_id)
+                if trader is not None:
+                    principal = max(100.0, min(25_000.0, float(payload.get("principal") or 1000.0)))
+                    offer_rate = max(0.02, min(0.50, float(payload.get("rate") or 0.25)))
+                    term_days = max(1, min(25, int(payload.get("term_days") or 10)))
+                    round_no = max(1, int(payload.get("round_no") or 1))
+                    credit = self._credit_for(target_id)
+                    answer = counter_offer(
+                        offer_rate,
+                        offer_term_days=term_days,
+                        round_no=round_no,
+                        credit_rating=credit.rating,
+                        debt_pressure_pct=float(getattr(trader, "debt_pressure_pct", 0) or 0),
+                        stubbornness=float(trader.bargain_stubbornness),
+                        no_bargain=bool(trader.no_bargain),
+                    )
+                    if not answer.accepted:
+                        self.last_signals[target_id] = f"Pazarlık: {answer.speech}"
+                        await self.ledger.sync.insert_event(
+                            "LOAN_COUNTER_OFFER",
+                            target_id,
+                            answer.speech,
+                            payload={
+                                "principal": principal,
+                                "offered_rate": offer_rate,
+                                "counter_rate": answer.rate,
+                                "counter_term_days": answer.term_days,
+                                "round_no": answer.round_no,
+                                "credit_rating": credit.rating,
+                                "speech": answer.speech,
+                            },
+                        )
+                    else:
+                        if not await self._charge(
+                            "ISSUE_DEBT", amount=principal, trader_id=target_id, user_id=user_id
+                        ):
+                            return
+                        debt = await self.ledger.issue_debt(
+                            trader_id=target_id,
+                            principal=principal,
+                            interest_rate=answer.rate,
+                            compounding_period_s=120,
+                            duration_s=answer.term_days * 24 * 3600,
+                        )
+                        self.balances[target_id] = round(
+                            self.balances.get(target_id, 0.0) + principal, 4
+                        )
+                        self.last_signals[target_id] = f"Anlaşma: {answer.speech}"
+                        await self._sync_trader(target_id)
+                        await self.ledger.sync.insert_event(
+                            "LOAN_AGREED",
+                            target_id,
+                            f"{trader.nickname} ile el sıkışıldı: ${principal:,.0f} "
+                            f"(%{answer.rate * 100:.0f}, {answer.term_days} gün)",
+                            payload={
+                                "debt_id": debt.debt_id,
+                                "principal": principal,
+                                "rate": answer.rate,
+                                "term_days": answer.term_days,
+                                "round_no": answer.round_no,
+                                "credit_rating": credit.rating,
+                                "collection_rate_pct": credit.collection_rate_pct,
+                                "speech": answer.speech,
+                            },
                         )
 
             elif ev_type == "ISSUE_DEBT":

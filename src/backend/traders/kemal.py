@@ -19,6 +19,9 @@ class TahtaKemal(BaseTrader):
     nickname = "Tahta Kemal"
     archetype = "Emir Defteri Dengesizliği & Spoofing Dedektörü (20x)"
     base_leverage = 20
+    # T-ILH-06: Kemal inatçı — her puanı pazarlık konusu yapar.
+    bargain_stubbornness = 1.8
+    urgency = 0.3
 
     def __init__(self, obi_threshold: float = 0.75, spoofing_window_ms: int = 200) -> None:
         super().__init__()

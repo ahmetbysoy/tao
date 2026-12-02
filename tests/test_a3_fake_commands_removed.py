@@ -38,6 +38,8 @@ REAL_COMMANDS = (
     "FORGIVE",
     "COACH_LIMIT",
     "AUDIT_STRATEGY",
+    # T-ILH-06: pazarlık girişi (çıktı olayları LOAN_* motor tarafından yazılır)
+    "NEGOTIATE_LOAN",
 )
 
 
