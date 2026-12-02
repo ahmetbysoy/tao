@@ -25,6 +25,8 @@ import aiohttp
 import websockets
 from websockets.exceptions import ConnectionClosed
 
+from src.backend.health import FeedHealth, FeedHealthTracker
+
 logger = logging.getLogger("tefeci.feed")
 
 BINANCE_FSTREAM_BASE = "wss://fstream.binance.com/stream"
@@ -190,12 +192,19 @@ class BinanceFuturesFeed:
         self._callbacks: List[EventCallback] = []
         self._running = False
         self._last_msg_monotonic = 0.0
+        # T-ILH-08: sağlık sayaçları (rozet + bayat veri kapısı aynı kaynağı okur)
+        self.health_tracker = FeedHealthTracker(streams=self.symbols)
         self.latest_book: Dict[str, BookTickerEvent] = {}
         self.latest_mark: Dict[str, MarkPriceEvent] = {}
         self.latest_depth: Dict[str, DepthEvent] = {}
 
     def on_event(self, callback: EventCallback) -> None:
         self._callbacks.append(callback)
+
+    def health(self, now_ms: Optional[int] = None) -> FeedHealth:
+        """Anlık feed sağlığı; `now_ms` test edilebilirlik için dışarıdan verilebilir."""
+        stamp = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        return self.health_tracker.snapshot(now_ms=stamp)
 
     async def _dispatch(self, event: MarketEvent) -> None:
         if isinstance(event, BookTickerEvent):
@@ -225,6 +234,7 @@ class BinanceFuturesFeed:
                 ) as ws:
                     attempt = 0
                     self._last_msg_monotonic = time.monotonic()
+                    self.health_tracker.record_connect(int(time.time() * 1000))
                     sym_list = ", ".join(s.upper().replace("USDT", "") for s in self.symbols)
                     logger.info("[FEED] Connected to Binance Futures WSS (%s).", sym_list)
 
@@ -241,11 +251,13 @@ class BinanceFuturesFeed:
                             break
 
                         self._last_msg_monotonic = time.monotonic()
+                        self.health_tracker.record_message(int(time.time() * 1000))
                         event = parse_stream_message(raw)
                         if event is not None:
                             await self._dispatch(event)
 
             except (ConnectionClosed, OSError, websockets.WebSocketException) as exc:
+                self.health_tracker.record_disconnect()
                 logger.warning("WSS connection lost (%s)", exc)
             except asyncio.CancelledError:
                 self._running = False

@@ -17,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hapticShort } from "../utils/haptics";
+import { describeFeedHealth, evaluateFeedHealth } from "../utils/feedHealth";
 import { TAO_SPRING_SNAPPY, tactileTapSubtle } from "../utils/motion";
 import { pwaNotifications } from "../utils/pwaNotifications";
 import { ROOM_ORDER, ROOM_THEMES } from "../utils/roomThemes";
@@ -102,6 +103,17 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
 
   const activeRoomTheme = ROOM_THEMES[activeTab] ?? ROOM_THEMES.market;
 
+  // T-ILH-08: 3 durumlu veri sağlığı (CANLI / BAYAT / KOPUK). Eşik motordaki
+  // `STALE_LIMIT_MS` ile aynı — bayat veride motor emir açmıyor, rozet de yalan
+  // söylemiyor. `Ticks` boşsa (henüz ilk mesaj yok) durum KOPUK sayılır.
+  const lastTickMs = Object.values(ticks).reduce(
+    (max, tick) => Math.max(max, tick?.updatedAtMs ?? 0),
+    0
+  );
+  const feedHealth = describeFeedHealth(
+    evaluateFeedHealth({ connected: binanceConnected, lastMessageMs: lastTickMs }, nowMs)
+  );
+
   return (
     <header
       className={`sticky top-0 z-30 border-b bg-[#07080d]/92 shadow-[0_8px_30px_rgba(0,0,0,0.55)] backdrop-blur-xl transition-colors duration-300 ${activeRoomTheme.headerBorderClass}`}
@@ -135,14 +147,14 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 flex flex-nowrap items-center gap-1.5 font-mono text-[9px] whitespace-nowrap text-zinc-400 lg:gap-2 lg:text-[10px]">
-                <span className="inline-flex items-center gap-0.5">
-                  <Radio
-                    className={`h-2.5 w-2.5 lg:h-3 lg:w-3 ${
-                      binanceConnected ? "text-emerald-400" : "text-red-500"
-                    }`}
-                  />
+                <span
+                  className="inline-flex items-center gap-0.5"
+                  aria-label={`Veri sağlığı: ${feedHealth.label} — ${feedHealth.description}`}
+                  title={feedHealth.description}
+                >
+                  <Radio className={`h-2.5 w-2.5 lg:h-3 lg:w-3 ${feedHealth.toneClass}`} />
                   <span className="hidden sm:inline">WSS:</span>
-                  {binanceConnected ? "CANLI" : "KOPUK"}
+                  {feedHealth.label}
                 </span>
                 <span className="inline-flex items-center gap-0.5">
                   <Database

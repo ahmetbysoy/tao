@@ -54,6 +54,7 @@ from src.backend.feed import (
     MarkPriceEvent,
     MarketEvent,
 )
+from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
 from src.backend.traders import BaseTrader, TradeSignal
 from src.backend.traders.perf import TradeRecord
@@ -333,6 +334,17 @@ class TefeciWorker:
         self._last_regime_ms = now_ms
 
     async def execute_order(self, signal: TradeSignal) -> Optional[Position]:
+        # T-ILH-08: bayat/bağlantısız veride emir açılmaz (sessiz hata yerine açık ret)
+        health = self.feed.health()
+        if not allows_trading(health):
+            logger.warning(
+                "[FEED-GUARD] %s sinyali reddedildi — veri %s (yaş=%sms)",
+                signal.trader_id,
+                health.status,
+                health.last_msg_age_ms,
+            )
+            return None
+
         # One active position per trader per symbol
         for pos in self.positions.values():
             if pos.trader_id == signal.trader_id and pos.symbol == signal.symbol:
@@ -1340,6 +1352,7 @@ class TefeciWorker:
                 ),
                 "supabase_connected": self.ledger.sync.connected,
                 "symbols": list(self.symbols),
+                "feed": self.feed.health().as_dict(),
             },
             status=status,
             headers={"Access-Control-Allow-Origin": "*"},
