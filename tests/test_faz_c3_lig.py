@@ -222,3 +222,17 @@ def test_process_command_reads_event_owner_for_economy():
     block = src.split("async def _process_command", 1)[1][:900]
     assert 'cmd.get("user_id")' in block, "komut sahibi olaydan okunmalı"
     assert "user_id=user_id" in src, "_charge çağrıları sahibi geçirmeli"
+
+
+def test_league_nickname_has_stable_guest_fallback():
+    """Misafir oyuncuların profili yok; sıralama okunaksız olmamalı."""
+    path = MIGRATIONS / "20261203094000_tefeci_league_nicknames.sql"
+    assert path.exists(), "takma ad yedeği migration'ı yok"
+    flat = _flat(_read(path))
+    assert "create or replace view public.tefeci_league" in flat
+    assert "nullif(btrim(p.nickname), '')" in flat
+    assert "'misafir '" in flat, "misafir yedeği olmalı"
+    assert "substr(l.user_id::text" in flat
+    # Yine salt okunur
+    assert "grant select on public.tefeci_league to anon, authenticated" in flat
+    assert "revoke all on public.tefeci_league from public" in flat

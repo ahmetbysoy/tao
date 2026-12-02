@@ -133,7 +133,10 @@ create or replace view public.tefeci_league
 with (security_invoker = off) as
 select
   l.user_id,
-  coalesce(p.nickname, 'İsimsiz Reis') as nickname,
+  coalesce(
+    nullif(btrim(p.nickname), ''),
+    'Misafir ' || upper(substr(l.user_id::text, 1, 4))
+  ) as nickname,
   p.avatar_url,
   l.capital,
   l.reputation,
