@@ -55,6 +55,10 @@ function loadAmbientAudio(): Promise<AmbientAudioInstance> {
 }
 import { cinematicDirector } from "../utils/cinematicDirector";
 import {
+  TefeciLedgerRow,
+  fetchTefeciLedger,
+} from "../utils/tefeciLedger";
+import {
   loadPatronCareer,
   PatronCareerState,
   recordPatronAction,
@@ -141,6 +145,7 @@ import {
   syncCupParticipantStats,
 } from "../utils/mahalleKupasi";
 import {
+  CommandType,
   DebtRow,
   EquitySnapshotRow,
   EventRow,
@@ -405,6 +410,9 @@ export function useGameState() {
   // FAZ B6: Adaptasyon Günlüğü paneli (mevcut `events` aboneliğini okur, yeni hat açmaz).
   const [adaptationLogOpen, setAdaptationLogOpen] = useState(false);
   const [adaptationFocusTraderId, setAdaptationFocusTraderId] = useState<string | null>(null);
+  // FAZ C1-C2: Tefeci Masası — sermaye/itibar maliyetli komut paneli.
+  const [tefeciMasasiOpen, setTefeciMasasiOpen] = useState(false);
+  const [tefeciLedger, setTefeciLedger] = useState<TefeciLedgerRow | null>(null);
   const [loanModalTrader, setLoanModalTrader] = useState<TraderVoiceId>("selo");
   const [ledgerSheetOpen, setLedgerSheetOpen] = useState(false);
   const [settingsSheetOpen, setSettingsSheetOpen] = useState(false);
@@ -1054,6 +1062,51 @@ export function useGameState() {
       "success"
     );
   };
+
+  // FAZ C1-C2 — Tefeci Masası: açılışta ev defterini (sermaye/itibar) oku.
+  const openTefeciMasasi = useCallback(() => {
+    playClick();
+    hapticShort();
+    setTefeciMasasiOpen(true);
+    void fetchTefeciLedger().then((row) => {
+      if (row) setTefeciLedger(row);
+    });
+  }, []);
+
+  const closeTefeciMasasi = useCallback(() => {
+    playClick();
+    setTefeciMasasiOpen(false);
+  }, []);
+
+  /**
+   * C2.1 — ekonomik komut gönderimi. Maliyetin gerçek uygulaması motorda
+   * (`apply_command`); burada yalnız komut kuyruğa yazılır ve oyuncuya
+   * sonuç geri bildirimi verilir.
+   */
+  const handleTefeciCommand = useCallback(
+    async (
+      type: CommandType,
+      traderId: string,
+      payload: Record<string, unknown>,
+      label: string
+    ): Promise<boolean> => {
+      const trader = traders.find((t) => t.id === traderId);
+      const nickname = trader?.nickname ?? traderId;
+      const ok = await pushCommand(type, traderId, `${label}: ${nickname}`, payload);
+      if (!ok) {
+        addToast("Komut Kaydedilemedi", "Supabase bağlantısı yanıt vermedi.", "danger");
+        return false;
+      }
+      // Görev sayacı: tahsilat dışındaki komutlar "issue_senet" hattında sayılmaz.
+      if (type === "COLLECT_DEBT") recordPatronAction("collect_debt", 1);
+      addToast(`${label} Gönderildi`, `${nickname} için motor komutu kuyruğa alındı.`, "gold");
+      void fetchTefeciLedger().then((row) => {
+        if (row) setTefeciLedger(row);
+      });
+      return true;
+    },
+    [traders, addToast]
+  );
 
   const handleToggleCrt = () => {
     const next = !crtOn;
@@ -1719,6 +1772,11 @@ export function useGameState() {
   return {
     setAdaptationFocusTraderId,
     setAdaptationLogOpen,
+    tefeciMasasiOpen,
+    tefeciLedger,
+    openTefeciMasasi,
+    closeTefeciMasasi,
+    handleTefeciCommand,
     adaptationFocusTraderId,
     adaptationLogOpen,
     activeCandles,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 import os
 import time
 import uuid
@@ -12,7 +13,11 @@ from typing import Any, Dict, List, Literal, Optional
 
 logger = logging.getLogger("tefeci.ledger")
 
-DebtStatus = Literal["teklif", "aktif", "gecikti", "patladı", "ödendi"]
+#: FAZ C1.1 — ev defteri (tefeci_ledger) sabit satır kimliği. Sabit olması
+#: upsert'i idempotent yapar: her tick yeni satır açmaz.
+HOUSE_LEDGER_ID = "00000000-0000-0000-0000-00000000cafe"
+
+DebtStatus = Literal["teklif", "aktif", "gecikti", "patladı", "ödendi", "devredildi"]
 
 #: D1.4b — TS worker'ın uyguladığı bileşik faiz tavanı: anaparanın en fazla 15 katı.
 #: Python tarafına taşındı ki tek motora geçiş oyuncu beklentisini bozmasın.
@@ -242,6 +247,49 @@ class SupabaseSync:
         except Exception:
             logger.exception("Failed deleting stale rows on %s", table)
 
+    # --- FAZ C1.1: tefeci sermaye/itibar defteri -----------------------------
+
+    async def load_tefeci_ledger(self) -> Optional[Dict[str, Any]]:
+        """Ev defterini (user_id IS NULL) döndürür; yoksa None."""
+        if self._client is None:
+            return None
+        try:
+            res = await asyncio.to_thread(
+                lambda: self._client.table("tefeci_ledger")
+                .select("*")
+                .is_("user_id", "null")
+                .limit(1)
+                .execute()
+            )
+            rows = list(res.data or [])
+            return rows[0] if rows else None
+        except Exception:
+            logger.exception("Failed loading tefeci_ledger")
+            return None
+
+    async def save_tefeci_ledger(self, fields: Dict[str, Any]) -> None:
+        """Ev defterini upsert eder (tek satır: user_id NULL)."""
+        if self._client is None:
+            logger.debug("Supabase tefeci_ledger save: %s", fields)
+            return
+        try:
+            await asyncio.to_thread(
+                lambda: self._client.table("tefeci_ledger")
+                .upsert(
+                    {
+                        "id": HOUSE_LEDGER_ID,
+                        "user_id": None,
+                        **fields,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                    on_conflict="id",
+                )
+                .execute()
+            )
+        except Exception:
+            logger.exception("Supabase tefeci_ledger save failed")
+            return
+
     async def fetch_all(self, table: str, limit: int = 200) -> List[Dict[str, Any]]:
         if self._client is None:
             return []
@@ -342,6 +390,43 @@ class DebtLedger:
         await self.sync.update_table(
             "debts", debt.debt_id, {"interest_rate": debt.interest_rate}
         )
+        return debt
+
+    async def restructure(self, debt_id: str, interest_rate: float, duration_s: int) -> DebtRecord:
+        """C2.1 — vade uzat + faiz düşür (RESTRUCTURE)."""
+        debt = self.debts[debt_id]
+        now_ms = int(time.time() * 1000)
+        debt.interest_rate = round(max(0.005, interest_rate), 6)
+        debt.due_date_ms = now_ms + int(duration_s) * 1000
+        if debt.status == "gecikti":
+            debt.status = "aktif"
+        await self.sync.update_table(
+            "debts",
+            debt.debt_id,
+            {
+                "interest_rate": debt.interest_rate,
+                "due_date_ms": debt.due_date_ms,
+                "status": debt.status,
+            },
+        )
+        return debt
+
+    async def forgive(self, debt_id: str) -> DebtRecord:
+        """C2.1 — borcu sil (FORGIVE): kalan anapara kapanır, durum 'ödendi'."""
+        debt = self.debts[debt_id]
+        debt.status = "ödendi"
+        await self.sync.update_table("debts", debt.debt_id, {"status": debt.status})
+        return debt
+
+    async def resell(self, debt_id: str) -> DebtRecord:
+        """C2.1 — alacağı iskontolu devret (RESELL_DEBT).
+
+        Borçlu (trader) DEĞİŞMEZ; alacak başka bir tefeciye satılır → borç bizim
+        defterimizde kapanır, karşılığında iskontolu nakit girer.
+        """
+        debt = self.debts[debt_id]
+        debt.status = "devredildi"
+        await self.sync.update_table("debts", debt.debt_id, {"status": debt.status})
         return debt
 
     async def record_enforcer(self, debt_id: str) -> DebtRecord:

@@ -31,6 +31,19 @@ from src.backend.exchange_sim import (
     calculate_vwap_fill_price,
 )
 from src.backend.regime import MIN_SAMPLES as REGIME_MIN_SAMPLES, detect_regime
+#: C2.1 RESELL_DEBT — alacağın iskontolu devir oranı (nakit girişi).
+RESELL_DISCOUNT = 0.80
+#: C2.1 COACH_LIMIT — tavanın max_lev'e oranı.
+COACH_CEILING_PCT = 0.80
+
+from src.backend.tefeci_economy import (
+    TefeciState,
+    apply_command,
+    command_cost_hint,
+    compute_roe,
+    parse_state,
+    restructure_terms,
+)
 from src.backend.repayment import choose_repayment, compute_repayment_amount
 from src.backend.tur2_engine import compute_debt_endurance
 from src.backend.feed import (
@@ -130,6 +143,8 @@ class TefeciWorker:
         self.feed = BinanceFuturesFeed(symbols=symbols)
         self.rest = BinanceRestClient()
         self.ledger = DebtLedger()
+        # FAZ C1: tefeci ekonomisi — sermaye/itibar defteri (Supabase'deki ev satırı).
+        self.tefeci_state: TefeciState = TefeciState()
 
         self.traders: List[BaseTrader] = [
             FitilciMehmet(),
@@ -780,6 +795,71 @@ class TefeciWorker:
         )
         return selo_debt
 
+    # --- FAZ C1: tefeci ekonomisi -------------------------------------------------
+
+    async def _load_tefeci_state(self) -> None:
+        """Ev defterini (tefeci_ledger, user_id IS NULL) yükler; yoksa varsayılan."""
+        try:
+            row = await self.ledger.sync.load_tefeci_ledger()
+        except Exception:
+            logger.exception("[ECONOMY] Defter yüklenemedi, varsayılanla devam")
+            row = None
+        self.tefeci_state = parse_state(row)
+        logger.info(
+            "[ECONOMY] Sermaye $%.2f | İtibar %.1f/100 | Verilen $%.2f | Tahsil $%.2f | Zarar $%.2f",
+            self.tefeci_state.capital,
+            self.tefeci_state.reputation,
+            self.tefeci_state.total_lent,
+            self.tefeci_state.total_collected,
+            self.tefeci_state.default_loss,
+        )
+
+    async def _persist_tefeci_state(self) -> None:
+        await self.ledger.sync.save_tefeci_ledger(
+            {
+                "capital": round(self.tefeci_state.capital, 4),
+                "reputation": round(self.tefeci_state.reputation, 4),
+                "total_lent": round(self.tefeci_state.total_lent, 4),
+                "total_collected": round(self.tefeci_state.total_collected, 4),
+                "default_loss": round(self.tefeci_state.default_loss, 4),
+            }
+        )
+
+    async def _charge(
+        self,
+        command: str,
+        *,
+        amount: float = 0.0,
+        overdue: bool = False,
+        trader_id: str = "",
+    ) -> bool:
+        """Komut maliyetini uygular. False → komut REDDEDİLDİ, oyun durumu değişmez."""
+        result = apply_command(self.tefeci_state, command, amount=amount, overdue=overdue)
+        if not result.ok:
+            logger.warning("[ECONOMY] %s reddedildi (%s): %s", command, trader_id, result.error)
+            await self.ledger.sync.insert_event(
+                "SYSTEM",
+                trader_id,
+                f"Komut reddedildi — {command}: {result.error}",
+                payload={"command": command, "reason": result.error},
+            )
+            return False
+        self.tefeci_state = result.state
+        await self._persist_tefeci_state()
+        logger.info(
+            "[ECONOMY] %s uygulandı → sermaye $%.2f (%+.2f), itibar %.1f (%+.1f)",
+            command,
+            result.state.capital,
+            result.delta_capital,
+            result.state.reputation,
+            result.delta_reputation,
+        )
+        return True
+
+    def _roe(self) -> float:
+        profit = self.tefeci_state.total_collected - self.tefeci_state.default_loss
+        return compute_roe(profit, self.tefeci_state.capital)
+
     async def _find_active_debt(self, debt_id: Optional[str], trader_id: Optional[str]) -> Optional[DebtRecord]:
         if debt_id and debt_id in self.ledger.debts:
             return self.ledger.debts[debt_id]
@@ -803,6 +883,10 @@ class TefeciWorker:
             if ev_type == "DOUBLE_INTEREST":
                 debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
                 if debt:
+                    if not await self._charge(
+                        ev_type, overdue=debt.status == "gecikti", trader_id=debt.trader_id
+                    ):
+                        return
                     await self.ledger.double_interest(debt.debt_id)
                     trader = self.trader_map.get(debt.trader_id)
                     if trader:
@@ -818,6 +902,8 @@ class TefeciWorker:
 
             elif ev_type == "SEND_ENFORCER":
                 target_id = trader_id or str(payload.get("trader_id") or "")
+                if not await self._charge("SEND_ENFORCER", trader_id=target_id):
+                    return
                 trader = self.trader_map.get(target_id)
                 debt = await self._find_active_debt(payload.get("debt_id"), target_id)
                 if debt:
@@ -847,6 +933,10 @@ class TefeciWorker:
                     requested = float(payload.get("amount") or min(bal * 0.5, owed))
                     collect_amt = round(min(bal, owed, max(0.0, requested)), 2)
                     if collect_amt > 0:
+                        if not await self._charge(
+                            "COLLECT_DEBT", amount=collect_amt, trader_id=debt.trader_id
+                        ):
+                            return
                         self.balances[debt.trader_id] = round(bal - collect_amt, 4)
                         await self.ledger.repay(debt.debt_id, collect_amt)
                         trader = self.trader_map.get(debt.trader_id)
@@ -865,6 +955,8 @@ class TefeciWorker:
                     principal = max(100.0, min(25_000.0, float(payload.get("principal") or 1000.0)))
                     rate = max(0.02, min(0.50, float(payload.get("interest_rate") or 0.10)))
                     duration_s = max(60, min(7200, int(payload.get("duration_s") or 600)))
+                    if not await self._charge("ISSUE_DEBT", amount=principal, trader_id=target_id):
+                        return
                     debt = await self.ledger.issue_debt(
                         trader_id=target_id,
                         principal=principal,
@@ -891,9 +983,174 @@ class TefeciWorker:
                 if pos is None and trader_id:
                     pos = next((p for p in self.positions.values() if p.trader_id == trader_id), None)
                 if pos is not None:
+                    if not await self._charge("FORCE_CLOSE", trader_id=pos.trader_id):
+                        return
                     book = self.feed.latest_book.get(pos.symbol)
                     exit_px = ((book.bid_price + book.ask_price) / 2.0) if book else pos.entry_price
                     await self._close_position(pos, exit_px, "Tefeci emriyle zorla kapatıldı")
+
+            elif ev_type == "RESTRUCTURE":
+                # C2.1: vade ×1.5, faiz ×0.6, anaparanın %10'u kadar teminat tahsil edilir.
+                debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
+                if debt:
+                    now_ms = int(time.time() * 1000)
+                    remaining_s = max(60, int((debt.due_date_ms - now_ms) / 1000) or 600)
+                    terms = restructure_terms(
+                        principal=debt.current_owed(),
+                        interest_rate=debt.interest_rate,
+                        duration_s=remaining_s,
+                        trader_balance=self.balances.get(debt.trader_id, 0.0),
+                    )
+                    if not await self._charge(
+                        "RESTRUCTURE", amount=terms.collateral, trader_id=debt.trader_id
+                    ):
+                        return
+                    if terms.collateral > 0:
+                        self.balances[debt.trader_id] = round(
+                            self.balances.get(debt.trader_id, 0.0) - terms.collateral, 4
+                        )
+                    await self.ledger.restructure(
+                        debt.debt_id, terms.interest_rate, terms.duration_s
+                    )
+                    trader = self.trader_map.get(debt.trader_id)
+                    if trader:
+                        trader.trigger_fear(trades=1)
+                        self.last_signals[debt.trader_id] = (
+                            f"Yapılandırma: faiz %{terms.interest_rate*100:.1f}, "
+                            f"{terms.duration_s}s vade, ${terms.collateral:,.2f} teminat"
+                        )
+                        await self._sync_trader(debt.trader_id)
+                    await self.ledger.sync.insert_event(
+                        "SYSTEM",
+                        debt.trader_id,
+                        f"Borç yapılandırıldı: faiz %{terms.interest_rate*100:.1f}, "
+                        f"vade {terms.duration_s}s, teminat ${terms.collateral:,.2f}",
+                        payload={
+                            "debt_id": debt.debt_id,
+                            "interest_rate": terms.interest_rate,
+                            "duration_s": terms.duration_s,
+                            "collateral": terms.collateral,
+                        },
+                    )
+
+            elif ev_type == "SEIZE_COLLATERAL":
+                # C2.1: teminata el koy — kasadan borç kadar kes, borcu 1$'a indir
+                # (itibar -1). Trader kurtulur, tefeci nakit alır ama alacağın
+                # gelecekteki faizini kaybeder → kısa/uzun vade çelişkisi (C1.3).
+                debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
+                target_id = debt.trader_id if debt else (trader_id or str(payload.get("trader_id") or ""))
+                bal = self.balances.get(target_id, 0.0)
+                owed = debt.current_owed() if debt else 0.0
+                requested = float(payload.get("amount") or 0.0)
+                amount = round(max(0.0, min(bal, requested or max(0.0, owed - 1.0))), 2)
+                if target_id in self.balances and amount > 0:
+                    if not await self._charge("SEIZE_COLLATERAL", amount=amount, trader_id=target_id):
+                        return
+                    if debt:
+                        await self.ledger.repay(debt.debt_id, amount)
+                    self.balances[target_id] = round(bal - amount, 4)
+                    trader = self.trader_map.get(target_id)
+                    if trader:
+                        trader.mood = "busted" if self.balances[target_id] <= 0.01 else "panicked"
+                        self.last_signals[target_id] = f"Teminat el konuldu: ${amount:,.2f}"
+                        await self._sync_trader(target_id)
+                    await self.ledger.sync.insert_event(
+                        "SYSTEM",
+                        target_id,
+                        f"Teminata el konuldu: ${amount:,.2f}. Kalan kasa ${self.balances[target_id]:,.2f}",
+                        payload={"seized": amount, "remaining_balance": self.balances[target_id]},
+                    )
+
+            elif ev_type == "RESELL_DEBT":
+                # C2.1: alacağı iskontolu devret (itibar -2). Borçlu DEĞİŞMEZ;
+                # alacağın %80'i kadar nakit girer, %20'si zarar yazılır.
+                debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
+                if debt:
+                    owed = round(debt.current_owed(), 2)
+                    proceeds = round(owed * RESELL_DISCOUNT, 2)
+                    if not await self._charge("RESELL_DEBT", amount=proceeds, trader_id=debt.trader_id):
+                        return
+                    await self.ledger.resell(debt.debt_id)
+                    await self.ledger.sync.insert_event(
+                        "SYSTEM",
+                        debt.trader_id,
+                        f"Alacak devredildi: ${owed:,.2f} → ${proceeds:,.2f} nakit "
+                        f"(%{(1 - RESELL_DISCOUNT) * 100:.0f} iskonto). Borçlu aynı kaldı.",
+                        payload={
+                            "debt_id": debt.debt_id,
+                            "owed": owed,
+                            "proceeds": proceeds,
+                            "discount": round(1 - RESELL_DISCOUNT, 4),
+                        },
+                    )
+
+            elif ev_type == "FORGIVE":
+                # C2.1: borcu sil — sermaye DEĞİŞMEZ, zarar olarak yazılır (itibar +15).
+                debt = await self._find_active_debt(payload.get("debt_id"), trader_id)
+                if debt:
+                    amount = round(debt.current_owed(), 2)
+                    if not await self._charge("FORGIVE", amount=amount, trader_id=debt.trader_id):
+                        return
+                    await self.ledger.forgive(debt.debt_id)
+                    trader = self.trader_map.get(debt.trader_id)
+                    if trader:
+                        trader.mood = "greedy"
+                        self.last_signals[debt.trader_id] = f"Borç affedildi: ${amount:,.2f}"
+                        await self._sync_trader(debt.trader_id)
+                    await self.ledger.sync.insert_event(
+                        "SYSTEM",
+                        debt.trader_id,
+                        f"{trader.nickname if trader else debt.trader_id} borcu affedildi: ${amount:,.2f}",
+                        payload={"debt_id": debt.debt_id, "forgiven": amount},
+                    )
+
+            elif ev_type == "COACH_LIMIT":
+                # C2.1: koçluk — kaldıraç tavanını sıkılaştır (itibar +1).
+                target_id = trader_id or str(payload.get("trader_id") or "")
+                trader = self.trader_map.get(target_id)
+                if trader:
+                    if not await self._charge("COACH_LIMIT", trader_id=target_id):
+                        return
+                    ceiling = trader.apply_lev_ceiling(pct_of_max=COACH_CEILING_PCT, trades=3)
+                    self.last_signals[target_id] = (
+                        f"Koçluk: 3 işlem boyunca kaldıraç tavanı {ceiling:.1f}x"
+                    )
+                    await self._sync_trader(target_id)
+                    await self.ledger.sync.insert_event(
+                        "SYSTEM",
+                        target_id,
+                        f"Koçluk devrede: 3 işlem boyunca kaldıraç {ceiling:.1f}x'i geçemez.",
+                        payload={
+                            "lev_ceiling": ceiling,
+                            "trades": 3,
+                            "max_lev": trader.params["max_lev"],
+                        },
+                    )
+
+            elif ev_type == "AUDIT_STRATEGY":
+                # C2.1/C1.3: strateji denetimi — ücretsiz, ROE raporu üretir.
+                target_id = trader_id or str(payload.get("trader_id") or "")
+                trader = self.trader_map.get(target_id)
+                roe_pct = round(self._roe() * 100, 2)
+                hint = command_cost_hint("AUDIT_STRATEGY")
+                if trader:
+                    self.last_signals[target_id] = (
+                        f"Denetim: {trader.last_calibration_reason or 'kayıt yok'} | ROE %{roe_pct:.2f}"
+                    )
+                    await self._sync_trader(target_id)
+                await self.ledger.sync.insert_event(
+                    "SYSTEM",
+                    target_id,
+                    f"Strateji denetimi — ROE %{roe_pct:.2f} | sermaye "
+                    f"${self.tefeci_state.capital:,.2f} | itibar {self.tefeci_state.reputation:.0f}/100 "
+                    f"({hint})",
+                    payload={
+                        "roe": roe_pct,
+                        "capital": self.tefeci_state.capital,
+                        "reputation": self.tefeci_state.reputation,
+                        "calibration": trader.last_calibration_reason if trader else "",
+                    },
+                )
 
             else:
                 # A3: bilinmeyen/kaldırılmış komut tipleri sessizce yutulmaz, reddedilir.
@@ -1155,6 +1412,7 @@ class TefeciWorker:
             logger.info("[LEASE] Motor kilidi alındı: %s", self.engine_owner)
 
         await self._bootstrap_state()
+        await self._load_tefeci_state()
 
         app = web.Application()
         app.router.add_get("/health", self._health_handler)

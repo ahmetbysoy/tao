@@ -113,9 +113,39 @@ create policy "authenticated_insert_commands" on public.events
       'SEND_ENFORCER',
       'COLLECT_DEBT',
       'ISSUE_DEBT',
-      'FORCE_CLOSE'
+      'FORCE_CLOSE',
+      -- FAZ C2.1: maliyetli ekonomik kararlar
+      'RESTRUCTURE',
+      'SEIZE_COLLATERAL',
+      'RESELL_DEBT',
+      'FORGIVE',
+      'COACH_LIMIT',
+      'AUDIT_STRATEGY'
     )
   );
+
+-- FAZ C1.1: tefeci sermayesi + itibar defteri (migration 20261203090000).
+create table if not exists public.tefeci_ledger (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  capital double precision not null default 10000,
+  reputation double precision not null default 50,
+  total_lent double precision not null default 0,
+  total_collected double precision not null default 0,
+  default_loss double precision not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.tefeci_ledger enable row level security;
+
+create policy "tefeci_ledger_select_own" on public.tefeci_ledger
+  for select to authenticated using (auth.uid() = user_id);
+create policy "tefeci_ledger_insert_own" on public.tefeci_ledger
+  for insert to authenticated with check (auth.uid() = user_id);
+create policy "tefeci_ledger_update_own" on public.tefeci_ledger
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- Panel: ev defteri salt okunur (yazma yalnız service_role / RLS bypass).
+create policy "tefeci_ledger_select_house" on public.tefeci_ledger
+  for select to authenticated using (user_id is null);
 
 -- K2: sistem olayları service_role ile yazılır (RLS bypass) — açık policy belge amaçlı.
 create policy "system_events_insert" on public.events

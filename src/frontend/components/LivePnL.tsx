@@ -323,7 +323,17 @@ const HoldToForceCloseButton: React.FC<{ onConfirm: () => void }> = ({ onConfirm
         onPointerLeave={stopHold}
         onPointerCancel={stopHold}
         onContextMenu={(e) => e.preventDefault()}
-        aria-label="Mekanik Kill-Switch: Zorla kapatmak için 900ms basılı tut"
+        /* WCAG 2.5.3 label-content-name-mismatch: erişilebilir ad, butonun GÖRÜNEN
+           tüm metnini içermek zorunda. Görünen metin iki parçalı:
+             - sol yarı: "ZORLA KAPAT" / basılı tutarken "KAPAT %n"
+             - emniyet kapağı: "BASILI TUT"
+           Bu yüzden ad dinamik kurulur; sabit metin audit'te 18 düğümde ihlal veriyordu. */
+        /* Not: Ad, görünen metinlerin BİRLEŞİK halini bitişik içermeli. axe görünen
+           metni "ZORLA KAPAT BASILI TUT" olarak normalize eder; araya tire koymak
+           kuralı yine düşürüyordu. */
+        aria-label={`${
+          holding ? `KAPAT ${Math.round(progress)}%` : "ZORLA KAPAT"
+        } BASILI TUT — 900 ms basılı tut (mekanik kill-switch)`}
         className="relative inline-flex min-h-[46px] min-w-[142px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-red-500/75 bg-zinc-950 px-3 text-[11px] font-black tracking-wider uppercase shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
       >
         {/* Armed chamber crimson charge bar (GPU scaleX) */}
@@ -347,7 +357,10 @@ const HoldToForceCloseButton: React.FC<{ onConfirm: () => void }> = ({ onConfirm
         >
           <span className="hazard-tape-capsule inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-black tracking-wider uppercase">
             <ShieldAlert className="h-3 w-3 shrink-0 text-amber-400" />
-            BASILI TUT
+            {/* WCAG 2.5.3: axe görünür metni alt düğümlerden BOŞLUKSUZ birleştirir
+                ("ZORLA KAPATBASILI TUT"). Baştaki boşluk, erişilebilir addaki
+                "ZORLA KAPAT BASILI TUT" ile eşleşmeyi sağlar (görsel etkisi yok). */}
+            {" BASILI TUT"}
           </span>
         </span>
       </button>

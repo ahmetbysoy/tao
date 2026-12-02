@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   Skull,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { EventRow } from "../utils/supabase";
 import {
@@ -24,6 +25,8 @@ interface NotificationFeedProps {
   events: EventRow[];
   /** FAZ B6: ADAPTASYON rozeti → Adaptasyon Günlüğü paneli. */
   onOpenAdaptationLog?: () => void;
+  /** FAZ C2.1: Tefeci Masası — ekonomik komutlar (maliyetli kararlar). */
+  onOpenTefeciMasasi?: () => void;
 }
 
 type FeedFilter = "ALL" | "TRADES" | "COLLECTIONS" | "LIQUIDATION";
@@ -104,7 +107,11 @@ function eventStyle(type: string) {
   }
 }
 
-export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events, onOpenAdaptationLog }) => {
+export const NotificationFeed: React.FC<NotificationFeedProps> = ({
+  events,
+  onOpenAdaptationLog,
+  onOpenTefeciMasasi,
+}) => {
   const [filter, setFilter] = useState<FeedFilter>("ALL");
 
   const filtered = useMemo(() => {
@@ -135,6 +142,17 @@ export const NotificationFeed: React.FC<NotificationFeedProps> = ({ events, onOp
           <Bell className="h-4 w-4 text-amber-400" />
           Canlı Bildirim Merkezi
         </h2>
+        {onOpenTefeciMasasi ? (
+          <button
+            type="button"
+            onClick={onOpenTefeciMasasi}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-200 transition hover:bg-amber-500/20"
+            aria-label="TEFECİ MASASI — sermaye, itibar ve borç komutları"
+          >
+            <Wallet className="h-3 w-3" />
+            TEFECİ MASASI
+          </button>
+        ) : null}
         {onOpenAdaptationLog ? (
           <button
             type="button"

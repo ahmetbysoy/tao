@@ -492,6 +492,23 @@ async function closePosition(
   });
 }
 
+/**
+ * FAZ C2.1 — Python motoruna ait komutlar.
+ *
+ * Edge function bu tipleri TALEP ETMEZ (processed=true yapmaz): sermaye/itibar
+ * muhasebesi tek yerde, `src/backend/worker.py` + `tefeci_economy.py` içinde.
+ * Burada işlenmiş gibi işaretlenirse komut sessizce yutulurdu (A3 ihlali).
+ * Misafir modunda olay `processed=false` bekler; motor ayağa kalkınca uygulanır.
+ */
+const PYTHON_ONLY_COMMANDS = new Set([
+  "RESTRUCTURE",
+  "SEIZE_COLLATERAL",
+  "RESELL_DEBT",
+  "FORGIVE",
+  "COACH_LIMIT",
+  "AUDIT_STRATEGY",
+]);
+
 async function processPendingCommands(
   db: RestDb,
   tickers: Record<string, MarketTicker>
@@ -502,6 +519,7 @@ async function processPendingCommands(
   let processedCount = 0;
 
   for (const cmd of pending) {
+    if (PYTHON_ONLY_COMMANDS.has(String(cmd.type || ""))) continue;
     // Atomic claim so concurrent triggers never double-execute
     const claimed = await db.patch(
       "events",

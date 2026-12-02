@@ -140,6 +140,10 @@ export const FundingOIMatrix = React.lazy(() =>
 export const AdaptationLog = React.lazy(() =>
   import("../components/AdaptationLog").then((mod) => ({ default: mod.AdaptationLog }))
 );
+// FAZ C2.1 — Tefeci Masası (ekonomik komutlar) yalnız açıldığında yüklenir.
+export const TefeciMasasi = React.lazy(() =>
+  import("../components/TefeciMasasi").then((mod) => ({ default: mod.TefeciMasasi }))
+);
 export const GameShell = React.lazy(() => import("../components/GameShell"));
 export const RoomPiyasa = React.lazy(() => import("../rooms/RoomPiyasa"));
 export const RoomReplay = React.lazy(() => import("../rooms/RoomReplay"));

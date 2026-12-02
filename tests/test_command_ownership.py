@@ -23,13 +23,26 @@ SUPABASE_TS = ROOT / "src" / "frontend" / "utils" / "supabase.ts"
 IDENTITY_TS = ROOT / "src" / "frontend" / "utils" / "commandIdentity.ts"
 EDGE_TS = ROOT / "supabase" / "functions" / "tefeci-worker" / "index.ts"
 
-COMMAND_TYPES = (
+#: A2 çekirdek komutları — tarihsel migration (20261202090000) bu beşliyi taşır.
+CORE_COMMAND_TYPES = (
     "DOUBLE_INTEREST",
     "SEND_ENFORCER",
     "COLLECT_DEBT",
     "ISSUE_DEBT",
     "FORCE_CLOSE",
 )
+
+#: FAZ C2.1 — maliyetli ekonomik kararlar (migration 20261203091000).
+C2_COMMAND_TYPES = (
+    "RESTRUCTURE",
+    "SEIZE_COLLATERAL",
+    "RESELL_DEBT",
+    "FORGIVE",
+    "COACH_LIMIT",
+    "AUDIT_STRATEGY",
+)
+
+COMMAND_TYPES = CORE_COMMAND_TYPES + C2_COMMAND_TYPES
 
 
 def _read(path: pathlib.Path) -> str:
@@ -81,10 +94,22 @@ def test_migration_keeps_read_path_open_for_legacy_rows(migration_sql):
 
 
 def test_migration_allows_only_the_five_real_commands(migration_sql):
-    for cmd in COMMAND_TYPES:
+    """A2 migration'ı tarihsel kayıttır: yalnız çekirdek beşliyi taşır."""
+    for cmd in CORE_COMMAND_TYPES:
         assert f"'{cmd}'" in migration_sql
     assert "TRIGGER_TEST_TRADE" not in migration_sql
     assert "SIMULATE_WHALE" not in migration_sql
+
+
+def test_c2_migration_adds_the_economic_commands():
+    """FAZ C2.1: yeni komutlar ayrı migration'da, yine yalnız `authenticated`."""
+    sql = (ROOT / "supabase" / "migrations" / "20261203091000_tefeci_commands.sql").read_text(
+        encoding="utf-8"
+    )
+    for cmd in C2_COMMAND_TYPES:
+        assert f"'{cmd}'" in sql
+    assert "to authenticated" in sql
+    assert not re.search(r"to anon", sql)
 
 
 def test_migration_keeps_system_events_writable(migration_sql):

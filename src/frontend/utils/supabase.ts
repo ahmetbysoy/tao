@@ -216,7 +216,14 @@ export type CommandType =
   | "SEND_ENFORCER"
   | "COLLECT_DEBT"
   | "ISSUE_DEBT"
-  | "FORCE_CLOSE";
+  | "FORCE_CLOSE"
+  // FAZ C2.1 — ekonomik kararlar (RESTRICTURE yok, doğrusu RESTRUCTURE)
+  | "RESTRUCTURE"
+  | "SEIZE_COLLATERAL"
+  | "RESELL_DEBT"
+  | "FORGIVE"
+  | "COACH_LIMIT"
+  | "AUDIT_STRATEGY";
 
 export async function pushCommand(
   type: CommandType,

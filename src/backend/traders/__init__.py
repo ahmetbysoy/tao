@@ -50,6 +50,9 @@ class BaseTrader:
 
     def __init__(self) -> None:
         self.fear_trades_remaining: int = 0
+        # C2.1 COACH_LIMIT: kalıcı parametre değişimi yerine 3 işlemlik kaldıraç tavanı.
+        self.lev_ceiling: float = 0.0
+        self.lev_ceiling_trades: int = 0
         self.mood: str = "focused"  # focused | greedy | panicked | busted
 
         # --- B1/B2: adaptasyon durumu -------------------------------------
@@ -70,12 +73,24 @@ class BaseTrader:
         self.fear_trades_remaining = trades
         self.mood = "panicked"
 
+    def apply_lev_ceiling(self, pct_of_max: float = 0.8, trades: int = 3) -> float:
+        """C2.1 COACH_LIMIT — max_lev'in %80'i `trades` işlem boyunca tavan olur."""
+        self.lev_ceiling = round(max(2.0, float(self.params["max_lev"]) * pct_of_max), 2)
+        self.lev_ceiling_trades = max(1, int(trades))
+        return self.lev_ceiling
+
     def adjust_leverage(self, desired_leverage: int) -> int:
         if self.fear_trades_remaining > 0:
             self.fear_trades_remaining -= 1
             if self.fear_trades_remaining == 0 and self.mood == "panicked":
                 self.mood = "focused"
             return max(2, desired_leverage // 2)
+        if self.lev_ceiling_trades > 0:
+            lev = min(desired_leverage, int(self.lev_ceiling))
+            self.lev_ceiling_trades -= 1
+            if self.lev_ceiling_trades == 0:
+                self.lev_ceiling = 0.0
+            return max(2, lev)
         return desired_leverage
 
     # --- B1: performans hafızası -----------------------------------------

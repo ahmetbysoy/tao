@@ -61,6 +61,8 @@ export interface RoomPiyasaProps {
   navigateToRoom: (tab: NavTab) => void;
   onlineCount: number;
   onOpenAdaptationLog: () => void;
+  /** FAZ C2.1: Tefeci Masası (sermaye/itibar maliyetli komutlar). */
+  onOpenTefeciMasasi: () => void;
   openPositions: OpenPosition[];
   overdueCount: number;
   patronRank: PatronRank;
@@ -116,6 +118,7 @@ export default function RoomPiyasa(props: RoomPiyasaProps) {
   navigateToRoom,
   onlineCount,
   onOpenAdaptationLog,
+  onOpenTefeciMasasi,
   openPositions,
   overdueCount,
   patronRank,
@@ -583,7 +586,11 @@ export default function RoomPiyasa(props: RoomPiyasaProps) {
               </div>
               <div className="min-w-0 lg:col-span-4">
                 <Suspense fallback={<LazyPanelFallback variant="market" label="Olay akışı yükleniyor..." />}>
-                  <NotificationFeed events={events} onOpenAdaptationLog={onOpenAdaptationLog} />
+                  <NotificationFeed
+                    events={events}
+                    onOpenAdaptationLog={onOpenAdaptationLog}
+                    onOpenTefeciMasasi={onOpenTefeciMasasi}
+                  />
                 </Suspense>
               </div>
             </div>

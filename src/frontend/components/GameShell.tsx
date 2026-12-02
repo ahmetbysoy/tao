@@ -9,7 +9,7 @@ import { BottomSheet } from "../components/BottomSheet";
 import { DebtLedger } from "../state/lazyPanels";
 import { HeroGate } from "../components/HeroGate";
 import { LazyPanelFallback } from "../state/lazyPanels";
-import { AdaptationLog, LoanModal } from "../state/lazyPanels";
+import { AdaptationLog, LoanModal, TefeciMasasi } from "../state/lazyPanels";
 import { RoomBorcDefteri } from "../state/lazyPanels";
 import { RoomFitil } from "../state/lazyPanels";
 import { RoomKahvehane } from "../state/lazyPanels";
@@ -133,6 +133,11 @@ export default function GameShell({ game }: { game: GameState }) {
     setLiqPanelTab,
     adaptationFocusTraderId,
     adaptationLogOpen,
+    closeTefeciMasasi,
+    handleTefeciCommand,
+    openTefeciMasasi,
+    tefeciLedger,
+    tefeciMasasiOpen,
     setAdaptationFocusTraderId,
     setAdaptationLogOpen,
     setLoanModalOpen,
@@ -355,6 +360,7 @@ return (
               setAdaptationFocusTraderId(null);
               setAdaptationLogOpen(true);
             }}
+            onOpenTefeciMasasi={openTefeciMasasi}
             openPositions={openPositions}
             overdueCount={overdueCount}
             patronRank={patronRank}
@@ -604,6 +610,20 @@ return (
     )}
 
     {/* FAZ B6: Adaptasyon Günlüğü (Lazy-loaded on open) */}
+    {/* FAZ C1-C2: Tefeci Masası — maliyetli ekonomik komutlar (Lazy) */}
+    {tefeciMasasiOpen && (
+      <Suspense fallback={null}>
+        <TefeciMasasi
+          open={tefeciMasasiOpen}
+          debts={debtRows}
+          traders={traders}
+          ledger={tefeciLedger}
+          onClose={closeTefeciMasasi}
+          onCommand={handleTefeciCommand}
+        />
+      </Suspense>
+    )}
+
     {adaptationLogOpen && (
       <Suspense fallback={null}>
         <AdaptationLog

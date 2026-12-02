@@ -25,6 +25,21 @@ from src.backend.worker import TefeciWorker
 ROOT = Path(__file__).resolve().parents[1]
 REMOVED_TYPES = ("TRIGGER_TEST_TRADE", "SIMULATE_WHALE")
 
+#: Gerçek komutlar: A2/A3 çekirdeği + FAZ C2.1 ekonomik kararlar.
+REAL_COMMANDS = (
+    "DOUBLE_INTEREST",
+    "SEND_ENFORCER",
+    "COLLECT_DEBT",
+    "ISSUE_DEBT",
+    "FORCE_CLOSE",
+    "RESTRUCTURE",
+    "SEIZE_COLLATERAL",
+    "RESELL_DEBT",
+    "FORGIVE",
+    "COACH_LIMIT",
+    "AUDIT_STRATEGY",
+)
+
 
 def _sources(*globs: str) -> list[Path]:
     files: list[Path] = []
@@ -64,26 +79,24 @@ def test_anon_insert_policy_sadece_gercek_komutlari_kabul_ediyor():
     policy = schema.split('create policy "authenticated_insert_commands"', 1)[1].split(");", 1)[0]
     assert "to authenticated" in policy
     allowed = set(re.findall(r"'([A-Z_]+)'", policy))
-    assert allowed == {
-        "DOUBLE_INTEREST",
-        "SEND_ENFORCER",
-        "COLLECT_DEBT",
-        "ISSUE_DEBT",
-        "FORCE_CLOSE",
-    }, allowed
+    # A3'ün gerçek amacı "sahte komut yok"tur: izin listesi FAZ C2.1 ile genişledi,
+    # ama her tipin worker'da ele alındığı aşağıdaki bekçiyle garanti altında.
+    assert allowed == set(REAL_COMMANDS), allowed
 
 
 def test_frontend_komut_tipleri_sadece_gercek_komutlar():
     src = (ROOT / "src" / "frontend" / "utils" / "supabase.ts").read_text(encoding="utf-8")
     block = src.split("export type CommandType =", 1)[1].split(";", 1)[0]
     types = set(re.findall(r'"([A-Z_]+)"', block))
-    assert types == {
-        "DOUBLE_INTEREST",
-        "SEND_ENFORCER",
-        "COLLECT_DEBT",
-        "ISSUE_DEBT",
-        "FORCE_CLOSE",
-    }, types
+    assert types == set(REAL_COMMANDS), types
+
+
+def test_her_komut_tipi_worker_da_ele_aliniyor():
+    """A3 bekçisi: izin verilen her tip motorun `_process_command` gövdesinde geçmeli."""
+    worker_src = (ROOT / "src" / "backend" / "worker.py").read_text(encoding="utf-8")
+    body = worker_src.split("async def _process_command", 1)[1]
+    for command in REAL_COMMANDS:
+        assert f'"{command}"' in body, f"worker bu komutu ele almıyor: {command}"
 
 
 @pytest.mark.parametrize("removed_type", REMOVED_TYPES)

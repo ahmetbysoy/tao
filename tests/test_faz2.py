@@ -22,6 +22,9 @@ async def test_faz2_command_processing_end_to_end():
     )
 
     # 1. DOUBLE_INTEREST doubles rate and panics trader
+    #    FAZ C1.2: komutun ücretsiz spam olmaması için yalnız VADESİ GEÇMİŞ borçta
+    #    izinli (itibar -5). Bu yüzden senaryo, vade aşımı durumunu açıkça kurar.
+    debt.status = "gecikti"
     await worker._process_command(
         {
             "id": 1,

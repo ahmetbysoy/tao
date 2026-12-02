@@ -1,0 +1,265 @@
+import React, { useMemo, useState } from "react";
+import {
+  BadgeDollarSign,
+  Coins,
+  Gavel,
+  HandHeart,
+  Handshake,
+  LifeBuoy,
+  ScanSearch,
+  ShieldAlert,
+} from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import { CommandType, DebtRow, TraderRow } from "../utils/supabase";
+import { TefeciLedgerRow, computeRoe } from "../utils/tefeciLedger";
+
+/**
+ * FAZ C2.1 — Tefeci Masası.
+ *
+ * Ekonomik kararların tek yüzeyi: her komutun sermaye/itibar maliyeti görünür,
+ * böylece "hemen tahsil" (nakit) ile "uzun vade" (itibar/faiz) çelişkisi
+ * oyuncuya açıkça sorulur. Maliyet metinleri motordaki COST_RULES ile
+ * birebir aynı sözleşmeyi anlatır (src/backend/tefeci_economy.py).
+ */
+
+export type { TefeciLedgerRow };
+
+interface TefeciMasasiProps {
+  open: boolean;
+  debts: DebtRow[];
+  traders: TraderRow[];
+  ledger: TefeciLedgerRow | null;
+  onClose: () => void;
+  onCommand: (
+    type: CommandType,
+    traderId: string,
+    payload: Record<string, unknown>,
+    label: string
+  ) => Promise<boolean>;
+}
+
+interface CommandSpec {
+  type: CommandType;
+  label: string;
+  cost: string;
+  hint: string;
+  tone: string;
+  icon: React.ReactNode;
+  needsDebt: boolean;
+}
+
+const COMMANDS: CommandSpec[] = [
+  {
+    type: "COLLECT_DEBT",
+    label: "Tahsil Et",
+    cost: "sermaye +tahsilat · itibar +2",
+    hint: "Nakit şimdi. Borçlu kasası boşalır, güven artar.",
+    tone: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
+    icon: <Coins className="h-4 w-4" />,
+    needsDebt: true,
+  },
+  {
+    type: "RESTRUCTURE",
+    label: "Yapılandır",
+    cost: "sermaye +%10 teminat · faiz ×0.6 · vade ×1.5",
+    hint: "Borçlu rahat nefes alır; uzun vadede daha çok faiz toplarsın.",
+    tone: "border-sky-500/40 bg-sky-500/10 text-sky-200",
+    icon: <Handshake className="h-4 w-4" />,
+    needsDebt: true,
+  },
+  {
+    type: "SEIZE_COLLATERAL",
+    label: "Teminata El Koy",
+    cost: "sermaye +borç · itibar −1",
+    hint: "Kasadan borç kadar kes, borcu 1$'a indir. Faiz geleceğini yakarsın.",
+    tone: "border-amber-500/40 bg-amber-500/10 text-amber-200",
+    icon: <Gavel className="h-4 w-4" />,
+    needsDebt: true,
+  },
+  {
+    type: "FORGIVE",
+    label: "Borcu Affet",
+    cost: "itibar +15 · sermaye değişmez (zarar yazılır)",
+    hint: "Alacağı silersin. İtibar tavanına yaklaşırsın, kasa aynı kalır.",
+    tone: "border-violet-500/40 bg-violet-500/10 text-violet-200",
+    icon: <HandHeart className="h-4 w-4" />,
+    needsDebt: true,
+  },
+  {
+    type: "COACH_LIMIT",
+    label: "Koçluk Ver",
+    cost: "itibar +1 · 3 işlem kaldıraç tavanı",
+    hint: "Trader'ı dizginle: 3 işlem boyunca max_lev'in %80'i tavan olur.",
+    tone: "border-teal-500/40 bg-teal-500/10 text-teal-200",
+    icon: <LifeBuoy className="h-4 w-4" />,
+    needsDebt: false,
+  },
+  {
+    type: "AUDIT_STRATEGY",
+    label: "Stratejiyi Denetle",
+    cost: "ücretsiz",
+    hint: "StrategyState.params + ROE raporu bildirim merkezine düşer.",
+    tone: "border-zinc-600/60 bg-zinc-800/40 text-zinc-200",
+    icon: <ScanSearch className="h-4 w-4" />,
+    needsDebt: false,
+  },
+];
+
+const money = (value: number) =>
+  `$${value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+
+const statusLabel = (status: string) => {
+  switch (status) {
+    case "gecikti":
+      return "GECİKMİŞ";
+    case "aktif":
+      return "AKTİF";
+    case "patladı":
+      return "PATLADI";
+    case "ödendi":
+      return "ÖDENDİ";
+    default:
+      return status.toUpperCase();
+  }
+};
+
+export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
+  open,
+  debts,
+  traders,
+  ledger,
+  onClose,
+  onCommand,
+}) => {
+  const active = useMemo(
+    () => debts.filter((d) => d.status === "aktif" || d.status === "gecikti"),
+    [debts]
+  );
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [busy, setBusy] = useState<string>("");
+
+  // Seçim borç üzerinden yapılır ama koçluk/denetim borçsuz da çalışır.
+  const selectedDebt = active.find((d) => d.id === selectedId) ?? active[0] ?? null;
+  const selectedTraderId = selectedDebt?.trader_id ?? traders[0]?.id ?? "";
+  const nickname =
+    traders.find((t) => t.id === selectedTraderId)?.nickname ?? selectedTraderId;
+
+  const roe = useMemo(() => computeRoe(ledger), [ledger]);
+
+  const run = async (spec: CommandSpec) => {
+    if (!selectedTraderId || busy) return;
+    if (spec.needsDebt && !selectedDebt) return;
+    setBusy(spec.type);
+    try {
+      await onCommand(
+        spec.type,
+        selectedTraderId,
+        {
+          trader_id: selectedTraderId,
+          ...(spec.needsDebt && selectedDebt ? { debt_id: selectedDebt.id } : {}),
+        },
+        spec.label
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      title="Tefeci Masası"
+      subtitle={`${nickname} · sermaye ${ledger ? money(ledger.capital) : "—"} · itibar ${
+        ledger ? Math.round(ledger.reputation) : "—"
+      }/100`}
+      icon={<BadgeDollarSign className="h-5 w-5 text-amber-400" />}
+      accentClass="border-amber-500/40"
+      onClose={onClose}
+    >
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-800 bg-black/40 p-3">
+          <div>
+            <p className="text-[10px] font-bold tracking-wider text-zinc-500 uppercase">Sermaye</p>
+            <p className="font-mono text-sm font-black tabular-nums text-amber-300">
+              {ledger ? money(ledger.capital) : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-bold tracking-wider text-zinc-500 uppercase">İtibar</p>
+            <p className="font-mono text-sm font-black tabular-nums text-sky-300">
+              {ledger ? `${Math.round(ledger.reputation)}/100` : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-bold tracking-wider text-zinc-500 uppercase">ROE</p>
+            <p
+              className={`font-mono text-sm font-black tabular-nums ${
+                roe >= 0 ? "text-emerald-300" : "text-rose-300"
+              }`}
+            >
+              {ledger ? `${roe >= 0 ? "+" : ""}${roe.toFixed(1)}%` : "—"}
+            </p>
+          </div>
+        </div>
+
+        {active.length === 0 ? (
+          <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
+            <ShieldAlert className="mr-1 inline h-3.5 w-3.5" />
+            Aktif senet yok. Tahsilat/yapılandırma için önce senet kes.
+          </p>
+        ) : (
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-bold tracking-wider text-zinc-500 uppercase">
+              Hangi senet?
+            </span>
+            <select
+              value={selectedDebt?.id ?? ""}
+              onChange={(e) => setSelectedId(e.target.value)}
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-100 focus:border-amber-500 focus:outline-none"
+            >
+              {active.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {traders.find((t) => t.id === d.trader_id)?.nickname ?? d.trader_id} ·{" "}
+                  {money(d.principal)} · %{Math.round(d.interest_rate * 100)} ·{" "}
+                  {statusLabel(d.status)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <div className="space-y-2">
+          {COMMANDS.map((spec) => {
+            const disabled =
+              Boolean(busy) || !selectedTraderId || (spec.needsDebt && !selectedDebt);
+            return (
+              <button
+                key={spec.type}
+                type="button"
+                disabled={disabled}
+                onClick={() => run(spec)}
+                className={`w-full rounded-xl border p-3 text-left transition ${spec.tone} ${
+                  disabled ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:brightness-125"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {spec.icon}
+                  <span className="text-xs font-black tracking-wide uppercase">{spec.label}</span>
+                  <span className="ml-auto font-mono text-[10px] font-bold text-zinc-400">
+                    {spec.cost}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-300">{spec.hint}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-[10px] leading-relaxed text-zinc-500">
+          Maliyet motor tarafında uygulanır: sermayesi yetmeyen komut reddedilir ve oyun durumu
+          değişmez. Reddedilen denemeler bildirim merkezinde görünür.
+        </p>
+      </div>
+    </BottomSheet>
+  );
+};
