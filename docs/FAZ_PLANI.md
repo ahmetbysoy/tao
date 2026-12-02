@@ -165,3 +165,22 @@ Ayrıntı ve kanıtlar: [`docs/A2_KOMUT_SAHIPLIGI.md`](A2_KOMUT_SAHIPLIGI.md).
 **Durum:** 194 passed, 1 skipped; ana paket 70,963 B / 72,000 B.
 Sıradaki iş raporun yeni sırasına göre: **A2 canlıya alma (anonim giriş açıldıktan
 sonra)** → **D1-parity → D1 → A1-TS** → A4/A5 → C1-C2 → D2 → B6.
+
+## 9. D1 — tek worker kararı ve ilk adımlar (drive paketi #3)
+
+Drive `tao/tao-github-repo2.zip` (TODO 646 → 736 satır) D1'i somutlaştırdı; karar kabul:
+**Python tek motor, TS yalnız `/candles`+`/tts` proxy ve `/health` yönlendirmesi.**
+
+Bu turda:
+- **D1.4b** `MAX_COMPOUND_MULTIPLIER = 15` Python'a taşındı (TS davranışı korunur).
+- **D1.1** `tests/test_worker_parity.py` (8 test) — kaldıraç kayması yalnız Mehmet'te
+  değil: **nuri 25↔15, sevil 8↔10** de sapıyor (yeni bulgu, tabloya işlendi).
+- **D1.2** `RENDER_WORKER_URL` geçiş anahtarı eklendi: ayarlıysa `/health` Render'a
+  proxy, diğer istekler `503` → `runAutonomousTick` hiç çalışmaz (çift faiz imkânsız).
+  Mantık **henüz silinmedi**: Python Render'da ayakta değilken silmek oyunu durdurur.
+
+Sıra (raporun düzeltilmiş hali): parity ✅ → geçiş anahtarı ✅ → **Render'ı aç (sen)**
+→ `RENDER_WORKER_URL` secret (sen) → canlı kanıt (ben: COMPOUND + REPAY_DEBT) →
+TS mantığını fiziksel sil.
+
+Ayrıntı: [`docs/D1_TEK_WORKER.md`](D1_TEK_WORKER.md). **202 passed, 1 skipped.**

@@ -1100,6 +1100,49 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const action = url.searchParams.get("action") || "";
 
+  // ---------------------------------------------------------------------------
+  // D1 — Tek motor: Python. `RENDER_WORKER_URL` ayarlıysa bu fonksiyon OYUN
+  // MANTIĞI ÇALIŞTIRMAZ; yalnızca /candles + /tts proxy'si ve /health yönlendirmesi
+  // yapar. İki worker aynı borçları birlikte bileşik faize sokarsa borç ~2× hızla
+  // büyür ve equity_snapshots prune'ları yarışır (bkz. docs/D1_TEK_WORKER.md).
+  // Kapı, bileşik faiz bloğundan ÖNCE çalışır; kapalıyken davranış değişmez.
+  // ---------------------------------------------------------------------------
+  const renderWorkerUrl = (Deno.env.get("RENDER_WORKER_URL") ?? "").replace(/\/+$/, "");
+  if (renderWorkerUrl) {
+    if (action === "health" || url.pathname.endsWith("/health")) {
+      // D1.2b: sağlık göstergesi yalan söylemesin — gerçek motoru raporla.
+      try {
+        const upstream = await fetch(`${renderWorkerUrl}/health`, {
+          headers: { accept: "application/json" },
+        });
+        const body = await upstream.text();
+        return new Response(body, {
+          status: upstream.status,
+          headers: { ...CORS_HEADERS, "content-type": "application/json" },
+        });
+      } catch (_err) {
+        return new Response(
+          JSON.stringify({
+            status: "error",
+            engine: "python-worker",
+            error: "Render worker'a ulaşılamadı",
+          }),
+          { status: 503, headers: CORS_HEADERS }
+        );
+      }
+    }
+    if (action !== "candles" && action !== "tts") {
+      return new Response(
+        JSON.stringify({
+          status: "disabled",
+          engine: "python-worker",
+          message: "Oyun mantığı Python worker'a taşındı (D1). Tetikleme yok.",
+        }),
+        { status: 503, headers: CORS_HEADERS }
+      );
+    }
+  }
+
   // FAZ D2: Provider-Agnostic Dynamic AI TTS Proxy + SHA-256 Supabase Storage Cache
   if (req.method === "POST" && (action === "tts" || url.pathname.endsWith("/tts"))) {
     const result = await handleTtsRequest(req, supabaseUrl, serviceKey);

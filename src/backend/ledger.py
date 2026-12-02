@@ -14,6 +14,10 @@ logger = logging.getLogger("tefeci.ledger")
 
 DebtStatus = Literal["teklif", "aktif", "gecikti", "patladı", "ödendi"]
 
+#: D1.4b — TS worker'ın uyguladığı bileşik faiz tavanı: anaparanın en fazla 15 katı.
+#: Python tarafına taşındı ki tek motora geçiş oyuncu beklentisini bozmasın.
+MAX_COMPOUND_MULTIPLIER = 15.0
+
 
 @dataclass
 class DebtRecord:
@@ -67,13 +71,19 @@ class DebtRecord:
             self.status = "gecikti"
             changed = True
 
+        # D1.4b: tavan — anaparanın 15 katı (TS worker ile aynı sözleşme).
+        cap = round(self.initial_principal * MAX_COMPOUND_MULTIPLIER, 4)
         while now - self.last_compounded_ms >= period_ms:
+            if self.principal >= cap:
+                # Tavanda beklet: birikmiş periyot taşınmaz, borç sınırsız büyümez.
+                self.last_compounded_ms = now
+                break
             rate = (
                 self.interest_rate * self.penalty_multiplier
                 if self.status == "gecikti"
                 else self.interest_rate
             )
-            self.principal = round(self.principal * (1.0 + rate), 4)
+            self.principal = round(min(cap, self.principal * (1.0 + rate)), 4)
             self.last_compounded_ms += period_ms
             changed = True
 
