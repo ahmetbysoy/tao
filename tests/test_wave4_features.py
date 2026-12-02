@@ -1,3 +1,4 @@
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 """Wave 4A/4B/4C & Tier-1 TTS Probe Regression Suite (zero external deps for CI)."""
 import json
 import struct
@@ -88,7 +89,7 @@ def test_wave4b_patron_career_and_wax_sealed_karne_wired():
     panel_tsx = (FRONTEND / "components" / "PatronCareerPanel.tsx").read_text(encoding="utf-8")
     assert "Mühürlü PNG Karne" in panel_tsx
 
-    app_tsx = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_tsx = read_app_shell()
     assert "<PatronCareerPanel" in app_tsx
     assert 'recordPatronAction("collect_debt"' in app_tsx
     assert 'recordPatronAction("issue_senet"' in app_tsx
@@ -118,7 +119,7 @@ def test_wave4c_sixth_seat_and_realtime_presence_wired():
     assert "ROOM_REACTIONS" in canvas_tsx
     assert 'fillText("SEN"' in canvas_tsx
 
-    app_tsx = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_tsx = read_app_shell()
     assert "<PlayerSeatDesk" in app_tsx
     assert "connectKahvehaneRoom" in app_tsx
 

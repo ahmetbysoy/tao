@@ -37,6 +37,7 @@ import threading
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -57,7 +58,7 @@ def test_vis018_static_contracts_single_subscription_and_clean_table():
     iso_src = _strip_comments((COMPONENTS / "IsometricKahvehaneCanvas.tsx").read_text(encoding="utf-8"))
     map_src = _strip_comments((COMPONENTS / "YeraltiKahvehaneMap.tsx").read_text(encoding="utf-8"))
     deck_src = _strip_comments((COMPONENTS / "KahvehaneSocialDeck.tsx").read_text(encoding="utf-8"))
-    app_src = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app_src = _strip_comments(read_app_shell())
 
     # 1. Pure bridge util: deterministic, no mock duels, no hardcoded per-trader data
     assert "Math.random(" not in bridge_src, "senetDuelBridge.ts must stay fully deterministic"

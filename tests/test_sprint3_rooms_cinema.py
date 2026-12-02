@@ -10,6 +10,7 @@ Validates:
 """
 
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 REPO = Path(__file__).resolve().parent.parent
 FRONTEND = REPO / "src" / "frontend"
@@ -61,6 +62,6 @@ def test_todo012_liquidation_show_burn_dominance_meter():
 
 
 def test_todo013_app_wires_dossier_in_debts_room():
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app = read_app_shell()
     # onOpenDossier must appear at least 5 times (Roster, Canvas, ZoneMap, DebtGraph, WantedCards)
     assert app.count("onOpenDossier={") >= 5

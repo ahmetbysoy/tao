@@ -14,6 +14,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 REPO = Path(__file__).resolve().parents[1]
 FRONTEND = REPO / "src" / "frontend"
@@ -519,15 +520,16 @@ def test_mahalle_kupasi_compact_strip_and_invite_auto_expand():
 
 
 def test_app_wires_player_seat_and_guards_oda03_above_fold():
-    raw = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    raw = read_app_shell()
     code = _strip_js_comments(raw)
 
     assert "playerAvatarId={playerSeat.avatarId}" in code
     assert "playerNickname={playerSeat.nickname}" in code
     assert 'activeTab !== "debts" && activeTab !== "fitil" && darkPatternDesk' in code
     assert "initialInviteCode={initialInviteCupCode}" in code
-    assert 'import("./components/FitilAvi")' in code
-    assert 'import("./components/MahalleKupasi")' in code
+    # D2.1: React.lazy kayıtları `state/lazyPanels.tsx`'e taşındı → göreli yol `../components/`.
+    assert 'import("../components/FitilAvi")' in code
+    assert 'import("../components/MahalleKupasi")' in code
 
 
 def test_all_six_leaderboard_avatar_assets_exist_on_disk():

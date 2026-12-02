@@ -496,3 +496,35 @@ Her commit'te: ne değişti, neden, hangi test doğruluyor, canlı kanıt ne.
 **Kritik üçlü:** `0 → A2 → D1`. Bu üçü tamamlanmadan A4, C1-C2 veya B6'ya
 başlanmaz. D1 tamamlandığı an A1 ve Faz B **üretimde yaşamaya başlar** —
 bugüne kadarki tüm adaptasyon çalışması ancak o an görünür olur.
+
+### D2.1 — UYGULAMA DURUMU (2 Aralık 2026)
+
+Odalar App.tsx'ten çıkarıldı, davranış değişmedi (yalnız JSX taşındı; state ve
+handler'lar App'te kalıyor, odaya prop olarak geçiyor — oda App'i import etmiyor):
+
+| Dosya | Satır | Ne |
+|---|---|---|
+| `src/frontend/state/lazyPanels.tsx` | 152 | 35 `React.lazy` kaydı + `LazyPanelFallback` (App'ten taşındı) |
+| `src/frontend/state/types.ts` | 33 | `LiqStats`, `ToastItem`, `LiveEquityPoint`, `PlayerSeatTotals` |
+| `src/frontend/rooms/RoomPiyasa.tsx` | 697 | ODA 01 (50 prop) |
+| `src/frontend/rooms/RoomBorcDefteri.tsx` | 278 | ODA 04 (27 prop) |
+| `src/frontend/rooms/RoomKahvehane.tsx` | 223 | ODA 02 (37 prop) |
+| `src/frontend/rooms/RoomFitil.tsx` | 95 | ODA 03 (13 prop) |
+| `src/frontend/rooms/RoomReplay.tsx` | 59 | ODA 05 (6 prop) |
+
+Ölçüm: App.tsx **3.053 → 2.210 satır**; paket gzip **71.029 → 65.411 B**
+(boşluk **971 B → 6.589 B**). Oda chunk'ları: `RoomPiyasa`, `RoomBorcDefteri`,
+`RoomKahvehane`, `RoomFitil`, `RoomReplay`.
+
+Testler: 14 dosyadaki yapısal iddialar silinmedi — `tests/app_shell_source.py`
+(App.tsx + lazy kayıt defteri + `rooms/*.tsx` birleşimi) üzerinden okunacak şekilde
+genişletildi, iki iddia taşınan yola göre güncellendi (yorumla işaretli).
+Sonuç: **227 passed, 2 skipped**; `tsc` temiz; a11y taraması 14/14 taramada
+yalnız `color-contrast` veriyor (onay bekliyor).
+
+KALAN D2 İŞİ (kabul: App.tsx ≤ 400 satır, boşluk ≥ 8.000 B):
+1. `state/useGameState.ts` + `state/useRoomRouter.ts` — ~1.600 satırlık state/effect
+   katmanını App'ten çıkar (asıl kazanç: App ≤ 400 satır).
+2. Şerit/overlay JSX'i (`toasts`, `vault`/`settings`/`dossier`/`loan` sheets) ayrı
+   modüle al — boşluğu ~8.000 B'ye taşır.
+3. `activeSymbol`/`activeTab` gibi odalara özgü state'i odalara indir.

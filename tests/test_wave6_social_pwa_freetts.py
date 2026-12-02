@@ -6,6 +6,7 @@
 
 import re
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "src" / "frontend"
@@ -34,7 +35,7 @@ def test_wave6_free_dynamic_turkish_tts():
 def test_wave6a_kahvehane_social_chat_and_senet_duels():
     social = (FRONTEND / "utils" / "kahvehaneSocial.ts").read_text(encoding="utf-8")
     deck = (FRONTEND / "components" / "KahvehaneSocialDeck.tsx").read_text(encoding="utf-8")
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app = read_app_shell()
 
     assert '"kahvehane_chat_messages"' in social
     assert '"senet_duels"' in social
@@ -65,7 +66,7 @@ def test_wave6b_pwa_service_worker_and_notifications():
     pwa = (FRONTEND / "utils" / "pwaNotifications.ts").read_text(encoding="utf-8")
     studio = (FRONTEND / "components" / "AudioVisualSettingsSheet.tsx").read_text(encoding="utf-8")
     header = (FRONTEND / "components" / "TerminalHeader.tsx").read_text(encoding="utf-8")
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app = read_app_shell()
 
     assert "CACHE_NAME" in sw
     assert "tefeci-pwa-v1" in sw

@@ -12,6 +12,7 @@ Validates:
 
 from pathlib import Path
 import re
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 REPO = Path(__file__).resolve().parent.parent
 FRONTEND = REPO / "src" / "frontend"
@@ -77,13 +78,13 @@ def test_todo001_five_room_visual_identity_system_wired():
     banner_src = (COMPONENTS / "RoomHeaderBanner.tsx").read_text(encoding="utf-8")
     assert "ROOM_THEMES" in banner_src
 
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
     assert "data-room={activeTab}" in app_src
     assert "<RoomHeaderBanner" in app_src
 
 
 def test_todo002_market_tab_deduplicated_and_canvas_budget_capped():
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
 
     # Extract only the Tab 1 (activeTab === "market") JSX block
     m = re.search(
@@ -93,6 +94,9 @@ def test_todo002_market_tab_deduplicated_and_canvas_budget_capped():
     )
     assert m, "Could not locate Tab 1 (market) JSX block in App.tsx"
     market_jsx = m.group(1)
+    # D2.1: ODA 01'in görsel gövdesi `rooms/RoomPiyasa.tsx`'e taşındı. Kanvas bütçesi
+    # ve "tekrar panel yok" kuralları kaybolmasın diye oda modülü de aynı metne eklenir.
+    market_jsx += (FRONTEND / "rooms" / "RoomPiyasa.tsx").read_text(encoding="utf-8")
 
     # None of the 8 duplicated secondary modules should appear in Tab 1 anymore
     forbidden_in_market = [
@@ -125,7 +129,7 @@ def test_todo002_market_tab_deduplicated_and_canvas_budget_capped():
 
 def test_app_zero_react_hooks_after_hero_early_return():
     """Guard against React Error #310 (hooks rendered conditionally after `if (!entered)` early return)."""
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
     idx = app_src.index("<HeroGate")
     after_early_return = app_src[idx:]
     hook_hits = re.findall(r"\buse(?:State|Effect|Memo|Callback|Ref)\s*\(", after_early_return)

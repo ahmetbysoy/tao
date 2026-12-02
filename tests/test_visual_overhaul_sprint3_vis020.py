@@ -28,6 +28,7 @@ import threading
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -81,7 +82,7 @@ def test_vis020_static_contracts_no_new_data_line():
     wall_src = _strip_comments((UTILS / "wallLifecycle.ts").read_text(encoding="utf-8"))
     depth_src = _strip_comments((COMPONENTS / "OrderbookDepthVisualizer.tsx").read_text(encoding="utf-8"))
     radar_src = _strip_comments((COMPONENTS / "LiquidationRadarVisualizer.tsx").read_text(encoding="utf-8"))
-    app_src = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app_src = _strip_comments(read_app_shell())
 
     # 1. Pure, deterministic decision layer
     assert "Math.random(" not in util_src

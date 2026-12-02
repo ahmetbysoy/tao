@@ -9,6 +9,7 @@
 
 import re
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "src" / "frontend"
@@ -23,7 +24,7 @@ def _strip_comments(src: str) -> str:
 def test_wave5a_weekly_league_module_and_board():
     util = (FRONTEND / "utils" / "weeklyLeague.ts").read_text(encoding="utf-8")
     board = (FRONTEND / "components" / "WeeklyLeagueBoard.tsx").read_text(encoding="utf-8")
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app = read_app_shell()
 
     # Supabase real table & Realtime channel
     assert '"weekly_league_entries"' in util
@@ -53,7 +54,7 @@ def test_wave5a_weekly_league_module_and_board():
 def test_wave5b_ambient_soundscape_and_studio_mixer():
     amb = (FRONTEND / "utils" / "ambientAudio.ts").read_text(encoding="utf-8")
     studio = (FRONTEND / "components" / "AudioVisualSettingsSheet.tsx").read_text(encoding="utf-8")
-    app = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app = read_app_shell()
 
     # Deterministic Web Audio PRNG — zero executable Math.random(), zero external audio URLs
     assert "mulberry32" in amb

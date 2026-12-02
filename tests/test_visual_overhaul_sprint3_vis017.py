@@ -31,6 +31,7 @@ import threading
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -50,7 +51,7 @@ def test_vis017_static_contracts_real_data_and_single_camera_loop():
     dossier_src = _strip_comments((COMPONENTS / "TraderDossierSheet.tsx").read_text(encoding="utf-8"))
     iso_src = _strip_comments((COMPONENTS / "IsometricKahvehaneCanvas.tsx").read_text(encoding="utf-8"))
     desk_src = _strip_comments((COMPONENTS / "PlayerSeatDesk.tsx").read_text(encoding="utf-8"))
-    app_src = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app_src = _strip_comments(read_app_shell())
 
     # 1. Zero hardcoded per-character lookup tables in traderDnaMetrics.ts
     for forbidden_id in ("selo:", "mehmet:", "nuri:", "kemal:", "sevil:", '"selo"', '"mehmet"', '"sevil"'):

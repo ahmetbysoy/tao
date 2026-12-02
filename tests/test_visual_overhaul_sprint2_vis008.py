@@ -34,6 +34,7 @@ import threading
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -98,7 +99,7 @@ def test_vis008_structure_invariants_zero_pulse_and_single_ws_wiring() -> None:
     live_pnl = _strip_comments(live_pnl_raw)
     ring_raw = (UTILS / "tickHistoryRing.ts").read_text(encoding="utf-8")
     ring = _strip_comments(ring_raw)
-    app = _strip_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app = _strip_comments(read_app_shell())
     sfx = _strip_comments((UTILS / "sfx.ts").read_text(encoding="utf-8"))
     hub = _strip_comments((UTILS / "binanceStreamHub.ts").read_text(encoding="utf-8"))
 

@@ -27,6 +27,7 @@ import tempfile
 from pathlib import Path
 
 from runtime_test_helpers import require_esbuild_and_playwright, require_esbuild_node
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "src" / "frontend"
@@ -41,7 +42,7 @@ def _strip_js_comments(src: str) -> str:
 
 
 def test_vis013_structure_and_invariants():
-    app_raw = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_raw = read_app_shell()
     app_code = _strip_js_comments(app_raw)
     stage_code = _strip_js_comments(
         (COMPONENTS / "RoomTransitionStage.tsx").read_text(encoding="utf-8")

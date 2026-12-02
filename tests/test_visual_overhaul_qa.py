@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
@@ -206,7 +207,7 @@ def test_qa_zero_animate_pulse_zero_math_random_and_lazymotion_discipline() -> N
 
 
 def test_qa_app_lazy_loading_and_canvas_lifecycle_non_regression() -> None:
-    app_src = _strip_js_ts_css_comments((FRONTEND / "App.tsx").read_text(encoding="utf-8"))
+    app_src = _strip_js_ts_css_comments(read_app_shell())
 
     # Lazy-split count & required heavy modules
     lazy_matches = re.findall(r"const\s+([A-Za-z0-9_]+)\s*=\s*React\.lazy\(", app_src)

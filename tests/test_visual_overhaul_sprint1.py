@@ -1,3 +1,4 @@
+from tests.app_shell_source import read_app_shell  # D2.1: oda modülleri de taranır
 """Sprint 1 Visual Experience Overhaul regression guards (TODO-VIS-001, 002, 006, 005, 003)."""
 
 from pathlib import Path
@@ -9,7 +10,7 @@ UTILS = FRONTEND / "utils"
 
 
 def test_vis001_bundle_split_lazy_confetti_and_mobile_felt():
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
     social_src = (COMPONENTS / "KahvehaneSocialDeck.tsx").read_text(encoding="utf-8")
     iso_src = (COMPONENTS / "IsometricKahvehaneCanvas.tsx").read_text(encoding="utf-8")
     confetti_util = (UTILS / "confetti.ts").read_text(encoding="utf-8")
@@ -42,7 +43,7 @@ def test_vis001_bundle_split_lazy_confetti_and_mobile_felt():
 def test_vis002_compact_hud_and_non_occluding_speaker_pill():
     hud_src = (COMPONENTS / "ActiveSpeakerHud.tsx").read_text(encoding="utf-8")
     header_src = (COMPONENTS / "TerminalHeader.tsx").read_text(encoding="utf-8")
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
 
     # ActiveSpeakerHud docked bottom-right on desktop with minimize/expand controls
     assert "lg:right-5" in hud_src
@@ -55,7 +56,7 @@ def test_vis002_compact_hud_and_non_occluding_speaker_pill():
 
 
 def test_vis006_oda01_single_toolbar_and_modular_3tab_deck():
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
     chart_src = (COMPONENTS / "LiveCandlestickBoard.tsx").read_text(encoding="utf-8")
 
     assert "hideExternalSelector" in chart_src
@@ -66,7 +67,7 @@ def test_vis006_oda01_single_toolbar_and_modular_3tab_deck():
 
 
 def test_vis005_oda04_three_drawer_vault_and_paginated_portrait_ledger():
-    app_src = (FRONTEND / "App.tsx").read_text(encoding="utf-8")
+    app_src = read_app_shell()
     ledger_src = (COMPONENTS / "DebtLedger.tsx").read_text(encoding="utf-8")
 
     assert "vaultDrawer" in app_src
