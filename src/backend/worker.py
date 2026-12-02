@@ -64,6 +64,12 @@ from src.backend.exit_ladder import (
 )
 from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
+from src.backend.logexport import (
+    classify_exit,
+    diagnose,
+    mfe_mae,
+    r_multiple_for_trade,
+)
 from src.backend.traders import BaseTrader, TradeSignal
 from src.backend.traders.perf import TradeRecord
 from src.backend.traders.kemal import TahtaKemal
@@ -310,6 +316,13 @@ class TefeciWorker:
         ATR, rejim için zaten tutulan fiyat penceresinden türetilir — ek veri
         kaynağı yok, ekstra ağ çağrısı yok.
         """
+        # T-ILH-07: MFE/MAE için uç fiyatları biriktir
+        if pos.best_price <= 0:
+            pos.best_price = pos.entry_price
+            pos.worst_price = pos.entry_price
+        pos.best_price = max(pos.best_price, price)
+        pos.worst_price = min(pos.worst_price, price)
+
         window = self._price_window.get(pos.symbol)
         atr = atr_from_prices([px for _, px in window]) if window else 0.0
         hold_ms = int(time.time() * 1000) - int(pos.opened_at_ms or 0)
@@ -535,7 +548,23 @@ class TefeciWorker:
                 starting_equity=float(self.initial_balances.get(pos.trader_id, 1000.0)),
             )
 
-        self.last_signals[pos.trader_id] = f"Kapatıldı ({net_pnl:+.2f}$): {reason}"
+        # T-ILH-07: R-katı, MAE/MFE ve kural tabanlı teşhis (LLM yok)
+        exit_reason = classify_exit(reason)
+        r_mult = r_multiple_for_trade(
+            pos.side, pos.entry_price, pos.stop_loss, pos.qty, net_pnl, pos.liquidation_price
+        )
+        mfe_r, mae_r = mfe_mae(
+            pos.side,
+            pos.entry_price,
+            pos.stop_loss,
+            pos.best_price or exit_price,
+            pos.worst_price or exit_price,
+            pos.liquidation_price,
+        )
+        why, improvement = diagnose(exit_reason, r_mult, pos.leverage)
+        self.last_signals[pos.trader_id] = (
+            f"Kapatıldı ({net_pnl:+.2f}$, {r_mult:+.2f}R): {reason}"
+        )
         logger.info(
             "[%s] Closed %s %s @ %.2f | Net PnL: %+.2f USDT | %s",
             pos.trader_id.upper(),
@@ -552,7 +581,7 @@ class TefeciWorker:
                 status="closed",
                 exit_price=exit_price,
                 pnl=net_pnl,
-                log_reason=reason,
+                log_reason=f"{reason} · {r_mult:+.2f}R · MFE {mfe_r:+.2f}R / MAE {mae_r:+.2f}R",
                 closed_at_ms=closed_ms,
             ),
         )
@@ -561,7 +590,18 @@ class TefeciWorker:
             "CLOSE_POSITION",
             pos.trader_id,
             f"{trader.nickname if trader else pos.trader_id} {pos.symbol} kapattı ({net_pnl:+.2f} USDT) — {reason}",
-            payload={"position_id": pos.position_id, "pnl": round(net_pnl, 2), "reason": reason},
+            payload={
+                "position_id": pos.position_id,
+                "pnl": round(net_pnl, 2),
+                "reason": reason,
+                "exit_reason": exit_reason,
+                "r_multiple": r_mult,
+                "mfe_r": mfe_r,
+                "mae_r": mae_r,
+                "why_failed_or_won": why,
+                "improvement_note": improvement,
+                "hold_ms": closed_ms - int(pos.opened_at_ms or 0),
+            },
         )
         # A1: kârın bir kısmı trader'ın kararıyla borcuna gider (çekirdek döngü).
         await self._auto_repay(pos.trader_id, net_pnl)

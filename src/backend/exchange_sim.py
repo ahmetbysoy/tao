@@ -132,6 +132,9 @@ class Position:
     stop_loss: Optional[float] = None
     take_profit: Optional[float] = None
     funding_paid: float = 0.0
+    #: T-ILH-07: pozisyon ömründeki en lehte / en aleyhte fiyat (MFE/MAE girdisi).
+    best_price: float = 0.0
+    worst_price: float = 0.0
     opened_at_ms: int = 0
     reason_entry: str = ""
     mood: str = "focused"
