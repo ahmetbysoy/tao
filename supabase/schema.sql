@@ -124,6 +124,55 @@ create policy "authenticated_insert_commands" on public.events
     )
   );
 
+-- FAZ A4.1: anlik komut tetigi (pg_net). Sir'lar Vault'ta: tefeci_edge_url / tefeci_edge_anon_key.
+create or replace function public.dispatch_tefeci_command()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, net, vault
+as $$
+declare
+  edge_url text;
+  edge_key text;
+begin
+  select decrypted_secret into edge_url
+    from vault.decrypted_secrets where name = 'tefeci_edge_url' limit 1;
+  select decrypted_secret into edge_key
+    from vault.decrypted_secrets where name = 'tefeci_edge_anon_key' limit 1;
+  if edge_url is null or edge_key is null then
+    raise warning 'dispatch_tefeci_command: Vault sirlari eksik — anlik tetik atlandi';
+    return new;
+  end if;
+  perform net.http_post(
+    url := edge_url,
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'apikey', edge_key,
+      'Authorization', 'Bearer ' || edge_key,
+      'x-tao-dispatch', 'command'
+    ),
+    body := jsonb_build_object('mode', 'command', 'event_id', new.id, 'type', new.type),
+    timeout_milliseconds := 5000
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists tefeci_dispatch_command_on_insert on public.events;
+create trigger tefeci_dispatch_command_on_insert
+  after insert on public.events
+  for each row
+  when (
+    new.processed = false
+    and new.type in ('DOUBLE_INTEREST', 'SEND_ENFORCER', 'COLLECT_DEBT', 'ISSUE_DEBT', 'FORCE_CLOSE')
+  )
+  execute function public.dispatch_tefeci_command();
+
+revoke all on function public.dispatch_tefeci_command() from public, anon, authenticated;
+
+-- Eski/elle kalmış çift tetik artık yaratılmamalı (bkz. 20261203097000).
+drop trigger if exists trg_dispatch_tefeci_command on public.events;
+
 -- FAZ C3.1-C3.2: tefeci ligi — ROE bazli dar, salt okunur gorunum.
 alter table public.weekly_league_entries
   add column if not exists tefeci_roe double precision not null default 0,
