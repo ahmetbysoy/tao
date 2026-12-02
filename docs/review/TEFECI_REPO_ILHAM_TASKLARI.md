@@ -29,6 +29,27 @@ Her satır: commit · eklenen test · ölçüm. Mevcut hiçbir test silinmedi; s
 | T-ILH-11 TradingView derin bağlantısı | VERIFIED | `887f711` | 6 | `pytest 437` · tsc temiz |
 | ~~T-ILH-09 prosedürel ses~~ | **İPTAL** | — | — | kullanıcı kararı |
 
+**Canlı doğrulama (2 Aralık 2026, 22:16–22:26 UTC):**
+
+| Kontrol | Komut / kaynak | Sonuç |
+|---|---|---|
+| Push | `d3b6e8a..66be300 main -> main` | 12 commit gönderildi |
+| CI | run `46983248891` — "Quant Engine Verify & Dopamine UI Build" + "Deploy to Render & Vercel" | **success** |
+| Edge worker | `POST/GET .../functions/v1/tefeci-worker/health` | HTTP 200, `status:"ok"`, 10 açık pozisyon, 5 aktif borç |
+| Vercel | `tao-mocha-eight.vercel.app` | HTTP 200, deployment `dpl_Frw9BL2QxfcYErPRCdwszmRioWSG` READY/PROMOTED |
+| T-ILH-08 UI | canlı `GameShell-DMPGQf1f.js` içinde `BAYAT` | **1 eşleşme** (3 durumlu rozet canlıda) |
+| T-ILH-10 UI | canlı `TefeciMasasi-BrhZza4_.js` içinde `Pazarlık` | **1 eşleşme** (teklif kartı canlıda) |
+| T-ILH-11 UI | canlı `TraderDossierSheet-e4s3Y0Ya.js` içinde `tradingview.com/chart` | **1 eşleşme** |
+| Migration | `pg_policy` → `authenticated_insert_commands` | 12 tip; `NEGOTIATE_LOAN` eklendi, `LOAN_*` oyuncuya kapalı |
+| Şema kısıtı | `events` üzerinde CHECK constraint | yok → `RISK_MEMORY`/`LOAN_*` yazımı serbest |
+
+> **Açık konu:** `RENDER_DEPLOY_HOOK_URL` GitHub secret'ı tanımlı değil; CI bunu log'da
+> açıkça söylüyor. Bugün canlı oyunu **edge (TS) motoru** çalıştırıyor
+> (`engine:"tefeci-cloud-worker"`, `delegated_to_python:false`). Python tarafındaki
+> T-ILH-01/02/03/04/05/06/07 kazanımları, Render'daki Python motoru ayağa kalkıp
+> lease'i aldığında devreye girer; o ana kadar `NEGOTIATE_LOAN` komutu
+> `processed=false` bekler (A3 kuralı: sessizce yutulmaz).
+
 **Uygulama sırasında alınan kararlar (belgeden sapmalar):**
 
 1. **T-ILH-03:** "çelişki" vetosu yerine ölçülebilir üç veto uygulandı — spoofing
