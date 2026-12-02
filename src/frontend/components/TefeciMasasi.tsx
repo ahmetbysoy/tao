@@ -1,3 +1,4 @@
+import { JargonLevel, lineFor } from "../content/dialogues";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   BadgeDollarSign,
@@ -179,6 +180,46 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
     [ledger]
   );
 
+  // T-ILH-10 / T-ILH-06: pazarlık repliği (deterministik) + jargon anahtarı
+  const [jargon, setJargon] = useState<JargonLevel>("orta");
+  const [offerRate, setOfferRate] = useState<number>(25);
+  const offerSeed = useMemo(
+    () => selectedTraderId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0) + offerRate,
+    [selectedTraderId, offerRate]
+  );
+  const offerLine = useMemo(
+    () =>
+      lineFor(
+        "tefeci",
+        "loanRequest",
+        offerSeed,
+        { rate: offerRate, name: nickname, symbol: "tahta" },
+        jargon
+      ),
+    [offerSeed, offerRate, nickname, jargon]
+  );
+
+  const negotiate = async () => {
+    if (!selectedTraderId || busy) return;
+    setBusy("NEGOTIATE_LOAN");
+    try {
+      await onCommand(
+        "NEGOTIATE_LOAN",
+        selectedTraderId,
+        {
+          trader_id: selectedTraderId,
+          principal: 1000,
+          rate: Math.max(2, Math.min(50, offerRate)) / 100,
+          term_days: 10,
+          round_no: 1,
+        },
+        "Pazarlık"
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+
   const run = async (spec: CommandSpec) => {
     if (!selectedTraderId || busy) return;
     if (spec.needsDebt && !selectedDebt) return;
@@ -331,6 +372,46 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
             </select>
           </label>
         )}
+
+        <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black tracking-wide text-amber-200 uppercase">
+              Pazarlık · teklif {offerRate}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setJargon((prev) => (prev === "orta" ? "temiz" : "orta"))}
+              className="min-h-11 rounded border border-zinc-700 px-2 font-mono text-[10px] font-bold text-zinc-300"
+              aria-label={`Jargon seviyesi: ${jargon === "orta" ? "orta" : "temiz"}`}
+            >
+              {jargon === "orta" ? "ORTA" : "TEMİZ"}
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-200">{offerLine}</p>
+          <input
+            type="range"
+            min={8}
+            max={50}
+            step={1}
+            value={offerRate}
+            onChange={(event) => setOfferRate(Number(event.target.value))}
+            className="mt-2 w-full accent-amber-500"
+            aria-label="Teklif faizi (yüzde)"
+          />
+          <button
+            type="button"
+            disabled={Boolean(busy) || !selectedTraderId}
+            onClick={negotiate}
+            className={`mt-2 w-full min-h-11 rounded-lg border border-amber-500/40 bg-amber-500/10 font-mono text-[11px] font-black tracking-wide text-amber-200 uppercase ${
+              busy ? "cursor-not-allowed opacity-40" : "hover:bg-amber-500/20"
+            }`}
+          >
+            {busy === "NEGOTIATE_LOAN" ? "Pazarlık sürüyor…" : "Teklifi Gönder"}
+          </button>
+          <p className="mt-1 text-[10px] text-zinc-500">
+            Karşı teklif gelirse oran düşer, vade uzar; 3. turda anlaşma zorunlu.
+          </p>
+        </div>
 
         <div className="space-y-2">
           {COMMANDS.map((spec) => {
