@@ -143,10 +143,10 @@ def test_roe_is_profit_over_capital():
 
 
 def test_migration_creates_tefeci_ledger_with_self_only_rls():
-    sql_files = sorted(MIGRATIONS.glob("*tefeci_ledger*.sql"))
-    assert sql_files, "tefeci_ledger migration dosyası yok"
-    sql = " ".join(p.read_text(encoding="utf-8") for p in sql_files)
-    flat = re.sub(r"\s+", " ", sql).lower()
+    """Kişisel defter RLS'i: yalnız sahibi. (Ev satırının okuma istisnası ayrı dosyada.)"""
+    ledger_sql = MIGRATIONS / "20261203090000_tefeci_ledger.sql"
+    assert ledger_sql.exists(), "tefeci_ledger migration dosyası yok"
+    flat = re.sub(r"\s+", " ", ledger_sql.read_text(encoding="utf-8")).lower()
 
     assert "create table if not exists public.tefeci_ledger" in flat
     for column in ("capital", "reputation", "total_lent", "total_collected", "default_loss"):
@@ -259,3 +259,15 @@ def test_edge_function_leaves_c2_commands_to_python_worker():
     skip = edge.index(f"{marker}.has(String(cmd.type", claim)
     claim_line = edge.index("processed: true", claim)
     assert skip < claim_line, "--processed=true işaretlemesinden önce atlanmalı"
+
+
+def test_house_ledger_row_is_read_only_for_guests():
+    """C1.1: ev defteri (user_id IS NULL) misafire SALT OKUNUR; yazma yolu yok."""
+    path = MIGRATIONS / "20261203092000_tefeci_ledger_house_read_anon.sql"
+    assert path.exists(), "ev defteri okuma migration'ı yok"
+    flat = re.sub(r"\s+", " ", path.read_text(encoding="utf-8")).lower()
+    assert "tefeci_ledger_select_house" in flat
+    assert "to anon, authenticated" in flat
+    assert "using (user_id is null)" in flat
+    for forbidden in ("for insert", "for update", "for delete", "for all"):
+        assert forbidden not in flat, f"ev satırı için yazma politikası olmamalı: {forbidden}"

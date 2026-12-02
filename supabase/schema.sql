@@ -143,9 +143,10 @@ create policy "tefeci_ledger_insert_own" on public.tefeci_ledger
   for insert to authenticated with check (auth.uid() = user_id);
 create policy "tefeci_ledger_update_own" on public.tefeci_ledger
   for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
--- Panel: ev defteri salt okunur (yazma yalnız service_role / RLS bypass).
+-- Panel: ev defteri salt okunur — misafir (anon) da okuyabilir, yazma yok.
+-- (migration 20261203092000; yazma yalnız service_role ile)
 create policy "tefeci_ledger_select_house" on public.tefeci_ledger
-  for select to authenticated using (user_id is null);
+  for select to anon, authenticated using (user_id is null);
 
 -- K2: sistem olayları service_role ile yazılır (RLS bypass) — açık policy belge amaçlı.
 create policy "system_events_insert" on public.events
