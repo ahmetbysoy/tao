@@ -13,6 +13,7 @@ Features:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import signal
@@ -66,6 +67,7 @@ from src.backend.exit_ladder import (
 from src.backend.flow import FlowTracker
 from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
+from src.backend.risk_memory import RiskMemory
 from src.backend.logexport import (
     classify_exit,
     diagnose,
@@ -173,6 +175,8 @@ class TefeciWorker:
             SeloRoket(),
             MadamSevil(),
         ]
+        # T-ILH-02: kayıp serisi + sembol cooldown hafızası
+        self.risk_memory = RiskMemory()
         # T-ILH-04: tek akış izleyici, tüm trader'lar paylaşır (kopya yok)
         self.flow = FlowTracker()
         for t in self.traders:
@@ -415,6 +419,26 @@ class TefeciWorker:
             )
             return None
 
+        # T-ILH-02: rövanş yasağı — kayıptan sonra 60 sn aynı sembolde işlem yok
+        now_ms = int(time.time() * 1000)
+        if self.risk_memory.is_on_cooldown(signal.trader_id, signal.symbol, now_ms):
+            snapshot = self.risk_memory.snapshot(signal.trader_id, signal.symbol, now_ms)
+            logger.info(
+                "[RISK-COOLDOWN] %s %s sinyali reddedildi — cooldown %ss kaldı (mod %s)",
+                signal.trader_id,
+                signal.symbol,
+                round(snapshot["cooldown_ms_left"] / 1000, 1),
+                snapshot["mode"],
+            )
+            await self.ledger.sync.insert_event(
+                "RISK_COOLDOWN",
+                signal.trader_id,
+                f"{self._nickname(signal.trader_id)} rövanş yasağında: "
+                f"{signal.symbol} için {round(snapshot['cooldown_ms_left'] / 1000)} sn bekliyor.",
+                payload={"symbol": signal.symbol, **snapshot},
+            )
+            return None
+
         # One active position per trader per symbol
         for pos in self.positions.values():
             if pos.trader_id == signal.trader_id and pos.symbol == signal.symbol:
@@ -439,6 +463,12 @@ class TefeciWorker:
             else signal.margin_fraction
         )
         leverage = trader.capped_leverage(signal.leverage) if trader is not None else signal.leverage
+        # T-ILH-02: kayıp serisi kaldıracı ve risk bütçesini kısar (NORMAL ×1,0)
+        lev_mult = self.risk_memory.lev_multiplier(signal.trader_id)
+        if lev_mult < 1.0:
+            leverage = max(2, int(round(leverage * lev_mult)))
+        budget_pct = self.risk_memory.risk_budget_pct(signal.trader_id)
+        margin_fraction = min(margin_fraction, budget_pct / 100.0)
 
         margin = round(bal * margin_fraction, 2)
         notional = margin * leverage
@@ -562,6 +592,32 @@ class TefeciWorker:
                 ),
                 starting_equity=float(self.initial_balances.get(pos.trader_id, 1000.0)),
             )
+
+        # T-ILH-02: kayıp/zafer hafızaya; mod değişimi olay olarak yazılır
+        risk_mode = self.risk_memory.record_result(
+            pos.trader_id, pos.symbol, net_pnl >= 0, closed_ms
+        )
+        risk_snapshot = self.risk_memory.snapshot(pos.trader_id, pos.symbol, closed_ms)
+        logger.info(
+            "[RISK-MEMORY] %s %s → mod %s (seri %s, kaldıraç ×%.2f)",
+            pos.trader_id,
+            pos.symbol,
+            risk_mode,
+            risk_snapshot["consecutive_losses"],
+            risk_snapshot["lev_multiplier"],
+        )
+        await self.ledger.sync.insert_event(
+            "RISK_MEMORY",
+            pos.trader_id,
+            f"{self._nickname(pos.trader_id)} risk modu: {risk_mode} "
+            f"(ardışık kayıp {risk_snapshot['consecutive_losses']}).",
+            payload={
+                "symbol": pos.symbol,
+                "won": net_pnl >= 0,
+                "state": self.risk_memory.to_dict(),
+                **risk_snapshot,
+            },
+        )
 
         # T-ILH-07: R-katı, MAE/MFE ve kural tabanlı teşhis (LLM yok)
         exit_reason = classify_exit(reason)
@@ -956,6 +1012,39 @@ class TefeciWorker:
             "total_collected": round(state.total_collected, 4),
             "default_loss": round(state.default_loss, 4),
         }
+
+    async def _restore_risk_memory(self) -> None:
+        """T-ILH-02: açılışta son `RISK_MEMORY` anlık görüntüsünü geri yükler.
+
+        Şema değişikliği yok: durum `events.payload` (jsonb) içinde taşınıyor.
+        Kayıt yoksa/bozuksa sessizce sıfırdan başlar (oyunu kilitlemez).
+        """
+        try:
+            rows = await self.ledger.sync.fetch_all("events", limit=200)
+        except Exception:
+            logger.debug("[RISK-MEMORY] geri yükleme atlandı (okuma hatası)")
+            return
+
+        for row in reversed(rows or []):
+            if str(row.get("type") or "") != "RISK_MEMORY":
+                continue
+            payload = row.get("payload")
+            if isinstance(payload, str):
+                try:
+                    payload = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+            if not isinstance(payload, dict):
+                continue
+            state = payload.get("state")
+            if not isinstance(state, dict):
+                continue
+            self.risk_memory = RiskMemory.from_dict(state)
+            logger.info(
+                "[RISK-MEMORY] geri yüklendi: %s",
+                {tid: self.risk_memory.mode(tid) for tid in sorted(self.risk_memory.to_dict()["streaks"])},
+            )
+            return
 
     async def _persist_tefeci_state(self, user_id: str = "") -> None:
         """C3.1 — komutu atan oyuncunun defterini yazar (yoksa ev defterini)."""
@@ -1632,6 +1721,7 @@ class TefeciWorker:
 
         await self._bootstrap_state()
         await self._load_tefeci_state()
+        await self._restore_risk_memory()
 
         app = web.Application()
         app.router.add_get("/health", self._health_handler)
