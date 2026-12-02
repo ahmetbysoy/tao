@@ -1,5 +1,10 @@
 // TEFECİ 24/7 Cloud Backend Worker (Zero-Dependency Supabase Edge Function)
-// Runs autonomously via pg_cron (every 15s) + instant Postgres pg_net command trigger.
+// İki giriş yolu vardır:
+//   1) pg_cron job `tefeci-cloud-worker-15s` → {mode:"tick"} (periyodik tur).
+//   2) pg_net tetiği `tefeci_dispatch_command_on_insert` → {mode:"command"}
+//      (yalnız 5 çekirdek komut: DOUBLE_INTEREST, SEND_ENFORCER, COLLECT_DEBT,
+//       ISSUE_DEBT, FORCE_CLOSE). Python motoru (lease: python-ci) ayaktayken
+//      edge isteği Python'a devreder (delegated_to_python) ve karar Python'da verilir.
 // Live market prices from Binance Futures (with OKX Swap fallback), exact isolated
 // liquidation math, 5 autonomous trader personas, Faz 2 Fear Mode & Faz 3 Whale Alert.
 
