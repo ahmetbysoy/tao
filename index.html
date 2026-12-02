@@ -48,6 +48,58 @@
   </head>
   <body class="bg-[#050608] text-zinc-100 antialiased selection:bg-amber-500/30 selection:text-amber-200">
     <div id="root"></div>
+    <!-- Boot guardası: JS hiç çalışmazsa/parça yüklenmezse siyah ekran yerine
+         okunabilir mesaj + Yenile. Bütçe etkisi yok (ana JS paketine girmez). -->
+    <div
+      id="boot-fallback"
+      style="display:none;position:fixed;inset:0;z-index:9999;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#050608;color:#e4e4e7;font-family:system-ui,-apple-system,'Segoe UI',sans-serif"
+    >
+      <div style="font-size:15px;font-weight:700;letter-spacing:0.08em;color:#f59e0b">
+        TEFECİ TERMİNALİ
+      </div>
+      <div id="boot-reason" style="font-size:14px;line-height:1.5;max-width:280px">
+        Uygulama yüklenemedi.
+      </div>
+      <button
+        type="button"
+        onclick="location.reload()"
+        style="margin-top:6px;border:1px solid #f59e0b;background:#f59e0b;color:#09090b;border-radius:10px;padding:10px 22px;font-size:14px;font-weight:700"
+      >
+        Yenile
+      </button>
+    </div>
+    <script>
+      (function () {
+        var shown = false;
+        function bootFallback(msg) {
+          if (shown) return;
+          var root = document.getElementById("root");
+          if (root && root.childElementCount > 0) return; // uygulama açıldı
+          shown = true;
+          var el = document.getElementById("boot-fallback");
+          if (!el) return;
+          var reason = document.getElementById("boot-reason");
+          if (reason) reason.textContent = msg;
+          el.style.display = "flex";
+        }
+        window.addEventListener(
+          "error",
+          function (event) {
+            var target = event.target;
+            if (target && (target.tagName === "SCRIPT" || target.tagName === "LINK")) {
+              bootFallback("Gerekli bir dosya yüklenemedi. Bağlantını kontrol edip yenile.");
+            }
+          },
+          true
+        );
+        window.addEventListener("offline", function () {
+          bootFallback("İnternet bağlantısı yok. Bağlanınca yenile.");
+        });
+        setTimeout(function () {
+          bootFallback("Yükleme beklenenden uzun sürdü. Yenilemeyi dene.");
+        }, 12000);
+      })();
+    </script>
     <script type="module" src="/src/frontend/main.tsx"></script>
   </body>
 </html>
