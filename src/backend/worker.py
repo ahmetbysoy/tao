@@ -48,6 +48,7 @@ from src.backend.tefeci_economy import (
 from src.backend.repayment import choose_repayment, compute_repayment_amount
 from src.backend.tur2_engine import compute_debt_endurance
 from src.backend.feed import (
+    AggTradeEvent,
     BinanceFuturesFeed,
     BinanceRestClient,
     BookTickerEvent,
@@ -62,6 +63,7 @@ from src.backend.exit_ladder import (
     atr_from_prices,
     plan_exit,
 )
+from src.backend.flow import FlowTracker
 from src.backend.health import allows_trading
 from src.backend.ledger import DebtLedger, DebtRecord
 from src.backend.logexport import (
@@ -171,6 +173,10 @@ class TefeciWorker:
             SeloRoket(),
             MadamSevil(),
         ]
+        # T-ILH-04: tek akış izleyici, tüm trader'lar paylaşır (kopya yok)
+        self.flow = FlowTracker()
+        for t in self.traders:
+            t.flow = self.flow
         self.trader_map: Dict[str, BaseTrader] = {t.trader_id: t for t in self.traders}
         self.trader_queues: Dict[str, asyncio.Queue[MarketEvent]] = {
             t.trader_id: asyncio.Queue(maxsize=2048) for t in self.traders
@@ -263,6 +269,15 @@ class TefeciWorker:
 
     async def _on_market_event(self, event: MarketEvent) -> None:
         now = time.monotonic()
+        # T-ILH-04: akış (CVD / likidasyon) trader'lara dağıtımdan ÖNCE kaydedilir
+        if isinstance(event, AggTradeEvent):
+            self.flow.record_trade(
+                event.symbol, event.trade_time_ms, event.quote_qty, event.is_buyer_maker
+            )
+        elif isinstance(event, ForceOrderEvent):
+            self.flow.record_liquidation(
+                event.symbol, event.trade_time_ms, event.notional_usdt, event.side
+            )
         self.msg_timestamps.append(now)
         self._track_regime(event)
 

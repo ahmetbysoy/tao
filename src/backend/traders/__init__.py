@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Dict, Optional
 
 from src.backend.exchange_sim import Side
+from src.backend.flow import FlowTracker
 from src.backend.feed import MarketEvent
 from src.backend.traders.calibration import (
     DEFAULT_PARAMS,
@@ -49,6 +50,10 @@ class BaseTrader:
     min_margin_fraction: float = 0.05
 
     def __init__(self) -> None:
+        # T-ILH-04: worker paylaşılan akış izleyicisini buraya bağlar (opsiyonel;
+        # bağlı değilse trader akış teyidi olmadan çalışır — geriye dönük uyum).
+        self.flow: Optional[FlowTracker] = None
+        self.last_veto: Dict[str, str] = {}
         self.fear_trades_remaining: int = 0
         # C2.1 COACH_LIMIT: kalıcı parametre değişimi yerine 3 işlemlik kaldıraç tavanı.
         self.lev_ceiling: float = 0.0

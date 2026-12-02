@@ -6,7 +6,12 @@ from collections import deque
 from typing import Deque, Dict, Optional
 
 from src.backend.feed import BookTickerEvent, DepthEvent, MarketEvent
+from src.backend.flow import FlowTracker
 from src.backend.traders import BaseTrader, TradeSignal
+
+
+#: CVD bu değerin altındaysa "duvar var ama akış satıcı" → sahte duvar vetosu.
+SPOOF_FLOW_LIMIT = 0.40
 
 
 class TahtaKemal(BaseTrader):
@@ -54,8 +59,21 @@ class TahtaKemal(BaseTrader):
             ma = sum(hist) / len(hist)
             mid = hist[-1]
 
+            # T-ILH-04: duvarı akışla teyit et (defter dolu ama CVD satıcı → sahte duvar)
+            flow = self.flow.snapshot(event.symbol, now_ms) if self.flow is not None else None
+            if (
+                obi >= self.obi_threshold
+                and flow is not None
+                and flow.cvd_ratio < SPOOF_FLOW_LIMIT
+            ):
+                self.last_veto[event.symbol] = (
+                    f"sahte duvar: OBI={obi:.2f} ama CVD={flow.cvd_ratio:.2f} (satıcı baskın)"
+                )
+                return None
+
             # Real buy wall + price near MA (within 0.15%)
             if obi >= self.obi_threshold and abs(mid - ma) / ma <= 0.0015:
+                self.last_veto.pop(event.symbol, None)
                 return TradeSignal(
                     trader_id=self.trader_id,
                     symbol=event.symbol,
@@ -65,6 +83,12 @@ class TahtaKemal(BaseTrader):
                     stop_loss=round(mid * 0.994, 2),
                     take_profit=round(mid * 1.008, 2),
                     reason=f"Gerçek alıcı duvarı (OBI={obi:.2f}), spoofing yok",
-                    signal_snapshot={"obi": obi, "mid": mid, "ma": ma},
+                    signal_snapshot={
+                        "obi": obi,
+                        "mid": mid,
+                        "ma": ma,
+                        "cvd_ratio": flow.cvd_ratio if flow is not None else 0.5,
+                        "liq_burst_side": (flow.liq_burst_side if flow is not None else None) or "",
+                    },
                 )
         return None
