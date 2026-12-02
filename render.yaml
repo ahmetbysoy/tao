@@ -4,7 +4,10 @@ services:
     runtime: docker
     region: frankfurt
     plan: starter
-    healthCheckPath: /health
+    # Render'ın canlılık kontrolü mesaj hacmine bağlı OLMAMALI: /health yalnız
+    # son 60 sn'de >=10 WSS mesajı varsa 200 döner (gerçek motor sağlığı).
+    # Render'ın kendi check'i ise her zaman 200 dönen /api/state'i kullanır.
+    healthCheckPath: /api/state
     envVars:
       - key: PORT
         value: "8080"
