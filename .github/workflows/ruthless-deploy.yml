@@ -57,6 +57,16 @@ jobs:
       - name: Live Binance Futures WSS, Fear Mode & Whale Alert Verification
         run: python -m scripts.pipeline_smoke_test
 
+      # A2 kanıtı her push'ta canlı doğrulanır: kimliksiz insert RLS ile reddedilir,
+      # anonim oturum kendi uid'iyle yazabilir (misafir oyunu bozulmadı).
+      - name: A2 Live RLS Proof (anon 401/403 + anonymous session 201)
+        env:
+          TAO_EXPECT_A2_APPLIED: "1"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: python -m pytest tests/test_command_ownership.py -v
+
       - name: Build Dopamine UI Production Bundle
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

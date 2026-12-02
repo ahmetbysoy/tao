@@ -146,38 +146,109 @@ def test_edge_worker_writes_with_service_role(schema_is_ignored=None):
 # ------------------------------------------------------- 4) canlı RLS kanıtı
 
 
-@pytest.mark.skipif(
-    os.environ.get("TAO_EXPECT_A2_APPLIED") != "1",
-    reason="A2 migration'ı canlıya uygulanmadı; canlı kanıt sonra çalışır",
-)
-def test_live_anon_cannot_insert_commands():
+def _live_credentials() -> tuple[str, str]:
+    """Canlı kanıt için URL + anon anahtarı. Önce ortam değişkeni, sonra .env.
+
+    CI'da .env yok (gitignore) ama GitHub secret'ları ortam değişkeni olarak gelir;
+    böylece aynı test hem yerelde hem CI'da çalışır.
+    """
+    url = os.environ.get("SUPABASE_URL")
+    key = os.environ.get("VITE_SUPABASE_ANON_KEY") or os.environ.get("SUPABASE_ANON_KEY")
+    if not (url and key):
+        env = _read(ROOT / ".env")
+        url = url or re.search(r"^SUPABASE_URL=(\S+)$", env, re.M).group(1).strip('"')
+        key = key or re.search(r"^VITE_SUPABASE_ANON_KEY=(\S+)$", env, re.M).group(1).strip('"')
+    return url.rstrip("/"), key
+
+
+def _post(url: str, path: str, key: str, body: dict, bearer: str | None = None):
     import json
-    import urllib.error
     import urllib.request
 
-    env = _read(ROOT / ".env")
-    url = re.search(r"SUPABASE_URL=(\S+)", env).group(1).strip('"')
-    key = re.search(r"SUPABASE_ANON_KEY=(\S+)", env).group(1).strip('"')
-    payload = json.dumps(
-        {
-            "type": "COLLECT_DEBT",
-            "trader_id": "selo",
-            "message": "anon RLS kanıtı",
-            "payload": {},
-            "processed": False,
-        }
-    ).encode()
     request = urllib.request.Request(
-        f"{url}/rest/v1/events",
-        data=payload,
+        f"{url}{path}",
+        data=json.dumps(body).encode(),
         method="POST",
         headers={
             "apikey": key,
-            "Authorization": f"Bearer {key}",
+            "Authorization": f"Bearer {bearer or key}",
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         },
     )
+    return urllib.request.urlopen(request, timeout=20)
+
+
+@pytest.mark.skipif(
+    os.environ.get("TAO_EXPECT_A2_APPLIED") != "1",
+    reason="canlı RLS kanıtı opt-in (TAO_EXPECT_A2_APPLIED=1)",
+)
+def test_live_anon_cannot_insert_commands():
+    """Kimliksiz (oturumsuz) anon insert RLS ile reddedilir."""
+    import urllib.error
+
+    url, key = _live_credentials()
     with pytest.raises(urllib.error.HTTPError) as excinfo:
-        urllib.request.urlopen(request, timeout=15)
+        _post(
+            url,
+            "/rest/v1/events",
+            key,
+            {
+                "type": "COLLECT_DEBT",
+                "trader_id": "selo",
+                "message": "anon RLS kanıtı",
+                "payload": {},
+                "processed": False,
+            },
+        )
     assert excinfo.value.code in (401, 403)
+
+
+@pytest.mark.skipif(
+    os.environ.get("TAO_EXPECT_A2_APPLIED") != "1",
+    reason="canlı RLS kanıtı opt-in (TAO_EXPECT_A2_APPLIED=1)",
+)
+def test_live_anonymous_session_can_insert_own_command():
+    """Misafir akışı kapanmadı: anonim oturum kendi uid'i ile komut yazabilir.
+
+    `processed: true` ile yazılır → worker bu satırı komut olarak işlemez, oyun
+    durumu bozulmaz. Satır service-role anahtarı varsa silinir (RLS bypass).
+    """
+    import json
+    import urllib.error
+    import urllib.request
+
+    url, key = _live_credentials()
+    session = json.loads(_post(url, "/auth/v1/signup", key, {}).read().decode())
+    uid = session["user"]["id"]
+    token = session["access_token"]
+    assert session["user"].get("is_anonymous") is True
+
+    created = _post(
+        url,
+        "/rest/v1/events",
+        key,
+        {
+            "type": "COLLECT_DEBT",
+            "trader_id": "selo",
+            "user_id": uid,
+            "message": "anonim oturum A2 kanıtı",
+            "payload": {"probe": "a2-ci"},
+            "processed": True,
+        },
+        bearer=token,
+    )
+    rows = json.loads(created.read().decode())
+    assert created.status == 201 and rows[0]["user_id"] == uid
+
+    service_key = os.environ.get("SUPABASE_KEY")
+    if service_key:
+        delete = urllib.request.Request(
+            f"{url}/rest/v1/events?id=eq.{rows[0]['id']}",
+            method="DELETE",
+            headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+        )
+        try:
+            urllib.request.urlopen(delete, timeout=20).read()
+        except urllib.error.HTTPError:  # temizlik best-effort
+            pass

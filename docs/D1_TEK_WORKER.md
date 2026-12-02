@@ -4,6 +4,32 @@ Drive'daki 3. paket (`tao-github-repo2.zip`) D1'i somutlaştırdı: **Python tek
 TS edge function'tan oyun mantığı çıkar. Belge, uygulama sırasını ve bu turda yapılanları
 kaydeder.
 
+## 0. Faz 0 — canlı ölçüm (2 Aralık 2026, yeni proje)
+
+Yeni TODO paketinin (`tao-github3.zip`) Faz 0'ı uygulandı. **Üç ölçüm de raporun
+varsayımını düzeltti:**
+
+| Ölçüm | Raporun varsayımı | Gerçek (ölçüldü) |
+|---|---|---|
+| A2 politikası canlı mı? | bilinmiyor | Faz 0 anında **YOK** (anon insert 201) → A2 uygulandı, bkz. `A2_KOMUT_SAHIPLIGI.md` §3 |
+| `pg_cron` sıklığı | "en küçük 1 dakika" | **gerçekten 15 saniye** — `cron.job.schedule = '15 seconds'`, 5 dakikada 20 koşu, ortalama **15,0 sn** |
+| Hangi motor yazıyor? | TS bekleniyor | **TS** — `COMPOUND` 83, `OPEN_POSITION` 10, `CLOSE_POSITION` 1; `REPAY_DEBT` **0**, `STRATEGY_ADAPTATION` **0** |
+
+**Sonuç 1 — `pg_net` tetikleyicisi gereksiz:** raporda "cron 1 dakikadan hızlı
+olamaz, o yüzden anlık tetik şart" deniyordu. Bu projede pg_cron 15 sn'de bir
+çalışıyor (kanıt: `cron.job_run_details`). A4.1 (AFTER INSERT + `net.http_post`)
+**D1'den sonra** yine de faydalı olur — komutun işlenmesi 15 sn beklemek yerine
+anında başlar — ama artık "zorunlu düzeltme" değil, iyileştirme.
+
+**Sonuç 2 — çift motor riski ölçüldü:** canlıda `REPAY_DEBT` ve
+`STRATEGY_ADAPTATION` sıfır. Yani A1 (borç ödeme köprüsü) ve Faz B (adaptasyon)
+**üretimde hiç çalışmıyor**; yalnız Python testlerinde yaşıyorlar. D1 bunların
+yaşama ön koşulu — sıra: **Faz 0 → A2 ✅ → D1**.
+
+**Sonuç 3 — D1 sonrası hız değişimi:** TS motor 15 sn'de bir tick atıyor, Python
+10 sn döngü kullanacak. Tick hızı 15 → 10 sn'ye çıkacak (borç bileşikleşmesi ve
+mum akışı biraz hızlanır). Oyuncu fark edebilir; bilinçli kabul.
+
 ## 1. Neden sıra kritik (çift motor = bozuk borç)
 
 İki worker aynı `debts` satırlarını birlikte bileşik faize sokuyor:
