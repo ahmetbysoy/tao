@@ -62,45 +62,52 @@ buton erişilebilir adları, ARIA kullanımı, klavye tuzağı — ölçülen t�
 
 ### Kapsam sınırı (dürüst not)
 
-Tarama onay ekranı ve açılış ekranını kapsıyor; 5 odanın **hepsine** girip taramadım
-(odaya giriş akışı oturum/onay gerektiriyor). İstersen bir sonraki turda oda oda
-gezinen bir tarama ekleyip raporu genişletirim.
+Yukarıdaki tablo **ilk turun** kapsamıdır: yalnız onay + karşılama ekranı. O tarihte
+5 odanın hepsine girip taramıyordum (odaya giriş oturum/onay gerektiriyordu). §3'te
+tarama oda oda gezecek şekilde genişletildi; **güncel sayılar §3 ve §4'te**.
 
 ---
 
 ## 3. Onaydan sonra uygulananlar (2 Aralık 2026)
 
 Onay üzerine tarama **5 odayı da gezecek** şekilde genişletildi (görsel QA koşucusuyla
-aynı gezinme yolu) ve gerçek ihlaller ortaya çıktı. Görsel değişikliği olmayanlar
-düzeltildi:
+aynı gezinme yolu: karşılama + onay + 5 oda × mobil/masaüstü = **14 tarama**) ve gerçek
+ihlaller ortaya çıktı. Hepsi görsel etkisi olmayan düzeltmelerle kapatıldı (iki onay
+turunda), ardından her turda tarama yeniden koşuldu:
 
-| # | Kural | Düğüm (önce → sonra) | Yapılan |
+| # | Kural | Düğüm (başlangıç → son) | Yapılan |
 |---|---|---|---|
 | 1 | `landmark-one-main` | 4 → **0** | Giriş ekranı `<main aria-label="Giriş ekranı">` içine alındı (oyun kabuğunda `<main>`+`<header>`+`<nav>` zaten vardı) |
 | 2 | `button-name` (critical) | 1 → **0** | Mobilde yazısı `hidden sm:inline` ile gizlenen butona `aria-label="Veri Envanteri"` |
 | 3 | `aria-prohibited-attr` | 10 → **0** | Borç baskı çubuğu `role="progressbar"` + `aria-valuemin/max/now` |
 | 4 | `scrollable-region-focusable` | 3 → **0** | 5 yatay kaydırma bölgesine `tabIndex={0}` + `role="group"` + etiket |
 | 5 | `image-redundant-alt` | 8 → **0** | 4 kolon avatarı dekoratif (`alt=""`, `aria-hidden`) |
-| 6 | `label-content-name-mismatch` | 34 → **14** | Oda sekmelerinin `aria-label`'ı görünen metinle başlıyor: `"Piyasa — Yeraltı Borsa Masası (Kısayol: 1)"` |
+| 6 | `label-content-name-mismatch` | 34 → 14 → **0** | 1. tur: oda sekmelerinin `aria-label`'ı görünen metinle başlıyor (`"Piyasa — Yeraltı Borsa Masası (Kısayol: 1)"`). 2. tur: `TraderRoster` "Dosya" (10 düğüm) ve `CandleReplay` "1M" (4 düğüm) butonları — `aria-label` artık görünen metinle başlıyor (`"Dosya — <rumuz> tam istihbarat dosyasını aç"`, `"1M — 1 mum geri/ileri sar"`) |
+| 7 | `region` | 15 → 14 → **0** | 2. tur: `SimulationDisclaimerBanner` kökü `role="note"` → `<aside aria-label="Simülasyon ve risk uyarısı">`; toast yığını `<div>` → `<aside aria-label="Canlı bildirimler">`. `GameTooltip` baloncuğu `aria-hidden="true"` (hover'a özel baloncuk; bilgi tetikleyicinin erişilebilir adında zaten var) |
 
-Bütçe: **71.011 B / 72.000 B** (önce 70.970) — işaretleme maliyeti 41 B, sınır içinde.
-Test: 227 passed, 2 skipped. Görsel değişiklik yok (yalnız nitelikler), QA kapısı yeşil.
+**Toplam: 7 kuraldan 7'si kapandı** — yani `color-contrast` dışındaki tüm bulgular
+sıfır. Bütçe: **71.029 B / 72.000 B** (işaretleme maliyeti ~59 B, sınır içinde).
+Test: 227 passed, 2 skipped. Görsel değişiklik yok (yalnız nitelik/markup), QA kapısı yeşil.
+
+Doğrulama (son tur): `node scripts/check_bundle_budget.mjs` → PASS · `python scripts/a11y_audit.py`
+→ tek kalan kural `color-contrast` · `pytest -q` → 227 passed, 2 skipped · canlı Vercel
+mobil giriş: 0 konsol hatası, `main/header/nav` = 1/1/1.
 
 ## 4. Kalan ihlaller — karar sende
 
 | Kural | Standart | Düğüm | Neden bekliyor |
 |---|---|---|---|
-| `color-contrast` | **WCAG serious** | 70 | Renk değişikliği = **görünüm değişikliği**. Örnek: `#71717b` metin `#09090b` üzerinde 4.12:1 (gereken 4.50). Çözüm `text-zinc-500` → `text-zinc-400` gibi sınıf kaydırması; neo-noir paleti etkiler. |
-| `label-content-name-mismatch` | WCAG serious | 14 | Kalan 14, trader/olay kartlarının `aria-label`'ı. Düzeltme metin işi (görsel etki yok) ama kartın görünen metnini bilmek gerekiyor. |
-| `region` | best-practice | 14 | Bazı dekoratif şeritler `main` dışında. `aria-hidden` veya `main` içine taşıma gerekir; düzen riski düşük ama sıfır değil. |
+| `color-contrast` | **WCAG serious** | 76 | Renk değişikliği = **görünüm değişikliği**; onaya dahil edilmedi, palet bilinçli olarak dokunulmadı. Örnek: `#71717b` metin `#09090b` üzerinde **4.12:1** (gereken 4.50, 10 px bold). Dağılım: market 20+24, replay 6+9, traders 6+5, debts 3+2, fitil 1+0 (mobil/masaüstü). Çözüm `text-zinc-500` → `text-zinc-400` gibi sınıf kaydırması; neo-noir paleti etkiler. |
 
-**Önerim:** `color-contrast`'ı senin onayınla ayrı bir turda yapayım (görünüm değişecek,
-ekran görüntüsüyle karşılaştırma sunarım). Kalan 14 + 14 maddeyi istersen şimdi
-kapatabilirim; ikisi de görsel etkisiz.
+Not: `color-contrast` düğüm sayısı **70–79 arasında salınıyor** çünkü piyasa satırları
+canlı veriyle sürekli yenileniyor; sabit bir hedef sayı değil, tek kural olarak ele alınmalı.
+
+**Önerim:** `color-contrast` için ayrı bir tur — sınıf kaydırması + öncesi/sonrası ekran
+görüntüsü karşılaştırması. Tek açık karar bu.
 
 ---
 
-## 4. Aynı turda eklenen araçlar
+## 5. Aynı turda eklenen araçlar
 
 | Dosya | Ne yapar |
 |---|---|

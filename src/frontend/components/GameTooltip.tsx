@@ -223,6 +223,11 @@ export const GameTooltip: React.FC<GameTooltipProps> = ({
                   left: coords.left,
                   transform: `translate3d(${coords.tx}, ${coords.side === "top" ? "-100%" : "0%"}, 0)`,
                 }}
+                /* D5.2 (a11y): balon yalnız fare ile görünür (hover-only) — klavye/ekran
+                   okuyucu zaten erişemiyor. Landmark dışı olduğu için `region` ihlali
+                   veriyordu; aria-hidden ile sahte erişilebilirlik vaadi kaldırıldı.
+                   Bilgi, tetikleyicinin kendi erişilebilir adında da var. */
+                aria-hidden="true"
                 className="pointer-events-none fixed z-[95] w-max max-w-[240px]"
               >
                 <m.span

@@ -1898,7 +1898,11 @@ export default function App() {
       )}
 
       {/* Floating Dopamine Toast Stack (positioned above mobile bottom nav) */}
-      <div className="pointer-events-none fixed right-3 bottom-20 z-40 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 lg:right-4 lg:bottom-4">
+      {/* D5.2 (a11y): kayan bildirimler landmark dışındaydı (axe `region`) → aside. */}
+      <aside
+        aria-label="Canlı bildirimler"
+        className="pointer-events-none fixed right-3 bottom-20 z-40 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 lg:right-4 lg:bottom-4"
+      >
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -1923,7 +1927,7 @@ export default function App() {
             <p className="mt-0.5 text-[11px] opacity-90">{toast.message}</p>
           </div>
         ))}
-      </div>
+      </aside>
 
       <TerminalHeader
         ticks={ticks}

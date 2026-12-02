@@ -1,6 +1,6 @@
 {
-  "url": "http://127.0.0.1:45301/",
-  "generated_at": "2026-12-02T07:44:46Z",
+  "url": "http://127.0.0.1:42215/",
+  "generated_at": "2026-12-02T07:58:24Z",
   "scans": [
     {
       "label": "hero-mobile",
@@ -18,24 +18,13 @@
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
           "standard": "wcag",
-          "nodes": 18,
+          "nodes": 20,
           "targets": [
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(2)",
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(3)",
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(4)"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.12 (foreground color: #71717b, background color: #09090b, font size: 7.5pt (10px), font weight: bold). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 1,
-          "targets": [
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -54,30 +43,6 @@
             ".hover\\:bg-zinc-900\\/50:nth-child(3) > .px-3 > .gap-2.flex.items-center > div:nth-child(3) > .text-zinc-500.text-\\[9px\\]"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.07 (foreground color: #71717b, background color: #080b11, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "standard": "wcag",
-          "nodes": 5,
-          "targets": [
-            ".overflow-hidden.rounded-xl.relative:nth-child(1) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25",
-            ".overflow-hidden.rounded-xl.relative:nth-child(2) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25",
-            ".overflow-hidden.rounded-xl.relative:nth-child(3) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25"
-          ],
-          "sample": "Fix any of the following: —   Text inside the element is not included in the accessible name"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 1,
-          "targets": [
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -94,18 +59,6 @@
             ".bg-emerald-600"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 3.65 (foreground color: #ffffff, background color: #009966, font size: 6.8pt (9px), font weight: bold). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 2,
-          "targets": [
-            ".right-3",
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -124,18 +77,6 @@
             ".bg-emerald-600"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 3.67 (foreground color: #71717b, background color: #18181b, font size: 7.5pt (10px), font weight: bold). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 2,
-          "targets": [
-            ".right-3",
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -154,29 +95,6 @@
             ".disabled\\:opacity-40.text-zinc-500.min-h-\\[30px\\]:nth-child(4)"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.1 (foreground color: #71717b, background color: #090a0d, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "standard": "wcag",
-          "nodes": 2,
-          "targets": [
-            "button[aria-label=\"1 Mum Geri\"]",
-            "button[aria-label=\"1 Mum İleri\"]"
-          ],
-          "sample": "Fix any of the following: —   Text inside the element is not included in the accessible name"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 1,
-          "targets": [
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -196,25 +114,13 @@
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
           "standard": "wcag",
-          "nodes": 25,
+          "nodes": 24,
           "targets": [
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(2)",
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(3)",
             ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(4)"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.12 (foreground color: #71717b, background color: #09090b, font size: 8.3pt (11px), font weight: bold). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 2,
-          "targets": [
-            ".from-amber-950\\/55",
-            ".z-\\[95\\]"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -233,48 +139,12 @@
             ".hover\\:bg-zinc-900\\/50:nth-child(3) > .px-3 > .gap-2.flex.items-center > div:nth-child(3) > .text-zinc-500.text-\\[9px\\]"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.07 (foreground color: #71717b, background color: #080b11, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "standard": "wcag",
-          "nodes": 5,
-          "targets": [
-            ".overflow-hidden.rounded-xl.relative:nth-child(1) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25",
-            ".overflow-hidden.rounded-xl.relative:nth-child(2) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25",
-            ".overflow-hidden.rounded-xl.relative:nth-child(3) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25"
-          ],
-          "sample": "Fix any of the following: —   Text inside the element is not included in the accessible name"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 1,
-          "targets": [
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
     {
       "label": "room-fitil-desktop",
-      "violations": [
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 1,
-          "targets": [
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
-        }
-      ]
+      "violations": []
     },
     {
       "label": "room-debts-desktop",
@@ -290,17 +160,6 @@
             ".border-transparent.sm\\:text-xs.hover\\:text-zinc-100:nth-child(3) > .bg-zinc-900.text-zinc-500.tabular-nums"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 3.67 (foreground color: #71717b, background color: #18181b, font size: 7.5pt (10px), font weight: bold). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 1,
-          "targets": [
-            ".from-amber-950\\/55"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     },
@@ -312,37 +171,13 @@
           "impact": "serious",
           "help": "Elements must meet minimum color contrast ratio thresholds",
           "standard": "wcag",
-          "nodes": 11,
+          "nodes": 9,
           "targets": [
             ".p-2.bg-black\\/60.rounded:nth-child(1) > .text-\\[9px\\].text-zinc-500",
             ".p-2.bg-black\\/60.rounded:nth-child(2) > .text-\\[9px\\].text-zinc-500",
             ".p-2.bg-black\\/60.rounded:nth-child(3) > .text-\\[9px\\].text-zinc-500"
           ],
           "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.25 (foreground color: #71717b, background color: #030405, font size: 6.8pt (9px), font weight: normal). Expected contrast ratio of 4.5:1"
-        },
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "help": "Elements must have their visible text as part of their accessible name",
-          "standard": "wcag",
-          "nodes": 2,
-          "targets": [
-            "button[aria-label=\"1 Mum Geri\"]",
-            "button[aria-label=\"1 Mum İleri\"]"
-          ],
-          "sample": "Fix any of the following: —   Text inside the element is not included in the accessible name"
-        },
-        {
-          "id": "region",
-          "impact": "moderate",
-          "help": "All page content should be contained by landmarks",
-          "standard": "best-practice",
-          "nodes": 2,
-          "targets": [
-            ".from-amber-950\\/55",
-            ".z-\\[95\\]"
-          ],
-          "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
         }
       ]
     }
@@ -353,7 +188,7 @@
       "impact": "serious",
       "standard": "wcag",
       "help": "Elements must meet minimum color contrast ratio thresholds",
-      "nodes": 77,
+      "nodes": 76,
       "seen_in": [
         "room-market-mobile",
         "room-traders-mobile",
@@ -371,48 +206,6 @@
         ".sm\\:text-\\[11px\\].sm\\:px-2.min-h-\\[26px\\]:nth-child(4)"
       ],
       "sample": "Fix any of the following: —   Element has insufficient color contrast of 4.12 (foreground color: #71717b, background color: #09090b, font size: 7.5pt (10px), font weight: bold). Expected contrast ratio of 4.5:1"
-    },
-    {
-      "id": "label-content-name-mismatch",
-      "impact": "serious",
-      "standard": "wcag",
-      "help": "Elements must have their visible text as part of their accessible name",
-      "nodes": 14,
-      "seen_in": [
-        "room-traders-mobile",
-        "room-replay-mobile",
-        "room-traders-desktop",
-        "room-replay-desktop"
-      ],
-      "targets": [
-        ".overflow-hidden.rounded-xl.relative:nth-child(1) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25",
-        ".overflow-hidden.rounded-xl.relative:nth-child(2) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25",
-        ".overflow-hidden.rounded-xl.relative:nth-child(3) > .touch-pan-y.border-fuchsia-500\\/45.shadow-\\[0_0_20px_rgba\\(217\\,70\\,239\\,0\\.16\\)\\] > div:nth-child(1) > .items-start.justify-between.gap-2 > .flex-col.items-end.shrink-0 > .inline-flex > .min-h-\\[26px\\].bg-amber-500\\/12.hover\\:bg-amber-500\\/25"
-      ],
-      "sample": "Fix any of the following: —   Text inside the element is not included in the accessible name"
-    },
-    {
-      "id": "region",
-      "impact": "moderate",
-      "standard": "best-practice",
-      "help": "All page content should be contained by landmarks",
-      "nodes": 14,
-      "seen_in": [
-        "room-market-mobile",
-        "room-traders-mobile",
-        "room-fitil-mobile",
-        "room-debts-mobile",
-        "room-replay-mobile",
-        "room-market-desktop",
-        "room-traders-desktop",
-        "room-fitil-desktop",
-        "room-debts-desktop",
-        "room-replay-desktop"
-      ],
-      "targets": [
-        ".from-amber-950\\/55"
-      ],
-      "sample": "Fix any of the following: —   Some page content is not contained by landmarks"
     }
   ]
 }

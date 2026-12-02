@@ -288,7 +288,8 @@ const SwipeableTraderCard: React.FC<SwipeableTraderCardProps> = ({
                       hapticShort();
                       onOpenDossier(t.id);
                     }}
-                    aria-label={`${t.nickname} tam istihbarat dosyasını aç`}
+                    /* D5.2 (a11y): görünen etiket "Dosya" adda geçmeli (WCAG 2.5.3). */
+                    aria-label={`Dosya — ${t.nickname} tam istihbarat dosyasını aç`}
                     className="inline-flex min-h-[26px] cursor-pointer items-center gap-1 rounded border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200 uppercase transition hover:bg-amber-500/25 active:scale-95"
                   >
                     <FileText className="h-2.5 w-2.5" />

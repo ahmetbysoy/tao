@@ -25,8 +25,9 @@ export const SimulationDisclaimerBanner: React.FC<SimulationDisclaimerBannerProp
   }
 
   return (
-    <div
-      role="note"
+    /* D5.2 (a11y): `role="note"` bir landmark değil → axe `region` ihlali.
+       <aside> (complementary) landmark'ı ile içerik artık landmark içinde. */
+    <aside
       aria-label="Simülasyon ve risk uyarısı"
       className="border-b border-amber-500/30 bg-gradient-to-r from-amber-950/55 via-zinc-950 to-red-950/45 px-2.5 py-1 text-center text-[10px] font-medium tracking-wide text-amber-200/95 sm:px-3 sm:py-1.5 sm:text-[11px]"
     >
@@ -44,6 +45,6 @@ export const SimulationDisclaimerBanner: React.FC<SimulationDisclaimerBannerProp
           Fiyat, mum ve fonlama verileri gerçek borsa kayıtlarıdır; kazanç garantisi vermez.
         </span>
       </div>
-    </div>
+    </aside>
   );
 };

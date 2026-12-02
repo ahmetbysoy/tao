@@ -1635,7 +1635,8 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                     setPlaying(false);
                     setCursor((c) => Math.max(0, c - 1));
                   }}
-                  aria-label="1 Mum Geri"
+                  /* D5.2 (a11y): görünen "1M" etiketi adda geçmeli (WCAG 2.5.3). */
+                  aria-label="1M — 1 mum geri sar"
                   className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white sm:min-h-[36px]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" /> 1M
@@ -1650,7 +1651,7 @@ const CandleReplayInner: React.FC<CandleReplayProps> = ({
                     setPlaying(false);
                     setCursor((c) => Math.min(candles.length - 1, c + 1));
                   }}
-                  aria-label="1 Mum İleri"
+                  aria-label="1M — 1 mum ileri sar"
                   className="inline-flex min-h-[34px] cursor-pointer items-center rounded-lg border border-zinc-800 bg-zinc-950 px-2 font-mono text-[11px] text-zinc-300 hover:text-white sm:min-h-[36px]"
                 >
                   1M <ChevronRight className="h-3.5 w-3.5" />
