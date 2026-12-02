@@ -176,7 +176,8 @@ export const TefeciMasasi: React.FC<TefeciMasasiProps> = ({
       accentClass="border-amber-500/40"
       onClose={onClose}
     >
-      <div className="space-y-3">
+      {/* pb-8: son uyarı satırı mobilde kırpılmasın (canlı ekran görüntüsünde görüldü). */}
+      <div className="space-y-3 pb-8">
         <div className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-800 bg-black/40 p-3">
           <div>
             <p className="text-[10px] font-bold tracking-wider text-zinc-500 uppercase">Sermaye</p>
