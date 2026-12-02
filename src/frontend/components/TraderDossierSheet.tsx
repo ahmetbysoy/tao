@@ -1,3 +1,4 @@
+import { buildTradingViewUrl } from "../utils/tradingView";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import {
@@ -674,6 +675,17 @@ export const TraderDossierSheet: React.FC<TraderDossierSheetProps> = ({
                       >
                         {pos.pnl >= 0 ? "+" : ""}${pos.pnl.toFixed(1)}
                       </span>
+                      {buildTradingViewUrl(pos.symbol) && (
+                        <a
+                          href={buildTradingViewUrl(pos.symbol) ?? undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${pos.symbol} grafiğini TradingView'de yeni sekmede aç`}
+                          className="flex min-h-11 min-w-11 items-center justify-center rounded border border-amber-500/40 bg-amber-500/10 px-2 font-mono text-[9px] font-bold text-amber-300 hover:bg-amber-500/20"
+                        >
+                          TV
+                        </a>
+                      )}
                       {onInspectTrade && (
                         <m.button
                           type="button"
