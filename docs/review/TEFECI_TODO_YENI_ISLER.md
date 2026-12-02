@@ -268,6 +268,46 @@ KABUL: migration patlamadan uygulanıyor; insert → instant dispatch;
        worker'ın processed=true olayları tetiklemiyor (log'da yineleme yok);
        iki kez migration → çift job oluşmuyor.
 
+### A4.1 / A4.3 / A5 — UYGULAMA DURUMU (2 Aralık 2026) ✅
+
+| Dosya | Ne |
+|---|---|
+| `supabase/migrations/20261203096000_tefeci_dispatch.sql` | `dispatch_tefeci_command()` + `tefeci_dispatch_command_on_insert` |
+| `supabase/migrations/20261203097000_tefeci_dispatch_dedupe.sql` | eski artık tetiği düşürür (aşağıdaki bulgu) |
+| `supabase/schema.sql` | ikisinin aynası |
+| `tests/test_faz_a4_pgnet.py` | **12 test** (tetik şekli, WHEN = 5 komut, python-only tipler yok, Vault, idempotans, çift tetik koruması) |
+
+Kapsam **yalnız 5 çekirdek komut**: `DOUBLE_INTEREST`, `SEND_ENFORCER`,
+`COLLECT_DEBT`, `ISSUE_DEBT`, `FORCE_CLOSE`. Edge'de `PYTHON_ONLY_COMMANDS`
+olan RESTRUCTURE / SEIZE_COLLATERAL / RESELL_DEBT / FORGIVE / COACH_LIMIT /
+AUDIT_STRATEGY tetiklenmez (boşa HTTP olur).
+
+**Canlı bulgu — çift dispatch.** Canlıda `public.events` üzerinde repoda izi
+olmayan ikinci bir tetik vardı:
+
+```
+trg_dispatch_tefeci_command  AFTER INSERT ... WHEN (new.processed = false)  -- TÜM tipler
+```
+
+Aynı fonksiyonu çağırdığı için tek INSERT **iki** edge çağrısı üretiyordu
+(`net._http_response` id 1693 + 1694, aynı ms). Kapsamı dar olmadığı için
+belgedeki sonsuz döngü riskini de taşıyordu → `20261203097000` ile düşürüldü.
+
+**Canlı kanıt (A5 smoke).**
+
+| Ölçüm | Değer |
+|---|---|
+| INSERT (`COLLECT_DEBT`, processed=false) | 12:21:48.4989 |
+| `net._http_response` | 12:21:48.5102 → **11 ms** |
+| HTTP durumu | **200**, `mode:"command"`, `delegated_to_python:true` |
+| Tetik sayısı (insert başına) | **1** (dedupe öncesi 2) |
+| Fonksiyon gövdesi | Vault kullanıyor; `eyJ` / `https://` literal **yok** |
+| `processed=true` olaylar | tetik çalışmıyor (cron tick ile karışmıyor) |
+
+A4.2 atlandı (Python kendi tick'ini çalıştırıyor). A4.3 docstring düzeltildi:
+`supabase/functions/tefeci-worker/index.ts` artık cron tick (`{mode:"tick"}`) ile
+pg_net komut tetiğini (`{mode:"command"}`) ayrı ayrı adlandırıyor.
+
 ================================================================
 FAZ C1-C2 — TEFCERİ EKONOMİSİ (D1'den SONRA — worker mantığı)
 ================================================================
