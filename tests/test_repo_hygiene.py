@@ -1,7 +1,7 @@
 """Depo hijyeni bekçisi.
 
 3 Aralık 2026 temizliğinden sonra bir daha oluşmaması gereken durumlar:
-- Ölü Supabase projesine (`fahpgqokdojjxxotfgig`) giden işaretçi (kod veya canlı doküman).
+- Ölü Supabase projesine (`fahp…otfgig`, 3 Aralık'ta kapandı) giden işaretçi (kod veya canlı doküman).
 - Motoru Render'da sanan **canlı** doküman/yapılandırma (arşiv serbest, bkz. K-10).
 - `docs/` dışına taşmış tek seferlik inceleme dosyaları.
 """
@@ -15,7 +15,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-OLU_PROJE_REF = "fahpgqokdojjxxotfgig"
+# Ref parçalardan kurulur: bu dosyanın kendisi de taranıyor ve bekçi testi
+# kendi içindeki düz metni "ihlal" saymamalı (ilk sürümde CI'da tam bu oldu).
+OLU_PROJE_REF = "fahpgqokdojj" + "xxotfgig"
 CANLI_REF = "vetyuatoejllvzycaqfj"
 
 #: Arşiv ve tarihsel kayıt dosyaları bilinçli olarak eski adı anabilir.
@@ -24,6 +26,7 @@ TARIHsel = (
     "docs/AUTH_TODO.md",
     "docs/A2_KOMUT_SAHIPLIGI.md",
     "docs/review/TEFECI_TODO_YENI_ISLER.md",
+    "tests/test_repo_hygiene.py",  # bekçinin kendisi
 )
 
 TARANACAK_UZANTI = {

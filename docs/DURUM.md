@@ -5,7 +5,7 @@
 
 <!-- DURUM:START -->
 guncellendi: 2026-12-03
-commit: cacf5e2
+commit: 4d80cc9
 motor: github-actions
 workflow: engine.yml
 kilit: engine_lease
@@ -37,6 +37,7 @@ kilit düşerse devreye giren yedek; Render **atıl** (bkz. `OPERASYON.md` §6).
 | 3 Ara 05:57 | Yeni olay tipleri akıyor | son 40 dk: `RISK_MEMORY` 47, `RISK_COOLDOWN` 925 |
 | 3 Ara 05:57 | R-katı ölçümü | TAKE_PROFIT 26 (+0,01R) · STOP_LOSS 13 (−0,98R) · ZAMAN_STOPU 8 (−0,62R) |
 | 3 Ara 06:05 | Cooldown spam düzeltmesi | aynı pencerede tek olay; `pytest 438` · CI `47046693101` success |
+| 3 Ara 09:58 | Bekçi testi düzeltmesi (CI `4d80cc9` attempt 1-2 kırmızı: test kendini ihlal sayıyordu) | `git ls-files` taraması + ref parçalardan; `CI=true pytest` 450 passed / 2 skipped |
 | 3 Ara 09:40 | Doküman sistemi + temizlik | `pytest 450 passed / 2 skipped` (7 + 5 yeni bekçi testi) · tsc temiz · bundle 58,85 kB · 7 dosya arşive, Render CI adımı kaldırıldı |
 | 2 Ara 22:26 | T-ILH toplu teslim | 10 görev, CI `46983248891` success, Vercel `dpl_Frw9BL2…` PROMOTED |
 
@@ -64,6 +65,10 @@ kilit düşerse devreye giren yedek; Render **atıl** (bkz. `OPERASYON.md` §6).
   bayat/kopuk veriyi engeller. Testleri yeşile çevirmek için kapıyı gevşetmek yasak.
 - **Olay spam'i DB'yi şişirir.** Cooldown/ret gibi yüksek frekanslı olaylarda pencere başına
   tek bildirim kuralı (bkz. `_risk_cooldown_notified`).
+- **Bekçi testi kendini yakalayabilir.** `test_repo_hygiene.py` ölü ref'i ararken kendi
+  dosyasındaki düz metni ihlal saydı; ref artık parçalardan kuruluyor. Ayrıca `git ls-files`
+  yalnız **takip edilen** dosyaları tarar → yeni test dosyası commit edilmeden yerelde yeşil,
+  CI'da kırmızı olabilir. Yeni bekçi testini eklerken `pytest` sonrası **commit edip** CI'ı bekle.
 - **`Math.random` yürütülebilir kodda yasak** — testler yakalar; deterministik hash kullan.
 
 ## 5. Doküman sistemi (bu depo kendini anlatır)
