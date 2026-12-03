@@ -5,7 +5,7 @@
 
 <!-- DURUM:START -->
 guncellendi: 2026-12-03
-commit: c46f266
+commit: 1e31191
 motor: github-actions
 workflow: engine.yml
 kilit: engine_lease
@@ -38,6 +38,9 @@ kilit düşerse devreye giren yedek; Render **atıl** (bkz. `OPERASYON.md` §6).
 | 3 Ara 05:57 | Yeni olay tipleri akıyor | son 40 dk: `RISK_MEMORY` 47, `RISK_COOLDOWN` 925 |
 | 3 Ara 05:57 | R-katı ölçümü | TAKE_PROFIT 26 (+0,01R) · STOP_LOSS 13 (−0,98R) · ZAMAN_STOPU 8 (−0,62R) |
 | 3 Ara 06:05 | Cooldown spam düzeltmesi | aynı pencerede tek olay; `pytest 438` · CI `47046693101` success |
+| 3 Ara 12:00 | **Dağıtım** — motor dilimi `1e31191` ile yeniden başlatıldı | Eski dilim (`c46f266`) iptal + `workflow_dispatch`; run `47098303091` in_progress, `engine_lease.owner=python-ci` canlı |
+| 3 Ara 11:53 | **F1 düzeltmesi canlı doğrulandı** | Yeni kodla 15 dk: **selo 4 OPEN_POSITION** (6 saatte 1'di), sevil 22 açılış/19 kapanış, `SIGNAL_INVALID` 0. aggTrade artık akıyor → Selo kör değil |
+| 3 Ara 11:53 | Açık gözlem | `kemal`/`nuri`/`mehmet` 15 dkda 0 olay. Muhtemel neden: CVD artık **gerçek** aggTrade ile çalışıyor ve Kemal'in vetoları devrede (öncesinde flow boştu). 24 saatlik `diag_signal_census` ile doğrulanacak (T0.3) |
 | 3 Ara 11:52 | **F1 canlı kanıt (Supabase, son 6 saat)** | Kapanış: `sevil 343`, `kemal 159`, `nuri **2**`, `selo **1**`, `mehmet **0**` → yalnız bookTicker/depth beslenen trader'lar işlem açmış; aggTrade/markPrice/forceOrder beslenenler kör. Rapor F1 **doğrulandı** |
 | 3 Ara 11:52 | Canlı sayaçlar | `LIQUIDATION` 4 (toplam), açık pozisyon 10, `SIGNAL_INVALID` 0 (kapı yeni deploy edildi) |
 | 3 Ara 11:40 | **Faz 0 / F1 — WS rotaları** | `scripts/feed_probe` 8 sn: `public` bookTicker 29 646 + depth 231 · `market` aggTrade 1 049 + markPrice 24 · eski yol aggTrade **0**/markPrice **0** |
