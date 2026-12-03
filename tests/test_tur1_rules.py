@@ -69,8 +69,10 @@ async def test_orderbook_side_is_deterministic_without_explicit_side():
             side=side,
             leverage=kemal.adjust_leverage(kemal.base_leverage),
             margin_fraction=0.25,
-            stop_loss=71.76,
-            take_profit=72.36,
+            # T0.4: SHORT'ta stop girişin ÜSTÜNDE, hedef ALTINDA olmalı.
+            # (Eski fixture 71,76/72,36 ile stop yanlış taraftaydı → anında kapanırdı.)
+            stop_loss=72.24,
+            take_profit=71.64,
             reason=f"Canlı emir defteri dengesi (OBI={obi:+.2f}) — SOLUSDT momentum girişi",
             signal_snapshot={"mid": 72.025, "obi": obi},
         )

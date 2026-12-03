@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Bu görev listesi uygulandı; yerini `docs/review/TAO_TODO_PROMPT.md` aldı.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 # TEFECİ — BÜYÜK UYGULAMA TODO PROMPT'U
 
 > **Kullanım:** Bu belgeyi olduğu gibi bir kod ajanına (Claude Code, Cursor, Copilot

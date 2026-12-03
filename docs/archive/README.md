@@ -14,6 +14,7 @@ eski bir teşhisin nasıl yanlış çıktığını sonradan anlamak için kayıt
 | `REVIZYON_DURUM.md` | Durum takibi canlı dosyaya taşındı | `docs/DURUM.md` |
 | `FAZ_PLANI.md` | Faz A–D sıralaması uygulandı | `docs/DURUM.md` §3 · `docs/review/TEFECI_TODO_YENI_ISLER.md` |
 | `review_paketi_faz_b.md` | Tek seferlik inceleme paketi doğrulaması | `docs/review/*.md` |
+| `TEFECI_TODO_PROMPT.md` | Eski görev listesi (Faz A–D) uygulandı | `docs/review/TAO_TODO_PROMPT.md` |
 | `inceleme-verisi.ts` | Harici inceleme sitesinin verisi, bu depoda kullanılmıyor | — |
 
 Kural: buradaki dosyalar **düzenlenmez**; yalnız yeni arşiv kaydı eklenir ve bu tabloya

@@ -61,11 +61,12 @@ from src.backend.confidence import score_signal
 from src.backend.credit import consecutive_losses, describe_credit, evaluate_credit
 from src.backend.exit_ladder import (
     TIME_STOP_MS,
-    atr_from_prices,
     plan_exit,
 )
 from src.backend.flow import FlowTracker
-from src.backend.health import allows_trading
+from src.backend.bars import BarAggregator, atr_from_bars, regime_from_bars
+from src.backend.health import allows_trading, stale_streams, trader_requires
+from src.backend.signal_guard import validate_signal
 from src.backend.ledger import DebtLedger, DebtRecord
 from src.backend.negotiation import counter_offer
 from src.backend.risk_memory import RiskMemory
@@ -181,6 +182,8 @@ class TefeciWorker:
         #: (trader, sembol) → bildirimi düşülmüş cooldown penceresinin bitişi.
         #: Aynı pencere için tekrar olay yazmıyoruz (canlıda 40 dk'da 925 olay olmuştu).
         self._risk_cooldown_notified: Dict[Tuple[str, str], int] = {}
+        #: T0.4: aynı (trader, sembol) için 60 sn'de tek SIGNAL_INVALID olayı.
+        self._signal_invalid_notified: Dict[Tuple[str, str, str], int] = {}
         # T-ILH-04: tek akış izleyici, tüm trader'lar paylaşır (kopya yok)
         self.flow = FlowTracker()
         for t in self.traders:
@@ -205,6 +208,11 @@ class TefeciWorker:
         # B4/B5: rejim algılama + adaptasyon pencereleri
         self.current_regime: str = "RANGE"
         self._price_window: Dict[str, Deque[Tuple[int, float]]] = {}
+        # T0.5: zaman tabanlı barlar (tick penceresi ATR için yetersizdi — F5).
+        self.bars_1m: Dict[str, BarAggregator] = {}
+        self.bars_1s: Dict[str, BarAggregator] = {}
+        #: Bar tabanlı rejim önerisi (davranışı değiştirmez; B-4 kararı bekliyor).
+        self.regime_vote: Dict[str, Any] = {}
         self._forceorder_ts: Deque[int] = deque(maxlen=400)
         self._last_regime_ms: int = 0
         self._stop_event = asyncio.Event()
@@ -346,8 +354,7 @@ class TefeciWorker:
         pos.best_price = max(pos.best_price, price)
         pos.worst_price = min(pos.worst_price, price)
 
-        window = self._price_window.get(pos.symbol)
-        atr = atr_from_prices([px for _, px in window]) if window else 0.0
+        atr = self._atr_for(pos.symbol)
         hold_ms = int(time.time() * 1000) - int(pos.opened_at_ms or 0)
 
         plan = plan_exit(pos.side, pos.entry_price, pos.stop_loss, price, atr, hold_ms)
@@ -370,6 +377,32 @@ class TefeciWorker:
                 "positions", self._position_to_db_row(pos, status="open")
             )
 
+    def _atr_for(self, symbol: str) -> float:
+        """ATR — **1 dakikalık kapanmış barlardan** (T0.5).
+
+        Yeterli bar yoksa 0.0 döner: çıkış merdiveni `hold` der. Tick penceresinden
+        ATR üretmek (eski davranış) gerçek ATR'nin ~1/100'ünü veriyordu (F5).
+        """
+        agg = self.bars_1m.get(symbol)
+        if agg is not None:
+            atr = atr_from_bars(agg.closed_bars)
+            if atr > 0:
+                return atr
+        return 0.0
+
+    def _update_regime_vote(self) -> None:
+        """Bar tabanlı rejim önerisini tazele (yalnız raporlama; davranış değişmez)."""
+        votes = []
+        for symbol, agg in self.bars_1m.items():
+            vote = regime_from_bars(agg.closed_bars)
+            if vote.regime != "UNKNOWN":
+                votes.append((symbol, vote))
+        if not votes:
+            return
+        severity = {"STORM": 3, "TREND": 2, "RANGE": 1}
+        symbol, vote = max(votes, key=lambda item: severity.get(item[1].regime, 0))
+        self.regime_vote = {"symbol": symbol, **vote.as_dict(), "tick_regime": self.current_regime}
+
     # ------------------------------------------------------------------
     # B4: piyasa rejimi (gerçek fiyat penceresinden, deterministik)
     # ------------------------------------------------------------------
@@ -381,6 +414,13 @@ class TefeciWorker:
             mid = (event.bid_price + event.ask_price) / 2.0
             if mid <= 0:
                 return
+            # T0.5: 1 sn ve 1 dk barlar (ATR + rejim bunlardan okunur)
+            self.bars_1s.setdefault(event.symbol, BarAggregator(interval_ms=1_000)).add_price(
+                mid, now_ms
+            )
+            self.bars_1m.setdefault(event.symbol, BarAggregator(interval_ms=60_000)).add_price(
+                mid, now_ms
+            )
             window = self._price_window.get(event.symbol)
             if window is None:
                 window = deque(maxlen=120)
@@ -409,17 +449,21 @@ class TefeciWorker:
                 if candidate in regimes:
                     self.current_regime = candidate
                     break
+        self._update_regime_vote()
         self._last_regime_ms = now_ms
 
     async def execute_order(self, signal: TradeSignal) -> Optional[Position]:
         # T-ILH-08: bayat/bağlantısız veride emir açılmaz (sessiz hata yerine açık ret)
         health = self.feed.health()
-        if not allows_trading(health):
+        requires = trader_requires(signal.trader_id)
+        if not allows_trading(health, requires):
+            stale = stale_streams(health, requires)
             logger.warning(
-                "[FEED-GUARD] %s sinyali reddedildi — veri %s (yaş=%sms)",
+                "[FEED-GUARD] %s sinyali reddedildi — veri %s (yaş=%sms) bayat akış=%s",
                 signal.trader_id,
                 health.status,
                 health.last_msg_age_ms,
+                ",".join(stale) or "-",
             )
             return None
 
@@ -504,12 +548,50 @@ class TefeciWorker:
 
         mood = trader.mood if trader else "focused"
 
-        self.balances[signal.trader_id] = round(bal - margin, 4)
+        # T0.4: stop, GERÇEK dolum fiyatına göre hesaplanır ve doğrulanır.
         stop_loss = (
             trader.entry_stop_loss(signal.side, fill_price, signal.stop_loss)
             if trader is not None
             else signal.stop_loss
         )
+        spread = max(0.0, book.ask_price - book.bid_price)
+        validity = validate_signal(
+            signal.side,
+            fill_price,
+            stop_loss,
+            signal.take_profit,
+            spread=spread,
+        )
+        if not validity.ok:
+            # Sessiz ret yok: log + olay (spam'e karşı pencere başına tek kayıt).
+            logger.warning(
+                "[SIGNAL-GUARD] %s %s %s sinyali reddedildi — %s",
+                signal.trader_id,
+                signal.symbol,
+                signal.side,
+                validity.reason,
+            )
+            key = (signal.trader_id, signal.symbol, "invalid")
+            now_g = int(time.time() * 1000)
+            if now_g - self._signal_invalid_notified.get(key, 0) >= 60_000:
+                self._signal_invalid_notified[key] = now_g
+                await self.ledger.sync.insert_event(
+                    "SIGNAL_INVALID",
+                    signal.trader_id,
+                    f"{self._nickname(signal.trader_id)} geçersiz sinyal üretti "
+                    f"({signal.symbol} {signal.side}): {validity.reason}",
+                    payload={
+                        "symbol": signal.symbol,
+                        "side": signal.side,
+                        "entry": fill_price,
+                        "stop_loss": stop_loss,
+                        "take_profit": signal.take_profit,
+                        "reason": validity.reason,
+                    },
+                )
+            return None
+
+        self.balances[signal.trader_id] = round(bal - margin, 4)
         self.last_signals[signal.trader_id] = f"{signal.symbol} {signal.side} {leverage}x — {signal.reason}"
 
         # T-ILH-03 (muhafazakâr): teyit puanı + veto kayda geçer, girişi KESMEZ.

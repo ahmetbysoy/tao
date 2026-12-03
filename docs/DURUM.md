@@ -5,13 +5,13 @@
 
 <!-- DURUM:START -->
 guncellendi: 2026-12-03
-commit: 86b226a
+commit: c46f266
 motor: github-actions
 workflow: engine.yml
 kilit: engine_lease
 frontend: vercel
 kiracı: python-ci
-testler: 450 passed, 2 skipped
+testler: 495 passed, 2 skipped
 bundle_kb: 58.85
 <!-- DURUM:END -->
 
@@ -23,6 +23,7 @@ bundle_kb: 58.85
 | **Yedek motor** | Supabase edge function `tefeci-worker` (TS) | Kilit Python'da ise tick'i **reddeder** (`delegated_to_python: true`); Python ölürse 45 sn içinde devralır |
 | **Veritabanı** | Supabase `vetyuatoejllvzycaqfj` (eu-central-1) | `/health` → `supabase_connected: true` |
 | **Arayüz** | Vercel `tao-mocha-eight.vercel.app` (GitHub entegrasyonu, `main` → production) | 200 + canlı chunk adları |
+| **Bar/ATR katmanı** | `src/backend/bars.py` (1 sn + 1 dk OHLC, ATR, bar rejimi) | `atr_from_bars()` 14 kapalı bar ister; yoksa 0,0 |
 | **Sinyal/ölçüm katmanı** | `src/backend/{confidence,exit_ladder,credit,flow,risk_memory,negotiation,health,logexport}.py` | `events` tablosunda `RISK_MEMORY`, `RISK_COOLDOWN`, `LOAN_*`; `CLOSE_POSITION.payload` içinde `r_multiple` |
 
 **Tek cümle:** oyunu **Python motoru GitHub Actions'ta** çalıştırıyor; edge TS motoru
@@ -37,6 +38,11 @@ kilit düşerse devreye giren yedek; Render **atıl** (bkz. `OPERASYON.md` §6).
 | 3 Ara 05:57 | Yeni olay tipleri akıyor | son 40 dk: `RISK_MEMORY` 47, `RISK_COOLDOWN` 925 |
 | 3 Ara 05:57 | R-katı ölçümü | TAKE_PROFIT 26 (+0,01R) · STOP_LOSS 13 (−0,98R) · ZAMAN_STOPU 8 (−0,62R) |
 | 3 Ara 06:05 | Cooldown spam düzeltmesi | aynı pencerede tek olay; `pytest 438` · CI `47046693101` success |
+| 3 Ara 11:52 | **F1 canlı kanıt (Supabase, son 6 saat)** | Kapanış: `sevil 343`, `kemal 159`, `nuri **2**`, `selo **1**`, `mehmet **0**` → yalnız bookTicker/depth beslenen trader'lar işlem açmış; aggTrade/markPrice/forceOrder beslenenler kör. Rapor F1 **doğrulandı** |
+| 3 Ara 11:52 | Canlı sayaçlar | `LIQUIDATION` 4 (toplam), açık pozisyon 10, `SIGNAL_INVALID` 0 (kapı yeni deploy edildi) |
+| 3 Ara 11:40 | **Faz 0 / F1 — WS rotaları** | `scripts/feed_probe` 8 sn: `public` bookTicker 29 646 + depth 231 · `market` aggTrade 1 049 + markPrice 24 · eski yol aggTrade **0**/markPrice **0** |
+| 3 Ara 11:40 | **Faz 0 / F4 — Mehmet stop** | Repo sınıfıyla 5 bounce senaryosu: +%0,03/+0,06/+0,10/+0,15 → **sinyal yok** (stop girişin üstünde kalıyordu), +%0,4 → geçerli LONG |
+| 3 Ara 11:40 | **Faz 0 / F5 — ATR** | 14 kapanmış 1 dk bar yoksa ATR **0,0** (uydurma yok); bar ATR'si tick ATR'sinden ≥100× büyük (test) |
 | 3 Ara 10:12 | CI yeşil | run `47051055158` @ `86b226a` success (tam süit + QA + Vercel probu) |
 | 3 Ara 09:58 | Bekçi testi düzeltmesi (CI `4d80cc9` attempt 1-2 kırmızı: test kendini ihlal sayıyordu) | `git ls-files` taraması + ref parçalardan; `CI=true pytest` 450 passed / 2 skipped |
 | 3 Ara 09:40 | Doküman sistemi + temizlik | `pytest 450 passed / 2 skipped` (7 + 5 yeni bekçi testi) · tsc temiz · bundle 58,85 kB · 7 dosya arşive, Render CI adımı kaldırıldı |
@@ -44,16 +50,24 @@ kilit düşerse devreye giren yedek; Render **atıl** (bkz. `OPERASYON.md` §6).
 
 ## 3. Açık işler (öncelik sırası)
 
-1. **TP'yi ATR'ye bağlama kararı** — `exit_ladder.take_profit_from_atr()` hazır ama bağlı
-   değil; trader TP'leri stop'a çok yakın olduğu için ortalama kâr ~0R. Denge kararı → onay bekliyor.
-2. **`RISK_COOLDOWN` spam düzeltmesinin canlı doğrulaması** — bir sonraki motor dilimi yeni
-   kodu çekince olay sayısı düşmeli (dilim başında `events` sayımı al, 30 dk sonra tekrar bak).
-3. **D2** — `App.tsx` bölme/lazy (bundle bütçesi 58,87 / 72 kB).
-4. **A4.1** — komutun 10 sn beklemeden anında işlenmesi.
-5. **C1–C2** — tefeci sermaye/itibar + maliyetli komutların dengesi.
-6. **B-2** — `render.yaml` silinsin mi? CI'daki Render adımı **kaldırıldı** (3 Ara);
-   `render.yaml` şu an "ATIL" damgalı ve hiçbir iş akışına bağlı değil (zararsız).
-7. `/tmp/gitcred` token'ının iptali (kullanıcı kararı).
+Tek canlı iş listesi: **`docs/review/TAO_TODO_PROMPT.md`** (Faz 0–7).
+Dış inceleme raporu: `docs/review/TAO_INCELEME_RAPORU.md` (F1–F10 ölçülü bulgular).
+
+| # | İş | Durum |
+|---|---|---|
+| 1 | **Faz 0 / F1** WS rotaları (`public` + `market`) | ✅ uygulandı, ölçüldü (K-11) |
+| 2 | **Faz 0 / F8** per-stream sağlık + trader bazlı kapı | ✅ uygulandı (K-12) |
+| 3 | **Faz 0 / F4** sinyal geçerliliği (Mehmet stop) | ✅ uygulandı (K-13) |
+| 4 | **Faz 0 / F5** bar tabanlı ATR | ✅ uygulandı (K-14) |
+| 5 | **T0.3** canlı teşhis sayımı: 24 saat sonra 5 trader da işlem açıyor mu, `LIQUIDATION` oluşuyor mu? | ⏳ `python -m scripts.diag_signal_census` (SUPABASE_URL/KEY gerekir) |
+| 6 | **B-1** TP = 2,2×ATR | ⏸️ artık **doğru ATR** var; karar bekliyor |
+| 7 | **B-4** rejim bar verisinden okunsun mu (`TREND` fiilen erişilemez) | ⏸️ onay |
+| 8 | **B-5** Mehmet stop'u fitilin altına kurulsun mu (K-13 yan etkisi) | ⏸️ onay — canlı 24s verisiyle |
+| 9 | **B-6/B-7/B-8** çözülebilir ekonomi (faiz birimi, iflas, baskı→agresiflik) | ⏸️ onay, denge kökten değişir |
+| 10 | **B-9** motor Actions'ta kalsın mı (GitHub şartları + ABD IP riski) | ⏸️ onay |
+| 11 | **B-10** maliyet-bilinçli giriş kapısı + TP/SL yeniden tasarımı | ⏸️ onay |
+| 12 | **B-2** `render.yaml` silinsin mi? | ⏸️ onay (şu an "ATIL" damgalı) |
+| 13 | `/tmp/gitcred` token'ının iptali | ⏸️ kullanıcı eylemi |
 
 ## 4. Tuzaklar (canlıda acı çekilmiş, tekrar etmeyin)
 
@@ -66,6 +80,15 @@ kilit düşerse devreye giren yedek; Render **atıl** (bkz. `OPERASYON.md` §6).
   bayat/kopuk veriyi engeller. Testleri yeşile çevirmek için kapıyı gevşetmek yasak.
 - **Olay spam'i DB'yi şişirir.** Cooldown/ret gibi yüksek frekanslı olaylarda pencere başına
   tek bildirim kuralı (bkz. `_risk_cooldown_notified`).
+- **"Feed sağlıklı" ≠ "veri geliyor".** Binance USD-M WS'i 2026-04-23'te rotalara böldü;
+  rotasız bağlantı yalnız `bookTicker` + `depth` verir, `aggTrade`/`markPrice` **sessizce
+  ölmez** — hiç gelmez. Sağlığı **akış tipi bazında** ölç (K-11/K-12), `feed_probe` ile doğrula.
+- **Tick penceresinden ATR/rejim hesaplama.** 120 bookTicker tick'i ≈ 0,04 sn; "ATR" gerçek
+  ATR'nin ~1/100'ü olur, TREND rejimi erişilemez, takip stopu fiyatın dibine yapışır (F5/K-14).
+- **Test fixture'ında stop tarafını kontrol et.** SHORT'ta stop girişin altında olursa
+  `signal_guard` reddeder (doğru davranış); eski fixture'lar bu hatayı taşıyordu.
+- **Modül `importlib.reload` etmeyin (testte).** Sınıf kimliği değişir, `isinstance`
+  kontrolleri başka testlerde çöker. Env okuması çağrı anında yapılsın.
 - **Bekçi testi kendini yakalayabilir.** `test_repo_hygiene.py` ölü ref'i ararken kendi
   dosyasındaki düz metni ihlal saydı; ref artık parçalardan kuruluyor. Ayrıca `git ls-files`
   yalnız **takip edilen** dosyaları tarar → yeni test dosyası commit edilmeden yerelde yeşil,

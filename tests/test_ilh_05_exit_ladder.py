@@ -149,7 +149,11 @@ def test_worker_uses_plan_exit_in_position_management():
     flat = _flat(WORKER_SRC.read_text(encoding="utf-8"))
     assert "plan_exit(" in flat, "worker çıkış merdivenini kullanmıyor"
     assert "TIME_STOP_MS" in flat or "hold_ms" in flat, "zaman stopu bağlı değil"
-    assert "atr_from_prices(" in flat, "ATR mevcut fiyat penceresinden hesaplanmıyor"
+    # T0.5 (3 Ara 2026): ATR artık 1 dakikalık barlardan gelir — tick penceresi
+    # 120 tick ≈ 0,04 sn olduğu için "ATR" gerçek ATR'nin ~1/100'üydü (rapor F5).
+    assert "atr_from_bars(" in flat, "ATR barlardan hesaplanmıyor"
+    assert "bars_1m" in flat, "1 dk bar toplayıcı worker'a bağlı değil"
+    assert "atr_from_prices([px for _, px in window])" not in flat
 
 
 @pytest.mark.asyncio
@@ -161,10 +165,14 @@ async def test_worker_moves_stop_when_position_reaches_target_r():
 
     worker = TefeciWorker(symbols=("btcusdt",))
     worker.ledger = DebtLedger(sync=SupabaseSync(url="", key=""))
-    # Fiyat penceresi: ATR 1 USDT olacak şekilde 100 → 101 → 100 → 101
-    window = worker._price_window.setdefault("BTCUSDT", __import__("collections").deque(maxlen=120))
-    for px in (100.0, 101.0, 100.0, 101.0):
-        window.append((0, px))
+    # T0.5: ATR 1 USDT olacak şekilde 14 adet 1 dakikalık bar (high-low = 1)
+    bars = worker.bars_1m.setdefault(
+        "BTCUSDT", __import__("src.backend.bars", fromlist=["BarAggregator"]).BarAggregator()
+    )
+    from src.backend.bars import Bar
+
+    for i in range(20):
+        bars.add_bar(Bar(i * 60_000, 100.0, 100.5, 99.5, 100.0))
 
     pos = Position(
         position_id="pos_test",

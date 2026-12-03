@@ -126,7 +126,17 @@ async def test_faz2_command_processing_end_to_end():
 
 
 def test_stream_url_includes_solusdt():
-    url = build_stream_url(("btcusdt", "ethusdt", "solusdt"))
-    assert "solusdt@bookTicker" in url
-    assert "btcusdt@markPrice@1s" in url
-    assert "ethusdt@depth20@100ms" in url
+    """T0.2 (3 Ara 2026): tek URL değil **iki rota** — sözleşme değişti.
+
+    Eski rotasız `/stream` yolunda aggTrade/markPrice hiç gelmiyordu (ölçüldü).
+    Artık public rotası book/depth, market rotası aggTrade/markPrice/forceOrder taşır.
+    """
+    from src.backend.feed import build_stream_urls
+
+    urls = build_stream_urls(("btcusdt", "ethusdt", "solusdt"))
+    public, market = urls["public"], urls["market"]
+    assert "solusdt@bookTicker" in public
+    assert "ethusdt@depth20@100ms" in public
+    assert "btcusdt@markPrice@1s" in market
+    assert "btcusdt@aggTrade" in market
+    assert "/stream?" not in public.replace("/public/stream?", "")

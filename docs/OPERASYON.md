@@ -141,3 +141,36 @@ python -m pytest tests/test_docs_structure.py -q          # 7 bekçi testi
 - Yeni workflow eklediysen bu dosyada (§3) adıyla an.
 - Belge çürüdüyse silme: `docs/archive/`'a taşı, `> ARŞİV` damgası + `archive/README.md` satırı.
 - `DURUM.md`'yi kod commit'iyle **aynı commit'e** koy; 14 günden eski kalırsa test kırmızı olur.
+
+---
+
+## 8. Veri akışı: iki WS rotası + teşhis (3 Aralık 2026)
+
+Binance USD-M WS'i **2026-04-23**'te böldü. Motor artık **iki bağımsız bağlantı** açar:
+
+| Rota | Akışlar | Env override |
+|---|---|---|
+| `wss://fstream.binance.com/public/stream` | `bookTicker`, `depth20@100ms` | `BINANCE_FSTREAM_PUBLIC_URL` |
+| `wss://fstream.binance.com/market/stream` | `aggTrade`, `markPrice@1s`, `forceOrder` | `BINANCE_FSTREAM_MARKET_URL` |
+
+Rotasız `wss://fstream.binance.com/stream?streams=...` **yasak** (test bekler):
+o yolda `aggTrade`/`markPrice` hiç gelmiyor, motor "sağlıklı" görünüp kör kalıyor.
+
+### Ölçüm komutları
+
+```bash
+python -m scripts.feed_probe --secs 8          # rota × akış mesaj sayısı tablosu
+python -m scripts.diag_signal_census           # canlı sayım (SUPABASE_URL/KEY gerekir)
+python -m scripts.diag_signal_census --print-sql   # anahtar yoksa SQL'i basar
+```
+
+`feed_probe` çıktısı (3 Ara 2026, 8 sn): `public` bookTicker 29 646 / depth 231,
+`market` aggTrade 1 049 / markPrice 24. Zorunlu 4 akıştan biri 0 ise betik kırmızı çıkar.
+
+### Sağlık kapısı kuralları (K-12)
+
+- Akış **hiç mesaj almadıysa** ve bağlantı 8 sn'den eskiyse → o akış **ölü**.
+- `forceOrder` seyrek: asla "bayat" sayılmaz, sadece sayılır.
+- Kısmi rota kopması → **tüm** emirler durur (`RECONNECTING`).
+- Trader bazlı zorunlu akışlar: `src/backend/health.py: TRADER_STREAM_DEPS`.
+- `/health` yanıtında `feed.feed_streams` altında akış başına `age_ms/messages/route/stale`.

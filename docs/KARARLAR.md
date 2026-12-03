@@ -60,6 +60,45 @@ Gerekçe: "neden böyle karar verilmiş" kaydı kaybolmasın, ama eski yol yeni 
 öğretilmesin. 3 Aralık'ta 7 dosya bu kuralla arşivlendi; `render.yaml` silinmedi ama
 "ATIL" damgası aldı (silme kararı B-2'de bekliyor).
 
+### K-11 · Binance WS rotaları ikiye ayrıldı (3 Ara 2026 — düzeltme, F1)
+Binance USD-M WS'i 2026-04-23'te `/public` + `/market` rotalarına böldü. Repo eski
+rotasız `/stream` yolunu kullanıyordu. **Ölçüm** (bu sandbox, BTCUSDT, 8 sn,
+`python -m scripts.feed_probe`): eski yol `bookTicker 8440 / depth 78 / aggTrade 0 /
+markPrice 0`; yeni `/public` `bookTicker 11129 / depth 78`; yeni `/market`
+`aggTrade 942 / markPrice 7 / forceOrder var`. Yani motor "bağlı ve sağlıklı"
+görünürken Selo (aggTrade), Nuri (markPrice), Mehmet (forceOrder), CVD ve likidasyon
+kontrolü **kördü**. Karar: `build_stream_urls()` iki URL üretir, feed iki bağımsız
+bağlantı açar, rotasız URL üretmek testle yasak. Env: `BINANCE_FSTREAM_PUBLIC_URL`,
+`BINANCE_FSTREAM_MARKET_URL`.
+
+### K-12 · Sağlık akış tipi bazında, kapı trader bazında (3 Ara 2026 — F8/F1)
+Tek "son mesaj yaşı" yanılsaması F1'in neden fark edilmediğinin cevabıydı. Karar:
+`FeedHealthTracker` akış tipi başına yaş + sayaç tutar; bir akış **hiç mesaj
+almadıysa** ve bağlantı `STALE_LIMIT_MS` (8 sn) geçmişse o akış **ölü** sayılır.
+Kapı trader'ın bağımlı olduğu akışları denetler (`TRADER_STREAM_DEPS`: Selo→aggTrade,
+Nuri→markPrice, Kemal→depth, Mehmet→forceOrder, hepsi→bookTicker). `forceOrder`
+seyrek olduğu için asla "bayat" sayılmaz. Kısmi rota kopması **bütün** kapıyı kapatır:
+yarısı kör motorla emir açmak veri uydurmaktır.
+
+### K-13 · Sinyal geçerlilik kuralı (3 Ara 2026 — F4 düzeltmesi)
+Mehmet'in stop'u (`liq.avg × 1,001`) girişin altında kalabiliyordu → pozisyon ilk
+tick'te kapanıyordu (5 senaryoda ölçüldü). Karar: tek sözleşme `signal_guard.validate_signal`
+— stop doğru tarafta olmalı, risk mesafesi `≥ max(%0,15 × fiyat, 3 × spread)`.
+Kapı iki yerde: trader üretirken (Mehmet küçük fitilde **sinyal üretmez**, fitil
+kaydı silinmez) ve `execute_order` içinde (son söz, `SIGNAL_INVALID` olayı + 60 sn
+spam koruması). **Stopsuz sinyal yasak değildir** (mevcut oyun davranışı korunur);
+yalnız stop/TP tarafı yanlışsa ret.
+Yan etki: Mehmet artık bounce ≥ ~%0,25 beklentisiyle işlem açar; canlı 24 saatte
+0 işlem çıkarsa bu **B-5** (stop'u fitilin altına kur) kararının tetikleyicisidir.
+
+### K-14 · ATR ve rejim zaman tabanlı barlardan (3 Ara 2026 — F5)
+`deque(maxlen=120)` bookTicker tick'i ≈ 0,04 sn; buradan üretilen "ATR" gerçek 1 dk
+ATR'sinin ~1/100'üydü (BTC 0,017 $ vs 10,17 $). Karar: `bars.py` — 1 sn ve 1 dk
+OHLC barları (enjekte saat, deterministik), ATR 14 kapanmış 1 dk barın True Range
+ortalaması, **yeterli bar yoksa 0.0** (çıkış merdiveni `hold` der; uydurma sayı yok).
+Bar tabanlı rejim (`regime_from_bars`) **yalnız raporlanır**; `current_regime`
+davranışını değiştirmek denge kararıdır → **B-4**.
+
 ---
 
 ## Bekleyen kararlar (onay sende)
@@ -69,3 +108,10 @@ Gerekçe: "neden böyle karar verilmiş" kaydı kaybolmasın, ama eski yol yeni 
 | B-1 | TP `2,2×ATR`ye bağlansın mı? (`exit_ladder.take_profit_from_atr` hazır, bağlı değil) | Ortalama kâr ~0R → R dağılımı anlamlı olur; denge değişir |
 | B-2 | `render.yaml` + CI'daki Render adımı silinsin mi? | Kafa karışıklığı azalır; Render blueprint kullanılıyorsa silinemez |
 | B-3 | T-ILH-03 veto'ları **kapıya** dönüşsün mü? (şu an danışman) | İşlem sayısı düşer, kalite artar |
+| **B-4** | Rejim artık **bar** verisinden mi okunsun? (`regime_from_bars` hazır, davranış hâlâ tick) | TREND fiilen erişilebilir olur; STORM eşiği değişir → adaptasyon tetikleri değişir |
+| **B-5** | Mehmet'in stop'u fitilin **altına** mı kurulsun (`liq.avg × 0,999`)? | Canlı 24 saatte 0 işlem çıkarsa gerekli; R:R geometrisi değişir (risk %0,1-0,2) |
+| **B-6** | Borç faizi **saatlik efektif** birime taşınsın mı (D-1)? Şu an dönem 90-240 sn, Selo 15× tavana 36 dk'da çıkıyor | Oyun "ödenebilir" hale gelir; denge kökten değişir |
+| **B-7** | Likidasyon borcu otomatik `patladı` yapsın mı (D-2)? Seçenekler: kısmi temerrüt / yeniden yapılandırma / kurtarma modu | Ölü trader oyunu kilitlemez; tahsilat hikâyesi zenginleşir |
+| **B-8** | "Baskı → agresifleşme" varsayılan kalsın mı (D-3)? | Şu an her trader borç baskısında kaldıraç **artırıyor** (testle kilitli) |
+| **B-9** | Motor GitHub Actions'ta kalsın mı (D-4)? Actions şartları "sunucu benzeri 7/24 kullanım"ı sınırlıyor | Harici VM maliyet + uyum riski dengesi |
+| **B-10** | TP/SL maliyet-bilinçli yeniden tasarım (T3.1/T3.2) + pozitif beklenti kapısı | Şu an TP ortalaması +0,01R: kazançlar fee'yi zor karşılıyor |

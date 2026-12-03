@@ -1,14 +1,20 @@
 """Real-time Binance Futures WebSocket feed and REST client.
 
-Connects to wss://fstream.binance.com/stream for combined streams:
-  - <symbol>@bookTicker
-  - <symbol>@aggTrade
-  - <symbol>@markPrice@1s
-  - <symbol>@forceOrder
-  - <symbol>@depth20@100ms
+T0.2 (3 Ara 2026) — **iki ayrı bağlantı**, çünkü Binance USD-M WS'i 2026-04-23'te
+rotalara böldü (bkz. `docs/KARARLAR.md` K-11):
 
-Includes exponential backoff + jitter reconnection, a 30s silence watchdog,
-and automatic OKX Swap REST fallback for Open Interest when Binance REST is geo-restricted.
+  * `/public/stream`: <symbol>@bookTicker, <symbol>@depth20@100ms
+  * `/market/stream`: <symbol>@aggTrade, <symbol>@markPrice@1s, <symbol>@forceOrder
+
+Eski rotasız `/stream` yolunda ölçüldü (BTCUSDT, 8 sn): `bookTicker 8440`,
+`depth 78`, **`aggTrade 0`, `markPrice 0`**. Yani eski yol "bağlı ve sağlıklı"
+görünürken Selo/Nuri/Mehmet ve likidasyon kontrolü kördü (rapor F1).
+
+Rotalar env ile değiştirilebilir: `BINANCE_FSTREAM_PUBLIC_URL`, `BINANCE_FSTREAM_MARKET_URL`.
+
+Includes exponential backoff + jitter reconnection, a 30s silence watchdog per
+connection, and automatic OKX Swap REST fallback for Open Interest when Binance
+REST is geo-restricted.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import random
 import time
 from dataclasses import dataclass
@@ -25,11 +32,40 @@ import aiohttp
 import websockets
 from websockets.exceptions import ConnectionClosed
 
-from src.backend.health import FeedHealth, FeedHealthTracker
+from src.backend.health import (
+    FEED_MARKET,
+    FEED_PUBLIC,
+    STREAM_ROUTE,
+    FeedHealth,
+    FeedHealthTracker,
+)
 
 logger = logging.getLogger("tefeci.feed")
 
-BINANCE_FSTREAM_BASE = "wss://fstream.binance.com/stream"
+#: Rotaların tabanı (2026-04-23 sonrası zorunlu yapı).
+BINANCE_FSTREAM_BASE = "wss://fstream.binance.com"
+#: Env ile override (bölge/rota değişirse kod değil env değişsin).
+#: Çağrı anında okunur: testler env'i monkeypatch ile değiştirebilsin (reload gerekmez —
+#: modül reload'u sınıf kimliğini bozup başka testleri çökertiyordu).
+ENV_PUBLIC_URL = "BINANCE_FSTREAM_PUBLIC_URL"
+ENV_MARKET_URL = "BINANCE_FSTREAM_MARKET_URL"
+
+
+def route_base(route: str) -> str:
+    """Rota taban URL'i (env override'lı)."""
+    if route == FEED_PUBLIC:
+        return os.environ.get(ENV_PUBLIC_URL, f"{BINANCE_FSTREAM_BASE}/public/stream")
+    return os.environ.get(ENV_MARKET_URL, f"{BINANCE_FSTREAM_BASE}/market/stream")
+
+
+DEFAULT_PUBLIC_URL = route_base(FEED_PUBLIC)
+DEFAULT_MARKET_URL = route_base(FEED_MARKET)
+
+#: Hangi akış hangi rotada (sağlık katmanı da aynı tabloyu okur).
+ROUTE_STREAMS: Dict[str, Tuple[str, ...]] = {
+    FEED_PUBLIC: ("bookTicker", "depth20@100ms"),
+    FEED_MARKET: ("aggTrade", "markPrice@1s", "forceOrder"),
+}
 BINANCE_FAPI_REST = "https://fapi.binance.com"
 OKX_PUBLIC_OI_REST = "https://www.okx.com/api/v5/public/open-interest"
 
@@ -89,20 +125,24 @@ MarketEvent = (
 EventCallback = Callable[[MarketEvent], Awaitable[None]]
 
 
-def build_stream_url(symbols: Sequence[str]) -> str:
-    streams: List[str] = []
-    for raw in symbols:
-        sym = raw.lower().strip()
-        streams.extend(
-            [
-                f"{sym}@bookTicker",
-                f"{sym}@aggTrade",
-                f"{sym}@markPrice@1s",
-                f"{sym}@forceOrder",
-                f"{sym}@depth20@100ms",
-            ]
-        )
-    return f"{BINANCE_FSTREAM_BASE}?streams={'/'.join(streams)}"
+def build_stream_urls(symbols: Sequence[str]) -> Dict[str, str]:
+    """Sembolleri **iki** rotaya böler: `{public: url, market: url}` (T0.2).
+
+    Rotasız tek bağlantı kurmak yasak: eski yolda `aggTrade`/`markPrice` sessizce
+    gelmiyor (F1). Bu fonksiyon tek gerçek kaynak; feed iki URL'i de açar.
+    """
+    syms = [raw.lower().strip() for raw in symbols]
+    urls: Dict[str, str] = {}
+    for route, streams in ROUTE_STREAMS.items():
+        base = route_base(route)
+        names = "/".join(f"{sym}@{name}" for name in streams for sym in syms)
+        urls[route] = f"{base}?streams={names}"
+    return urls
+
+
+def build_stream_url(symbols: Sequence[str], route: str = FEED_PUBLIC) -> str:
+    """Tek rota URL'i (geriye dönük yardımcı). Rotasız `/stream` üretmez."""
+    return build_stream_urls(symbols)[route]
 
 
 def parse_stream_message(raw_payload: str) -> Optional[MarketEvent]:
@@ -174,7 +214,7 @@ def parse_stream_message(raw_payload: str) -> Optional[MarketEvent]:
 
 
 class BinanceFuturesFeed:
-    """Resilient async WebSocket feed for Binance USD-M Futures."""
+    """Resilient async WebSocket feed — **iki rota, iki bağımsız bağlantı** (T0.2)."""
 
     def __init__(
         self,
@@ -182,9 +222,13 @@ class BinanceFuturesFeed:
         silence_timeout_s: float = 30.0,
         base_backoff_s: float = 0.5,
         max_backoff_s: float = 30.0,
+        urls: Optional[Dict[str, str]] = None,
     ) -> None:
         self.symbols = [s.lower() for s in symbols]
-        self.url = build_stream_url(self.symbols)
+        #: {"public": url, "market": url} — tek kaynak `build_stream_urls()`.
+        self.urls: Dict[str, str] = dict(urls) if urls else build_stream_urls(self.symbols)
+        #: Geriye dönük uyum: eski kod `feed.url` okuyorsa public rotasını görsün.
+        self.url = self.urls[FEED_PUBLIC]
         self.silence_timeout_s = silence_timeout_s
         self.base_backoff_s = base_backoff_s
         self.max_backoff_s = max_backoff_s
@@ -192,11 +236,15 @@ class BinanceFuturesFeed:
         self._callbacks: List[EventCallback] = []
         self._running = False
         self._last_msg_monotonic = 0.0
-        # T-ILH-08: sağlık sayaçları (rozet + bayat veri kapısı aynı kaynağı okur)
-        self.health_tracker = FeedHealthTracker(streams=self.symbols)
+        # T-ILH-08 + T0.1: sağlık sayaçları (akış tipi başına) — rozet ve kapı aynı kaynağı okur
+        self.health_tracker = FeedHealthTracker(
+            streams=self.symbols, routes=tuple(self.urls)
+        )
         self.latest_book: Dict[str, BookTickerEvent] = {}
         self.latest_mark: Dict[str, MarkPriceEvent] = {}
         self.latest_depth: Dict[str, DepthEvent] = {}
+        #: Akış tipi başına son mesaj zamanı (monotonik) — teşhis/log için.
+        self.last_stream_ms: Dict[str, float] = {}
 
     def on_event(self, callback: EventCallback) -> None:
         self._callbacks.append(callback)
@@ -205,6 +253,21 @@ class BinanceFuturesFeed:
         """Anlık feed sağlığı; `now_ms` test edilebilirlik için dışarıdan verilebilir."""
         stamp = int(time.time() * 1000) if now_ms is None else int(now_ms)
         return self.health_tracker.snapshot(now_ms=stamp)
+
+    @staticmethod
+    def stream_name(event: MarketEvent) -> str:
+        """Olay → akış adı (sağlık sayacı ve rota tablosu aynı adı kullanır)."""
+        if isinstance(event, BookTickerEvent):
+            return "bookTicker"
+        if isinstance(event, AggTradeEvent):
+            return "aggTrade"
+        if isinstance(event, MarkPriceEvent):
+            return "markPrice@1s"
+        if isinstance(event, ForceOrderEvent):
+            return "forceOrder"
+        if isinstance(event, DepthEvent):
+            return "depth20@100ms"
+        return "unknown"
 
     async def _dispatch(self, event: MarketEvent) -> None:
         if isinstance(event, BookTickerEvent):
@@ -221,22 +284,38 @@ class BinanceFuturesFeed:
                 logger.exception("Unhandled error in market event callback")
 
     async def run(self) -> None:
+        """İki rotayı paralel çalıştırır; biri ölürse diğeri akışını sürdürür."""
         self._running = True
+        tasks = [
+            asyncio.create_task(self._run_route(route, url))
+            for route, url in self.urls.items()
+        ]
+        try:
+            await asyncio.gather(*tasks)
+        except asyncio.CancelledError:
+            self._running = False
+            for task in tasks:
+                task.cancel()
+            raise
+
+    async def _run_route(self, route: str, url: str) -> None:
+        """Tek rota için bağlan → oku → kop → backoff ile tekrar bağlan döngüsü."""
         attempt = 0
         while self._running:
             try:
-                logger.info("Connecting to Binance Futures WSS: %s", self.url)
+                logger.info("[FEED] %s rotasına bağlanılıyor: %s", route, url)
                 async with websockets.connect(
-                    self.url,
+                    url,
                     ping_interval=15,
                     ping_timeout=10,
                     max_queue=4096,
                 ) as ws:
                     attempt = 0
                     self._last_msg_monotonic = time.monotonic()
-                    self.health_tracker.record_connect(int(time.time() * 1000))
-                    sym_list = ", ".join(s.upper().replace("USDT", "") for s in self.symbols)
-                    logger.info("[FEED] Connected to Binance Futures WSS (%s).", sym_list)
+                    self.health_tracker.record_connect(int(time.time() * 1000), route=route)
+                    logger.info(
+                        "[FEED] %s rotası bağlı (%s).", route, ", ".join(self.symbols)
+                    )
 
                     while self._running:
                         try:
@@ -245,25 +324,30 @@ class BinanceFuturesFeed:
                             )
                         except asyncio.TimeoutError:
                             logger.warning(
-                                "No WSS message for %.1fs; killing and reconnecting",
+                                "[FEED] %s rotasında %.1fs mesaj yok; yeniden bağlanılacak",
+                                route,
                                 self.silence_timeout_s,
                             )
                             break
 
                         self._last_msg_monotonic = time.monotonic()
-                        self.health_tracker.record_message(int(time.time() * 1000))
                         event = parse_stream_message(raw)
-                        if event is not None:
-                            await self._dispatch(event)
+                        if event is None:
+                            continue
+                        stream = self.stream_name(event)
+                        self.last_stream_ms[stream] = time.monotonic()
+                        self.health_tracker.record_message(
+                            int(time.time() * 1000), stream=stream
+                        )
+                        await self._dispatch(event)
 
             except (ConnectionClosed, OSError, websockets.WebSocketException) as exc:
-                self.health_tracker.record_disconnect()
-                logger.warning("WSS connection lost (%s)", exc)
+                self.health_tracker.record_disconnect(route=route)
+                logger.warning("[FEED] %s bağlantısı koptu (%s)", route, exc)
             except asyncio.CancelledError:
-                self._running = False
                 raise
             except Exception:
-                logger.exception("Unexpected error in BinanceFuturesFeed loop")
+                logger.exception("[FEED] %s rotasında beklenmeyen hata", route)
 
             if not self._running:
                 break
@@ -272,7 +356,7 @@ class BinanceFuturesFeed:
             exp = min(self.max_backoff_s, self.base_backoff_s * (2 ** (attempt - 1)))
             jitter = random.uniform(0.0, min(1.0, exp * 0.5))
             delay = min(self.max_backoff_s, exp + jitter)
-            logger.info("Reconnecting in %.2fs (attempt %d)", delay, attempt)
+            logger.info("[FEED] %s rotası %.2fs sonra tekrar denenecek", route, delay)
             await asyncio.sleep(delay)
 
     def stop(self) -> None:

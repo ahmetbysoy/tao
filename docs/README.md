@@ -79,7 +79,8 @@ eklersen buraya bir satır yaz; yoksa `tests/test_docs_structure.py` kırmızı 
 | `review/ERISILEBILIRLIK_VE_OLU_KOD.md` | referans | a11y + ölü kod incelemesi |
 | `review/TEFECI_Derinlemesine_Analiz.md` | referans | derinlemesine analiz |
 | `review/TEFECI_REPO_ILHAM_TASKLARI.md` | referans | T-ILH görev listesi + UYGULANDI defteri |
-| `review/TEFECI_TODO_PROMPT.md` | referans | görev prompt'u (uygulandı) |
+| `review/TAO_INCELEME_RAPORU.md` | **canlı** | 3 Ara dış incelemesi: F1–F10 bulguları, E1–E19 eksikler, yol haritası |
+| `review/TAO_TODO_PROMPT.md` | **canlı** | **tek canlı TODO**: Faz 0–7, kabul kriterleri, D-1…D-8 kararları |
 | `review/TEFECI_TODO_YENI_ISLER.md` | **canlı** | yeni iş listesi (Faz A–C kabul kriterleri) |
 | `archive/README.md` | arşiv | arşiv dizini açıklaması |
 | `archive/RENDER_KURULUM.md` | arşiv | Render dönemi kurulumu (geçersiz) |
@@ -87,6 +88,7 @@ eklersen buraya bir satır yaz; yoksa `tests/test_docs_structure.py` kırmızı 
 | `archive/SUPABASE_GECIS.md` | arşiv | proje geçişi (tamamlandı) |
 | `archive/REVIZYON_DURUM.md` | arşiv | yerini `DURUM.md` aldı |
 | `archive/FAZ_PLANI.md` | arşiv | Faz A–D sıralaması (uygulandı) |
+| `archive/TEFECI_TODO_PROMPT.md` | arşiv | eski görev listesi → `review/TAO_TODO_PROMPT.md` |
 | `archive/review_paketi_faz_b.md` | arşiv | tek seferlik inceleme paketi |
 | `archive/inceleme-verisi.ts` | arşiv | harici inceleme sitesi verisi (kullanılmıyor) |
 
