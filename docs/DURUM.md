@@ -5,7 +5,7 @@
 
 <!-- DURUM:START -->
 guncellendi: 2026-12-03
-commit: 8b7921e
+commit: cacf5e2
 motor: github-actions
 workflow: engine.yml
 kilit: engine_lease
