@@ -141,17 +141,13 @@ jobs:
           node-version: "20"
           cache: "npm"
 
-      - name: Trigger Render Worker Deploy Hook
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      # NOT: Render adımı bilerek kaldırıldı (bkz. docs/KARARLAR.md K-02, K-07).
+      # 7/24 motoru .github/workflows/engine.yml çalıştırır; Render/onrender hiç kullanılmıyor.
+      # Eksik RENDER_DEPLOY_HOOK_URL secret'ı HATA DEĞİLDİR, gerekli de değildir.
+      - name: Motor sağlığı (GitHub Actions engine.yml)
         run: |
-          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "[RENDER] Triggering Frankfurt worker deployment..."
-            RESPONSE=$(curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL")
-            echo "[RENDER] Deploy hook accepted (200 OK): $RESPONSE"
-          else
-            echo "[RENDER] RENDER_DEPLOY_HOOK_URL secret not configured yet. Connect Render blueprint (render.yaml) and add secret to enable Render worker auto-trigger."
-          fi
+          echo "[ENGINE] 7/24 motor: .github/workflows/engine.yml (340 dk'lık dilimler, engine_lease kilidi)."
+          echo "[ENGINE] Render ATIL yoldur; deploy hook secret'ı aranmaz."
 
       - name: Verify Live 24/7 Frankfurt Cloud Worker (/health 200 OK)
         env:

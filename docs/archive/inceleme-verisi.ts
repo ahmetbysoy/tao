@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Harici inceleme sitesinin veri dosyası; bu depoda çalıştırılmıyor/kullanılmıyor.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 export type Verdict = {
   label: string;
   score: number;

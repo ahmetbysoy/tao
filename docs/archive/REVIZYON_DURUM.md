@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Yerini `docs/DURUM.md` (canlı durum) + `docs/KARARLAR.md` (kararlar) aldı.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 # Bağımsız inceleme — uygulama durumu
 
 **Kaynak:** Drive `tao/tao-github3.zip` (2 Aralık 2026). İçinde bağımsız bir kod

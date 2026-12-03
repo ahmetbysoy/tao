@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Proje geçişi tamamlandı. Güncel ref: `vetyuatoejllvzycaqfj` → `docs/OPERASYON.md` §3.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 # Supabase proje geçişi — `tefeci` (eski → yeni)
 
 **Tarih:** 2 Aralık 2026 · **Karar:** temiz başlangıç (oyun verisi taşınmadı)

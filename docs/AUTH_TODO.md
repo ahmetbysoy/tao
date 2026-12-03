@@ -2,7 +2,9 @@
 
 > Supabase Auth üzerine kurulu gerçek hesap sistemi. Yeni kimlik sağlayıcısı, ayrı backend veya
 > yeni veri hattı **yok**: mevcut `@supabase/supabase-js` istemcisi ve mevcut Frankfurt projesi
-> (`fahpgqokdojjxxotfgig`, `eu-central-1`) kullanılır.
+> (`vetyuatoejllvzycaqfj`, `eu-central-1`) kullanılır.
+> **Not (3 Ara 2026):** metinde geçen `fahpgqokdojjxxotfgig` eski projedir (kapandı);
+> tarihsel kayıt olarak duruyor. Güncel ref: `docs/OPERASYON.md` §3.
 >
 > Not: `TODO-VIS-021` (LiquidationShow nabız şeridi + MahalleKupası sıralama hareketi) bu iş
 > bitene kadar **beklemede**.
@@ -160,7 +162,7 @@ Sandbox'ta paralel iş yükü FPS kapısını yanıltıyor — QA gate tek baş�
 ## `AUTH-002` — Kullanıcı profili ve hesap oluşturma ✅ TAMAMLANDI
 
 **Canlı veritabanı:** `create_migration` ile `auth002_profiles` migration'ı projeye **uygulandı**
-(`fahpgqokdojjxxotfgig`). `supabase/schema.sql` aynı içerikle güncellendi, yani depo ile canlı
+(o günkü `fahpgqokdojjxxotfgig`, bugün `vetyuatoejllvzycaqfj`). `supabase/schema.sql` aynı içerikle güncellendi, yani depo ile canlı
 şema aynı.
 
 **Şema (canlıda doğrulandı):**

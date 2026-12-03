@@ -1,38 +1,42 @@
-# TEFECİ // Faz 2 — Canlı Piyasa & Tahsilat Terminali
+# TEFECİ — Canlı Piyasa & Tahsilat Terminali
 
-Gerçek zamanlı **Binance USD-M Futures** WebSocket verisi, 5 algoritmik mahalle trader'ı, bileşik faizli borç defteri, **Supabase PostgreSQL Realtime** senkronizasyonu ve neon **Dopamin UI** kontrol terminali.
+Gerçek zamanlı Binance USD-M Futures akışı, 5 algoritmik mahalle trader'ı, bileşik faizli
+borç defteri, Supabase PostgreSQL Realtime senkronizasyonu ve neon Dopamin UI.
 
-## Öne Çıkan Özellikler (Faz 2)
+## Önce buraya bak (soğuk başlangıç)
 
-- **Gerçek Zamanlı Binance Futures Akışı (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`)**: `bookTicker`, `aggTrade`, `markPrice@1s`, `forceOrder`, `depth20@100ms` + OKX Swap Open Interest otomatik fallback.
-- **Gerçekçi Futures Simülasyon Motoru**: Emir defteri VWAP slippage yürüyüşü, %0.04 taker / %0.02 maker komisyonu ve Binance kademeli Maintenance Margin Bracket tablosuyla izole likidasyon hesabı.
-- **5 Algoritmik Trader Karakteri**:
-  - **Selo Roket** (`75x`): 1 saniyelik agresif hacim patlaması & momentum scalper.
-  - **Fitilci Mehmet** (`50x`): Büyük `forceOrder` likidasyon fitil dönüş avcısı.
-  - **Fonlama Nuri** (`25x`): Funding rate & Open Interest ayrışma arbitrajcısı.
-  - **Tahta Kemal** (`20x`): Emir defteri dengesizliği (OBI) & spoofing filtresi.
-  - **Madam Sevil** (`8x`): Soğukkanlı 1s Bollinger Alt Bandı + RSI ortalamaya dönüş.
-- **Supabase Realtime + Komut Kuyruğu (RLS Etkin)**:
-  - `traders`, `debts`, `positions`, `events`, `equity_snapshots` tabloları.
-  - Arayüzden gönderilen **FAİZİ KATLA**, **ÇIRAĞI GÖNDER** (3 işlem korku modu & 1/2 kaldıraç), **TAHSİL ET**, **BORÇ VER**, **ZORLA KAPAT** ve **PİYASAYI KIŞKIRT** emirleri Python worker tarafından canlı işlenir.
-- **Dopamin UI & Ses Motoru**:
-  - Tailwind CSS v4 neon terminal tasarımı, canlı etkileşimli Equity & PnL SVG eğrisi, likidasyon tehlike barları, filtreli İntikam Defteri (JSON & Markdown export), Web Audio API procedural SFX + Türkçe Web Speech TTS ve likidasyon konfeti/ekran flaşı.
+| Soru | Dosya |
+|---|---|
+| **Şu an ne çalışıyor?** Motor canlı mı, son commit ne, ne ölçüldü? | **`docs/DURUM.md`** |
+| Nasıl çalıştırılır / deploy edilir / doğrulanır? Neden Render yok? | **`docs/OPERASYON.md`** |
+| Neden böyle yapılmış? Bekleyen kararlar neler? | **`docs/KARARLAR.md`** |
+| Klasör haritası + doküman güncelleme kuralları | **`docs/README.md`** |
+| Yeni ajan/oturum için 60 saniyelik özet | **`AGENTS.md`** |
 
-## Kurulum
+> **Kritik:** 7/24 motor `.github/workflows/engine.yml` dilimleriyle çalışır
+> (kilit: `engine_lease`, sahip `python-ci`). `render.yaml` **atıl** yoldur —
+> Render/onrender hiç kullanılmıyor, `RENDER_DEPLOY_HOOK_URL` secret'ı gerekmiyor.
+> Bu hata bir kez yanlış teşhis edildi; ayrıntı `docs/KARARLAR.md` K-07.
 
-1. **Veritabanı**: `supabase/schema.sql` dosyasını Supabase projenizde çalıştırın.
-2. **Ortam Değişkenleri**: `.env.example` dosyasını `.env` olarak kopyalayıp kendi `SUPABASE_URL`, `SUPABASE_KEY` (service role) ve `VITE_SUPABASE_*` (anon) bilgilerinizi girin.
-3. **Backend Worker**:
-   ```bash
-   pip install -r requirements.txt
-   python -m src.backend.worker
-   ```
-4. **Frontend Terminali**:
-   ```bash
-   npm install
-   npm run dev
-   ```
-5. **Testler**:
-   ```bash
-   pytest -v
-   ```
+## Hızlı çalıştırma
+
+```bash
+pip install -r requirements.txt && python -m src.backend.worker   # motor (yerel)
+npm install && npm run dev                                        # arayüz (yerel)
+pytest -q && npx tsc --noEmit && npm run build                    # kapılar
+```
+
+Secret'lar, deploy yolları ve 6 kopyala-yapıştır doğrulama komutu: `docs/OPERASYON.md`.
+
+## Özellikler
+
+- **Binance Futures akışı** (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`): `bookTicker`, `aggTrade`,
+  `markPrice@1s`, `forceOrder`, `depth20@100ms` + OKX Open Interest fallback.
+- **Simülasyon motoru**: defter VWAP slippage, %0.04 taker / %0.02 maker, kademeli
+  maintenance-margin ile izole likidasyon.
+- **5 trader**: Selo Roket (75x), Fitilci Mehmet (50x), Fonlama Nuri (25x),
+  Tahta Kemal (20x), Madam Sevil (8x).
+- **Komut kuyruğu (RLS)**: FAİZİ KATLA, ÇIRAĞI GÖNDER, TAHSİL ET, BORÇ VER,
+  ZORLA KAPAT, PİYASAYI KIŞKIRT → Python motoru işler.
+- **Dopamin UI**: Tailwind v4 neon terminal, canlı equity/PnL SVG, likidasyon barları,
+  İntikam Defteri (JSON/MD export), procedural SFX + Türkçe TTS.

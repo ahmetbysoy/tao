@@ -252,9 +252,9 @@ export const AudioVisualSettingsSheet: React.FC<AudioVisualSettingsSheetProps> =
   useEffect(() => {
     if (!open) return;
     let active = true;
-    const base =
-      (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, "") ||
-      "https://fahpgqokdojjxxotfgig.supabase.co";
+    // Proje ref'i koda gömülmez: env yoksa prob sessizce atlanır (eski ref kalıntısı = ölü istek).
+    const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, "");
+    if (!base) return;
     fetch(`${base}/functions/v1/tefeci-tts`, { headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {

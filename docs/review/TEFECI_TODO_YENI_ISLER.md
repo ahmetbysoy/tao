@@ -1,3 +1,10 @@
+> **⚠️ DÜZELTME (3 Aralık 2026) — bu belgedeki Render adımları ATIL yoldur.**
+> FAZ D1.1/D1.2'deki "Render'da Python worker ayağa kaldır / `RENDER_WORKER_URL`"
+> talimatları **uygulanmadı ve uygulanmayacak**. 7/24 motor `.github/workflows/engine.yml`
+> dilimleriyle çalışıyor (kilit: `engine_lease`, sahip `python-ci`). Kanıt ve gerekçe:
+> `docs/KARARLAR.md` K-02 + K-07, `docs/OPERASYON.md` §2 ve §6.
+> Aşağıdaki metin tarihsel kayıt olarak korunmuştur; Render için ajan/insan eylemi aranmaz.
+
 # TEFECİ — YENİ İŞLER TODO PROMPT'U
 ### Yalnızca yapılmayanlar · 2 Aralık 2026 · `main` = `5ab44cdc5f` · CI 140 = success
 

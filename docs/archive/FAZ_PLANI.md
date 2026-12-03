@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Faz A–D sıralaması tamamlandı; kalan işler `docs/DURUM.md` §3 ve `docs/review/TEFECI_TODO_YENI_ISLER.md`.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 # TEFECİ — Faz planı: doğrulama, çakışmalar, sıra
 
 > Kaynak: kullanıcı tarafından verilen "BÜYÜK UYGULAMA TODO PROMPT'U" (Faz A–D).

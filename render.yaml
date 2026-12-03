@@ -1,3 +1,8 @@
+# ATIL DOSYA — 2026-12-03
+# Bu blueprint HİÇ KULLANILMIYOR. 7/24 motor: .github/workflows/engine.yml.
+# Buradaki bir hata/eksik secret motorun çalışmasını etkilemez (docs/KARARLAR.md K-02, K-07).
+# Silinmesi B-2 kararına bağlı: docs/KARARLAR.md.
+
 services:
   - type: web
     name: tefeci-worker

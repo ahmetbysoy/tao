@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Render/anonim giriş dönemine ait elle adımlar; hepsi tamamlandı → `docs/OPERASYON.md`.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 # Sende kalan adımlar — nereden alınır, ne yapıştırılır
 
 Üç iş var. Sırası önemli: **1 → 2 → 3**. Toplam ~15 dakika + Render deploy süresi.

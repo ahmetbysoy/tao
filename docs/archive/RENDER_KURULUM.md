@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Render dönemine ait kurulum adımları. Motor artık GitHub Actions'ta → `docs/OPERASYON.md` §2.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 # Render nedir, nasıl açılır (adım adım)
 
 > ⛔ **ARTIK GEREKMİYOR — 2 Aralık 2026.** D1 ücretsiz çözüldü: Python motoru

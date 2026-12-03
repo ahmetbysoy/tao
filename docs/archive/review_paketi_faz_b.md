@@ -1,3 +1,6 @@
+> ARŞİV — 3 Aralık 2026 · Tek seferlik inceleme paketi doğrulaması; bulgular `docs/review/` altındaki raporlara işlendi.
+> Bağlayıcı değildir; güncel bilgi için `docs/DURUM.md` ve `docs/OPERASYON.md`.
+
 ## 6. Yüklenen inceleme paketinin (zip) doğrulanması ve uygulanması
 
 Kullanıcı `tao-github-repository-review.md` adlı dosyayı yükledi; dosya aslında **PK zip**.
