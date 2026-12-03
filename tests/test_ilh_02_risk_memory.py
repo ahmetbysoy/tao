@@ -218,3 +218,74 @@ async def test_restore_tolerates_missing_rows():
     worker.ledger = DebtLedger(sync=FakeSync())
     await worker._restore_risk_memory()
     assert worker.risk_memory.mode("selo") == NORMAL
+
+
+@pytest.mark.asyncio
+async def test_cooldown_event_is_not_spammed_within_one_window():
+    """Canlıda 40 dakikada 925 RISK_COOLDOWN olayı yazıldı — aynı pencere için TEK olay.
+
+    Kural: bir (trader, sembol) cooldown penceresi için bildirim bir kez düşer;
+    sonraki reddedilen sinyaller yalnız log'a yazılır. Pencere bitince yeni olay gelir.
+    """
+    from src.backend.feed import BookTickerEvent
+    from src.backend.ledger import DebtLedger
+    from src.backend.traders import TradeSignal
+    from src.backend.worker import TefeciWorker
+    import time as _time
+
+    events = []
+
+    class FakeSync:
+        connected = False
+
+        async def insert_event(self, type_, trader_id, message, payload=None):
+            events.append({"type": type_, "payload": payload or {}})
+
+        async def upsert_table(self, table, payload):
+            return None
+
+        async def fetch_all(self, table, limit=200):
+            return []
+
+        async def load_tefeci_ledger(self, user_id=None):
+            return None
+
+        async def save_tefeci_ledger(self, fields, user_id=None):
+            return None
+
+        async def mark_event_processed(self, ev_id):
+            return None
+
+        async def close(self):
+            return None
+
+    worker = TefeciWorker(symbols=("btcusdt",))
+    worker.ledger = DebtLedger(sync=FakeSync())
+    now = int(_time.time() * 1000)
+    worker.feed.health_tracker.record_connect(now_ms=now)
+    worker.feed.health_tracker.record_message(now_ms=now)
+    worker.feed.latest_book["BTCUSDT"] = BookTickerEvent(
+        symbol="BTCUSDT", bid_price=60000.0, bid_qty=5.0, ask_price=60001.0, ask_qty=5.0,
+        event_time_ms=now,
+    )
+    # Kayıp → cooldown başlat
+    worker.risk_memory.record_result("selo", "BTCUSDT", won=False, now_ms=now)
+
+    signal = TradeSignal(
+        trader_id="selo", symbol="BTCUSDT", side="LONG", leverage=5,
+        margin_fraction=0.1, stop_loss=None, take_profit=None, reason="test",
+        signal_snapshot={},
+    )
+    for _ in range(3):
+        assert await worker.execute_order(signal) is None
+
+    cooldowns = [e for e in events if e["type"] == "RISK_COOLDOWN"]
+    assert len(cooldowns) == 1, f"aynı pencere için 1 olay beklenir, {len(cooldowns)} yazıldı"
+
+    # Pencere geçtikten sonra yeni ihlal yeni olay üretir
+    later = now + 61_000
+    worker.risk_memory.record_result("selo", "BTCUSDT", won=False, now_ms=later)
+    worker.risk_memory._cooldowns[("selo", "BTCUSDT")] = later + 60_000
+    assert await worker.execute_order(signal) is None
+    cooldowns = [e for e in events if e["type"] == "RISK_COOLDOWN"]
+    assert len(cooldowns) == 2, f"yeni pencerede yeni olay beklenir, {len(cooldowns)} var"

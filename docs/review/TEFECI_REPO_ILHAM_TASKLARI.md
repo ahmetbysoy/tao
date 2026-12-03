@@ -43,12 +43,30 @@ Her satır: commit · eklenen test · ölçüm. Mevcut hiçbir test silinmedi; s
 | Migration | `pg_policy` → `authenticated_insert_commands` | 12 tip; `NEGOTIATE_LOAN` eklendi, `LOAN_*` oyuncuya kapalı |
 | Şema kısıtı | `events` üzerinde CHECK constraint | yok → `RISK_MEMORY`/`LOAN_*` yazımı serbest |
 
-> **Açık konu:** `RENDER_DEPLOY_HOOK_URL` GitHub secret'ı tanımlı değil; CI bunu log'da
-> açıkça söylüyor. Bugün canlı oyunu **edge (TS) motoru** çalıştırıyor
-> (`engine:"tefeci-cloud-worker"`, `delegated_to_python:false`). Python tarafındaki
-> T-ILH-01/02/03/04/05/06/07 kazanımları, Render'daki Python motoru ayağa kalkıp
-> lease'i aldığında devreye girer; o ana kadar `NEGOTIATE_LOAN` komutu
-> `processed=false` bekler (A3 kuralı: sessizce yutulmaz).
+> **Düzeltme (3 Aralık 2026):** Bu satırda önce "Python motoru Render'da çalışıyor" yazmıştım —
+> **yanlış.** Python motoru `render.yaml` ile değil, **GitHub Actions** ile 7/24 çalışıyor
+> (`.github/workflows/engine.yml`: 340 dakikalık dilimler + dilim bitince kendini
+> `workflow_dispatch` ile zincirleme, `engine_lease` kilidi, TTL 45 sn). `ruthless-deploy.yml`
+> içindeki "Trigger Render Worker Deploy Hook" adımı ve `render.yaml` **eski/atıl** yol;
+> `RENDER_DEPLOY_HOOK_URL` secret'ının tanımsız olması hiçbir şeyi engellemiyor.
+
+**Motorun yeni kodu gerçekten çalıştırdığının kanıtı (3 Aralık 2026, 05:17–05:57 UTC):**
+
+| Kontrol | Kaynak | Sonuç |
+|---|---|---|
+| Motor dilimi | Actions run `47041491715` | `head_sha=4288784` (T-ILH toplu commit'i), **in_progress** |
+| Önceki dilimler | `46996200605` (23:36), `46935101376` (17:56) | zincir kesintisiz, ikisi de `success` |
+| Kilit | `engine_lease.id=1` | `owner=python-ci`, `expires_at` 40 sn ileride → **canlı** |
+| Yeni olay tipleri | `events` son 40 dk | `RISK_MEMORY` 47, `RISK_COOLDOWN` 925 |
+| Yeni payload alanları | `CLOSE_POSITION` | `exit_reason` / `r_multiple` / `hold_ms` dolu |
+| Çıkış dağılımı (40 dk) | `CLOSE_POSITION` | TAKE_PROFIT 26 (ort **+0,01R**, 29 sn) · STOP_LOSS 13 (**−0,98R**) · ZAMAN_STOPU 8 (−0,62R) |
+
+> **Canlıdan çıkan iki bulgu:** (1) `RISK_COOLDOWN` 40 dakikada **925** olay yazmıştı —
+> aynı (trader, sembol) penceresi için tekrar tekrar. Aynı commit'te spam koruması eklendi
+> (pencere başına tek olay; sonrakiler yalnız log'a düşer) → `pytest 438`.
+> (2) TAKE_PROFIT ortalaması **+0,01R**: trader'ların TP'si stop'una göre çok yakın
+> (Selo %0,3 scalp), yani R-katı ölçümü "kâr = 0R" diyor. `exit_ladder.take_profit_from_atr()`
+> hazır ama **bağlı değil** — TP'yi 2,2×ATR'ye taşımak denge kararı; onay ister.
 
 **Uygulama sırasında alınan kararlar (belgeden sapmalar):**
 

@@ -178,6 +178,9 @@ class TefeciWorker:
         ]
         # T-ILH-02: kayıp serisi + sembol cooldown hafızası
         self.risk_memory = RiskMemory()
+        #: (trader, sembol) → bildirimi düşülmüş cooldown penceresinin bitişi.
+        #: Aynı pencere için tekrar olay yazmıyoruz (canlıda 40 dk'da 925 olay olmuştu).
+        self._risk_cooldown_notified: Dict[Tuple[str, str], int] = {}
         # T-ILH-04: tek akış izleyici, tüm trader'lar paylaşır (kopya yok)
         self.flow = FlowTracker()
         for t in self.traders:
@@ -431,13 +434,24 @@ class TefeciWorker:
                 round(snapshot["cooldown_ms_left"] / 1000, 1),
                 snapshot["mode"],
             )
-            await self.ledger.sync.insert_event(
-                "RISK_COOLDOWN",
-                signal.trader_id,
-                f"{self._nickname(signal.trader_id)} rövanş yasağında: "
-                f"{signal.symbol} için {round(snapshot['cooldown_ms_left'] / 1000)} sn bekliyor.",
-                payload={"symbol": signal.symbol, **snapshot},
-            )
+            # Olay SPAM koruması: bir cooldown penceresi için tek bildirim.
+            key = (signal.trader_id, signal.symbol)
+            window_end = self.risk_memory.cooldown_until(signal.trader_id, signal.symbol)
+            if self._risk_cooldown_notified.get(key, 0) < window_end:
+                self._risk_cooldown_notified[key] = window_end
+                await self.ledger.sync.insert_event(
+                    "RISK_COOLDOWN",
+                    signal.trader_id,
+                    f"{self._nickname(signal.trader_id)} rövanş yasağında: "
+                    f"{signal.symbol} için {round(snapshot['cooldown_ms_left'] / 1000)} sn bekliyor.",
+                    payload={"symbol": signal.symbol, **snapshot},
+                )
+            else:
+                logger.debug(
+                    "[RISK-COOLDOWN] %s %s tekrar reddedildi (pencere zaten bildirildi)",
+                    signal.trader_id,
+                    signal.symbol,
+                )
             return None
 
         # One active position per trader per symbol
